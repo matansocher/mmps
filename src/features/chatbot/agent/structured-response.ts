@@ -1,4 +1,4 @@
-import { AIMessage } from '@langchain/core/messages';
+import { AIMessage, type BaseMessage } from '@langchain/core/messages';
 import { toJsonSchema } from '@langchain/core/utils/json_schema';
 import { createMiddleware, toolStrategy } from 'langchain';
 import { z } from 'zod';
@@ -14,6 +14,24 @@ function isStructuredResult(result: unknown): result is ModelCallResult {
 }
 
 export const FINAL_REPLY_TOOL_NAME = 'final_reply';
+
+export function describeMissingStructuredResponse(lastMessage: BaseMessage | undefined): string {
+  const lastMessageType = lastMessage?.getType() ?? 'none';
+  if (!AIMessage.isInstance(lastMessage)) {
+    return `reason=missing-final-reply lastMessageType=${lastMessageType}`;
+  }
+
+  // LangChain's graceful model-call limit exit appends a synthetic AI message.
+  const modelCallLimit = /^Model call limits exceeded: run level call limit reached with (\d+) model calls$/.exec(lastMessage.text);
+  if (modelCallLimit) {
+    return `reason=model-call-limit modelCalls=${modelCallLimit[1]}`;
+  }
+
+  const metadata = lastMessage.response_metadata;
+  const finishReason = 'finish_reason' in metadata ? metadata.finish_reason : undefined;
+  const safeFinishReason = typeof finishReason === 'string' && /^[a-z_]{1,32}$/.test(finishReason) ? finishReason : 'unknown';
+  return `reason=missing-final-reply lastMessageType=${lastMessageType} finishReason=${safeFinishReason} toolCalls=${lastMessage.tool_calls?.length ?? 0} invalidToolCalls=${lastMessage.invalid_tool_calls?.length ?? 0}`;
+}
 
 // When the model calls final_reply in parallel with regular tools, langchain ends the turn and the other
 // calls never run, so their results (e.g. match cards for the image) never reach the reply.

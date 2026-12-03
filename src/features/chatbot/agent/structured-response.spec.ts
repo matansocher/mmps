@@ -1,18 +1,18 @@
 import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
 import { MemorySaver } from '@langchain/langgraph';
 import { ChatOpenAI } from '@langchain/openai';
-import { createAgent, fakeModel, type ReactAgent, tool } from 'langchain';
+import { createAgent, fakeModel, modelCallLimitMiddleware, type ReactAgent, tool } from 'langchain';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { createDanglingToolCallsMiddleware } from './dangling-tool-calls';
-import { createStructuredResponseMiddleware, FINAL_REPLY_TOOL_NAME } from './structured-response';
+import { createStructuredResponseMiddleware, describeMissingStructuredResponse, FINAL_REPLY_TOOL_NAME } from './structured-response';
 
 const matchesTool = tool(async () => 'Arsenal 2-1 Chelsea (FT)', { name: 'match_summary', description: 'Get matches', schema: z.object({}) });
 const weatherTool = tool(async () => 'sunny', { name: 'weather', description: 'Get weather', schema: z.object({ location: z.string(), date: z.string().optional() }) });
 const responseSchema = z.object({ hasMatches: z.boolean() });
 
 // Typed loosely: langchain's inferred invoke() input type collapses to `never` for this middleware.
-function createTestAgent(model: ReturnType<typeof fakeModel> | ChatOpenAI, middleware = [createStructuredResponseMiddleware()]): ReactAgent {
+function createTestAgent(model: ReturnType<typeof fakeModel> | ChatOpenAI, middleware: Parameters<typeof createAgent>[0]['middleware'] = [createStructuredResponseMiddleware()]): ReactAgent {
   return createAgent({ model, tools: [matchesTool, weatherTool], checkpointer: new MemorySaver(), middleware });
 }
 
@@ -61,6 +61,26 @@ describe('createStructuredResponseMiddleware()', () => {
 
     expect((result as { structuredResponse?: unknown }).structuredResponse).toBeUndefined();
     expect(result.messages.at(-1).text).toEqual('hi there');
+  });
+
+  it('identifies a graceful model-call limit exit before final_reply', async () => {
+    const model = fakeModel().respondWithTools([{ name: 'match_summary', args: {} }]);
+    const agent = createTestAgent(model, [modelCallLimitMiddleware({ runLimit: 1, exitBehavior: 'end' }), createStructuredResponseMiddleware()]);
+
+    const result = await agent.invoke({ messages: [new HumanMessage('football update')] }, { configurable: { thread_id: 'limit' }, context: { responseSchema } } as never);
+
+    expect((result as { structuredResponse?: unknown }).structuredResponse).toBeUndefined();
+    expect(describeMissingStructuredResponse(result.messages.at(-1))).toEqual('reason=model-call-limit modelCalls=1');
+  });
+
+  it('reports the finish reason without logging an unstructured reply', async () => {
+    const model = fakeModel().respond(new AIMessage({ content: 'Private reply text', response_metadata: { finish_reason: 'length' } }));
+    const agent = createTestAgent(model);
+
+    const result = await agent.invoke({ messages: [new HumanMessage('football update')] }, { configurable: { thread_id: 'no-final-reply' }, context: { responseSchema } } as never);
+
+    expect((result as { structuredResponse?: unknown }).structuredResponse).toBeUndefined();
+    expect(describeMissingStructuredResponse(result.messages.at(-1))).toEqual('reason=missing-final-reply lastMessageType=ai finishReason=length toolCalls=0 invalidToolCalls=0');
   });
 
   // Regression: a JSON-schema response_format made OpenAI bind every tool as strict, which rejects
