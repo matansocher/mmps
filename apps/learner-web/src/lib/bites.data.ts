@@ -3208,7 +3208,7 @@ const graph = new StateGraph(State)
 
 // Framework: the loop is given, you supply model + tools
 import { createAgent } from "langchain";
-const agent = createAgent({ model: "gpt-5.5", tools: [getWeather] });
+const agent = createAgent({ model: "gpt-5.6-sol", tools: [getWeather] });
 await agent.invoke({ messages: [{ role: "user", content: "Weather in Tokyo?" }] });
 
 // Harness: planning, files and subagents come built in
@@ -3430,7 +3430,7 @@ console.log(res.text);
 console.log(res.contentBlocks.filter((b) =&gt; b.type === "reasoning"));
 console.log(res.usage_metadata); // input_tokens, output_tokens, total_tokens</code></pre>
 <h2>Creating models</h2>
-<p><code>initChatModel("gpt-5.5")</code> picks the provider from the name, and <code>"provider:model"</code> strings like <code>"openai:o1"</code> work too. Or use a provider class such as <code>new ChatOpenAI({ model, apiKey })</code> from <code>@langchain/openai</code>. Common options: <code>temperature</code>, <code>maxTokens</code>, <code>timeout</code> and <code>maxRetries</code>. Retries default to 6 with exponential backoff and cover network errors, 429 and 5xx. 401 and 404 are not retried.</p>
+<p><code>initChatModel("gpt-5.6-sol")</code> picks the provider from the name, and <code>"provider:model"</code> strings like <code>"openai:o1"</code> work too. Or use a provider class such as <code>new ChatOpenAI({ model, apiKey })</code> from <code>@langchain/openai</code>. Common options: <code>temperature</code>, <code>maxTokens</code>, <code>timeout</code> and <code>maxRetries</code>. Retries default to 6 with exponential backoff and cover network errors, 429 and 5xx. 401 and 404 are not retried.</p>
 <h2>Calling models</h2>
 <table><tr><th>Method</th><th>Returns</th><th>Use for</th></tr>
 <tr><td><code>invoke()</code></td><td>One <code>AIMessage</code></td><td>Simple request-response</td></tr>
@@ -3491,7 +3491,7 @@ const getOrders = tool(
   { name: "get_orders", description: "List the caller's orders", schema: z.object({}) }
 );
 
-const agent = createAgent({ model: "gpt-5.5", tools: [getOrders], contextSchema });
+const agent = createAgent({ model: "gpt-5.6-sol", tools: [getOrders], contextSchema });
 
 await agent.invoke(
   { messages: [{ role: "user", content: "Where is my order?" }] },
@@ -3570,7 +3570,7 @@ const contextSchema = z.object({ userId: z.string() });
 type Context = z.infer&lt;typeof contextSchema&gt;;
 
 const agent = createAgent({
-  model: "gpt-5.5",
+  model: "gpt-5.6-sol",
   tools: [searchDocs],
   contextSchema,
   middleware: [
@@ -3648,14 +3648,14 @@ const agent = createAgent({
 } from "langchain";
 
 const agent = createAgent({
-  model: "gpt-5.5",
+  model: "gpt-5.6-sol",
   tools: [searchTool, databaseTool],
   middleware: [
     piiMiddleware("email", { strategy: "redact" }),
-    summarizationMiddleware({ model: "gpt-5.4-mini", trigger: { tokens: 4000 } }),
+    summarizationMiddleware({ model: "gpt-5.6-luna", trigger: { tokens: 4000 } }),
     modelCallLimitMiddleware({ runLimit: 15 }),
     toolRetryMiddleware({ maxRetries: 3 }),
-    modelFallbackMiddleware("gpt-5.4-mini", "claude-sonnet-4-6"),
+    modelFallbackMiddleware("gpt-5.6-luna", "claude-sonnet-4-6"),
   ],
 });</code></pre>
 <h2>The catalog</h2>
@@ -4045,7 +4045,7 @@ const nodeB = async (state) =&gt; {
 import { MemorySaver, Command } from "@langchain/langgraph";
 
 const agent = createAgent({
-  model: "gpt-5.5",
+  model: "gpt-5.6-sol",
   tools: [writeFile, executeSql, readData],
   middleware: [
     humanInTheLoopMiddleware({
@@ -4675,7 +4675,7 @@ export async function agent(config: LangGraphRunnableConfig) {
   const lsSandbox =
     existing[0] ?? (await client.createSandbox({ name, idleTtlSeconds: 3600 }));
   return createDeepAgent({
-    model: "openai:gpt-5.5",
+    model: "openai:gpt-5.6-sol",
     backend: new LangSmithSandbox({ sandbox: lsSandbox }),
   });
 }</code></pre>
@@ -4851,7 +4851,7 @@ await client.createExamples({
 await evaluate(supportBot, {
   data: client.listExamples({ datasetName: "support-qa", splits: ["test"] }),
   evaluators: [correct],
-  experimentPrefix: "gpt-5.4-mini-new-prompt",
+  experimentPrefix: "gpt-5.6-luna-new-prompt",
   maxConcurrency: 4,
   numRepetitions: 3,
   metadata: { prompt: "support-v7" },
@@ -5065,7 +5065,7 @@ const verdict = await trajectoryJudge({ outputs: result.messages });
 
 const user = createLLMSimulatedUser({
   system: "You are an annoyed customer whose refund is two weeks late.",
-  model: "openai:gpt-5.4-mini",
+  model: "openai:gpt-5.6-luna",
 });
 
 const satisfaction = createLLMAsJudge({
