@@ -1,17 +1,7 @@
 import { ObjectId } from 'mongodb';
 import { describe, expect, test } from 'vitest';
 import type { PendingPost, SocialPlatform } from '@shared/social-follower';
-import {
-  chunkSections,
-  digestDateFor,
-  groupPostsByUser,
-  isLongPost,
-  MAX_AI_CHARS_PER_POST,
-  MAX_AI_INPUT_CHARS,
-  selectTikTokPendingPosts,
-  splitForAiBudget,
-  targetKeyPointsCount,
-} from './social-media-digest';
+import { chunkSections, digestDateFor, groupPostsByUser, isLongPost, MAX_AI_CHARS_PER_POST, MAX_AI_INPUT_CHARS, selectTikTokPendingPosts, splitForAiBudget } from './social-media-digest';
 import type { DigestSection } from './social-media-digest';
 
 function pendingPost(platform: SocialPlatform, username: string, postId: string, text: string | null = null): PendingPost {
@@ -119,20 +109,6 @@ describe('splitForAiBudget()', () => {
     expect(aiPosts.length + overflowPosts.length).toEqual(10);
     const ids = [...overflowPosts, ...aiPosts].map((post) => post.postId);
     expect(new Set(ids).size).toEqual(10);
-  });
-});
-
-describe('targetKeyPointsCount()', () => {
-  test.each([
-    { postsCount: 1, expected: 2 },
-    { postsCount: 4, expected: 2 },
-    { postsCount: 20, expected: 2 },
-    { postsCount: 21, expected: 3 },
-    { postsCount: 50, expected: 5 },
-    { postsCount: 100, expected: 10 },
-    { postsCount: 500, expected: 10 },
-  ])('should return $expected when postsCount is $postsCount', ({ postsCount, expected }) => {
-    expect(targetKeyPointsCount(postsCount)).toEqual(expected);
   });
 });
 

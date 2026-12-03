@@ -29,7 +29,7 @@ export type DigestSection = {
 
 const PLATFORM_LABELS = { tiktok: 'TikTok 🎵', twitter: 'X (Twitter) 🐦', youtube: 'YouTube 📺', telegram: 'Telegram 📣' } as const;
 const DIGEST_PLATFORM_ORDER: readonly SocialPlatform[] = ['telegram', 'twitter', 'youtube', 'tiktok'];
-const SUMMARIZED_PLATFORMS: SocialPlatform[] = ['twitter']; // chatty platforms get AI topic summaries; the rest list each post
+const MAX_TWITTER_POST_CHARS = 500;
 const MAX_FALLBACK_POSTS = 15; // raw listing cap when summarization fails
 const LONG_POST_THRESHOLD = 280; // posts longer than this hard-truncate when AI shortening fails
 // Upper bound on how many of one account's posts are fed into a single AI request, so a
@@ -48,10 +48,6 @@ export const MAX_AI_INPUT_CHARS = 24_000;
 // truncated to fit (handled explicitly) rather than rejected by the model or dropped.
 export const MAX_AI_CHARS_PER_POST = 4_000;
 const TRUNCATION_MARKER = '…';
-
-const summarySchema = z.object({
-  keyPoints: z.array(z.string()).describe('The key points of what the author posted about, one bullet per distinct topic'),
-});
 
 const shortenSchema = z.object({
   shortened: z.array(z.string()).describe('The shortened posts, one per input post, in the same order as the input'),
@@ -186,6 +182,11 @@ async function sendTextDigest(bot: Bot, chatbotService: ChatbotService, chatId: 
   const sections: DigestSection[] = [];
 
   for (const userPosts of groupPostsByUser(posts)) {
+    if (userPosts[0].platform === 'twitter') {
+      sections.push(...buildTwitterSections(userPosts));
+      continue;
+    }
+
     try {
       sections.push({ text: await buildUserSection(userPosts), posts: userPosts });
     } catch (err) {
@@ -224,7 +225,7 @@ async function sendTextDigest(bot: Bot, chatbotService: ChatbotService, chatId: 
 // Returns whether the message was delivered so the caller can decide what to acknowledge.
 async function sendDigestMessage(bot: Bot, chatId: number, text: string): Promise<boolean> {
   try {
-    await sendShortenedMessage(bot, chatId, text, { parse_mode: 'Markdown' }).catch(() => sendShortenedMessage(bot, chatId, text.replace(/[*_`[\]]/g, '')));
+    await sendShortenedMessage(bot, chatId, text, { parse_mode: 'Markdown' }).catch(() => sendShortenedMessage(bot, chatId, text.replace(/\\([*_`[])|[*_`[]/g, '$1')));
     return true;
   } catch (err) {
     logger.error(`Failed to send digest message to chat ${chatId}: ${getErrorMessage(err)}`);
@@ -260,16 +261,41 @@ async function buildUserSection(userPosts: PendingPost[]): Promise<string> {
   if (userPosts[0].platform === 'telegram') {
     return buildTelegramListingSection(userPosts);
   }
-  if (!SUMMARIZED_PLATFORMS.includes(userPosts[0].platform)) {
-    return buildListingSection(userPosts);
-  }
-  return buildSummarySection(userPosts);
+  return buildListingSection(userPosts);
 }
 
 function sectionHeader(userPosts: PendingPost[]): string {
   const { platform, username, displayName } = userPosts[0];
   const name = displayName ?? `@${username}`;
-  return `*${PLATFORM_LABELS[platform]} - ${name}* (${userPosts.length} new)`;
+  const label = PLATFORM_LABELS[platform];
+  if (platform === 'twitter') {
+    return `*${label}* - ${escapeDigestMarkdown(name)} (${userPosts.length} new)`;
+  }
+  return `*${label} - ${name}* (${userPosts.length} new)`;
+}
+
+function escapeDigestMarkdown(text: string): string {
+  return text.replace(/[*_`[]/g, '\\$&');
+}
+
+function buildTwitterSections(userPosts: PendingPost[]): DigestSection[] {
+  const header = sectionHeader(userPosts);
+  const maxSectionLength = TELEGRAM_MAX_MESSAGE_LENGTH - DIGEST_TITLE.length - SECTION_SEPARATOR.length;
+  const sections: DigestSection[] = [];
+  let section: DigestSection = { text: header, posts: [] };
+
+  for (const post of userPosts) {
+    const text = post.text || '(no caption)';
+    const excerpt = text.length > MAX_TWITTER_POST_CHARS ? `${text.slice(0, MAX_TWITTER_POST_CHARS - 1).replace(/[\uD800-\uDBFF]$/, '')}${TRUNCATION_MARKER}` : text;
+    const line = `\n- ${escapeDigestMarkdown(excerpt)}${post.url ? `\n  ${escapeDigestMarkdown(post.url)}` : ''}`;
+    if (section.posts.length && section.text.length + line.length > maxSectionLength) {
+      sections.push(section);
+      section = { text: header, posts: [] };
+    }
+    section = { text: section.text + line, posts: [...section.posts, post] };
+  }
+  sections.push(section);
+  return sections;
 }
 
 function buildListingSection(userPosts: PendingPost[], maxPosts?: number): string {
@@ -394,30 +420,6 @@ async function shortenPosts(texts: (string | null)[]): Promise<string[]> {
     logger.error(`Failed to shorten Telegram posts, falling back to truncation: ${getErrorMessage(err)}`);
     return texts.map((text) => (isLongPost(text) ? `${text.slice(0, LONG_POST_THRESHOLD)}…` : (text ?? '')));
   }
-}
-
-async function buildSummarySection(userPosts: PendingPost[]): Promise<string> {
-  const { aiPosts, overflowPosts } = splitForAiBudget(userPosts);
-  const texts = aiPosts.map((post) => post.text).filter(Boolean);
-  if (!texts.length) {
-    return buildListingSection(userPosts, MAX_FALLBACK_POSTS);
-  }
-  const keyPointsCount = targetKeyPointsCount(texts.length);
-  const instructions = [
-    `You summarize a day of social media posts from a single author into their key points.`,
-    `Return around ${keyPointsCount} key points (fewer if the posts cover fewer distinct topics). Each key point is one short sentence.`,
-    `Write the key points in the same language the posts are written in.`,
-    `Do not add opinions or information that is not in the posts.`,
-  ].join('\n');
-  const input = texts.map((text, i) => `Post ${i + 1}:\n${text}`).join('\n\n');
-  const { result } = await getResponse({ instructions, input, schema: summarySchema, model: CHAT_MODEL, store: false });
-  const bullets = result.keyPoints.map((point) => `- ${point}`).join('\n');
-  return `${sectionHeader(userPosts)}\n${bullets}${overflowNote(overflowPosts.length)}`;
-}
-
-// Summary length scales with volume: 4 posts -> 2 points, 100 posts -> 10 points
-export function targetKeyPointsCount(postsCount: number): number {
-  return Math.min(10, Math.max(2, Math.ceil(postsCount / 10)));
 }
 
 export function groupPostsByUser(posts: PendingPost[]): PendingPost[][] {
