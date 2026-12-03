@@ -18,7 +18,6 @@ import { FileSummaryService, getFileSummaryRejection } from './file-summary';
 import { buildCancelEditKeyboard, buildClearConfirmKeyboard, buildMemoryView, MEMORY_CALLBACK_PREFIX, parseMemoryCallbackData } from './memory';
 import {
   describeSnoozeOption,
-  parseBirthdayCallbackData,
   parseEmailEventCallbackData,
   parseExerciseCallbackData,
   parseReminderCallbackData,
@@ -286,10 +285,6 @@ export class ChatbotController {
       await this.handleExerciseCallback(ctx);
       return;
     }
-    if (parseBirthdayCallbackData(data)) {
-      await this.handleBirthdayCallback(ctx);
-      return;
-    }
     if (parseEmailEventCallbackData(data)) {
       await this.handleEmailEventCallback(ctx);
       return;
@@ -363,20 +358,6 @@ export class ChatbotController {
       }
     } catch (err) {
       this.logger.error(`Error handling exercise callback: ${getErrorMessage(err)}`);
-      await ctx.answerCallbackQuery({ text: 'Something went wrong. Please try again.', show_alert: true }).catch(() => {});
-    }
-  }
-
-  private async handleBirthdayCallback(ctx: Context): Promise<void> {
-    const { chatId } = getCallbackQueryData(ctx);
-
-    try {
-      await ctx.answerCallbackQuery({ text: 'Drafting a message...' }).catch(() => {});
-      const prompt = `Draft a warm, personal birthday message for each person whose birthday is today (check my calendar for today's birthday events). Keep each message short and heartfelt, ready to copy and send. If there are multiple birthdays, provide one message per person.`;
-      const { message } = await this.chatbotService.processMessage(prompt, chatId);
-      await sendRichMessage(this.bot, chatId, message);
-    } catch (err) {
-      this.logger.error(`Error handling birthday callback: ${getErrorMessage(err)}`);
       await ctx.answerCallbackQuery({ text: 'Something went wrong. Please try again.', show_alert: true }).catch(() => {});
     }
   }
