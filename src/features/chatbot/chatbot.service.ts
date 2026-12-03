@@ -76,8 +76,15 @@ export class ChatbotService {
     // covers one model call) and recursionLimit (which only bounds graph steps) are not the sole
     // ceilings. Model limit ends the run gracefully; tool limit blocks further tool calls but lets
     // the model still produce an answer.
-    const modelCallLimit = modelCallLimitMiddleware({ runLimit: CHATBOT_CONFIG.execution.modelCallLimitPerRun, exitBehavior: 'end' });
-    const toolCallLimit = toolCallLimitMiddleware({ runLimit: CHATBOT_CONFIG.execution.toolCallLimitPerRun, exitBehavior: 'continue' });
+    // A model-limit exit skips afterAgent, so reset checkpointed counters before each turn.
+    const modelCallLimit = {
+      ...modelCallLimitMiddleware({ runLimit: CHATBOT_CONFIG.execution.modelCallLimitPerRun, exitBehavior: 'end' }),
+      beforeAgent: () => ({ runModelCallCount: 0 }),
+    };
+    const toolCallLimit = {
+      ...toolCallLimitMiddleware({ runLimit: CHATBOT_CONFIG.execution.toolCallLimitPerRun, exitBehavior: 'continue' }),
+      beforeAgent: () => ({ runToolCallCount: {} }),
+    };
 
     // Retries read-only tool calls (weather, search, list actions, ...) on timeouts, 429 and 5xx,
     // and returns clear errors the model can act on. Calls with side effects are never retried.

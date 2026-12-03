@@ -3,6 +3,7 @@ import { MemorySaver } from '@langchain/langgraph';
 import { fakeModel } from 'langchain';
 import { recordModelUsage } from '@shared/ai';
 import { weatherTool } from '@shared/ai/tools';
+import { CHATBOT_CONFIG } from './chatbot.config';
 import { ChatbotService } from './chatbot.service';
 
 // Guards the per-turn LLM call budget of the real ChatbotService (agent + full middleware stack),
@@ -72,6 +73,25 @@ describe('chatbot LLM call budget', () => {
     expect(main.callCount).toEqual(2);
     expect(summary.callCount).toEqual(0);
     expect(lastTurnUsage()).toEqual(expect.objectContaining({ llmCalls: 2, toolCalls: 1 }));
+  });
+
+  it('should give the next turn a fresh budget after a model-limit exit on the same thread', async () => {
+    vi.spyOn(weatherTool as unknown as { func: () => Promise<string> }, 'func').mockResolvedValue('sunny, 25°C');
+    const limit = CHATBOT_CONFIG.execution.modelCallLimitPerRun;
+    const main = fakeModel();
+    for (let i = 0; i < limit; i++) {
+      main.respondWithTools([{ name: 'weather', args: { action: 'current', location: 'Tel Aviv' } }]);
+    }
+    main.respond(new AIMessage('The next turn works.'));
+    const { service } = setup(main);
+
+    const limited = await service.processMessage('what is the weather in Tel Aviv?', CHAT_ID);
+    expect(limited.message).toMatch(/model call limits exceeded/i);
+    expect(main.callCount).toEqual(limit);
+
+    const next = await service.processMessage('hello again', CHAT_ID);
+    expect(next.message).toEqual('The next turn works.');
+    expect(main.callCount).toEqual(limit + 1);
   });
 
   it('should not summarize on consecutive turns during a long chatty conversation', async () => {
