@@ -1,5 +1,7 @@
 import axios from 'axios';
-import type { CurrentWeather, DayForecast, HourlyWeather, TomorrowForecast } from '@services/weather-api/types';
+import { fromZonedTime } from 'date-fns-tz';
+import { DEFAULT_TIMEZONE } from '@core/config';
+import type { CurrentWeather, DayForecast, HourlyWeather, TimedWeatherForecastHour, TomorrowForecast } from '@services/weather-api/types';
 import { DEFAULT_LANGUAGE, IMS_BASE_URL, IMS_ENDPOINTS } from './constants';
 import { getLocationInfo } from './location-mapping';
 import type { HourlyRainChance, ImsCurrentAnalysisResponse, ImsForecastResponse } from './types';
@@ -73,6 +75,21 @@ export async function getTomorrowHourlyForecast(locationId: number): Promise<Tom
 
 export async function getTodayHourlyForecast(locationId: number): Promise<TomorrowForecast> {
   return getHourlyForecast(locationId, 0);
+}
+
+export async function getWeatherForecastHours(locationId: number): Promise<readonly TimedWeatherForecastHour[]> {
+  const { data } = await fetchImsForecast(locationId);
+  return Object.values(data).flatMap(({ hourly }) =>
+    Object.values(hourly ?? {}).map((entry) => {
+      const chanceOfRain = parseInt(entry.rain_chance, 10);
+      return {
+        timestamp: fromZonedTime(entry.forecast_time.replace(' ', 'T'), DEFAULT_TIMEZONE).getTime(),
+        time: entry.forecast_time.slice(11, 16),
+        temperature: Math.round(parseFloat(entry.temperature)),
+        chanceOfRain: Number.isFinite(chanceOfRain) ? chanceOfRain : null,
+      };
+    }),
+  );
 }
 
 export async function getSpecificHourWeather(locationId: number, hour: number): Promise<HourlyWeather | null> {

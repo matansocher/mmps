@@ -1,6 +1,9 @@
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
-import { getCurrentWeather, getForecastWeather, getTomorrowHourlyForecast } from '@services/weather';
+import { getErrorMessage, Logger } from '@core/utils';
+import { getCurrentWeather, getForecastWeather, getTomorrowHourlyForecast, getUpcomingWeatherHours } from '@services/weather';
+
+const logger = new Logger('weather:tool');
 
 const schema = z.object({
   action: z
@@ -8,15 +11,23 @@ const schema = z.object({
     .describe('Action to perform: "current" for current weather, "forecast" for a specific date forecast (up to 14 days), "tomorrow_hourly" for detailed hourly forecast for tomorrow'),
   location: z.string().describe('The city or location to get weather for'),
   date: z.string().optional().describe('Date in YYYY-MM-DD format (required for "forecast" action, must be within the next 14 days)'),
+  displayLocation: z.string().optional().describe('For current weather, the same city name in the user’s language if different from the lookup name'),
 });
 
-async function runner({ action, location, date }: z.infer<typeof schema>) {
+async function runner({ action, location, date, displayLocation }: z.infer<typeof schema>) {
   switch (action) {
     case 'current': {
-      const weather = await getCurrentWeather(location);
+      const [weather, upcomingHours] = await Promise.all([
+        getCurrentWeather(location),
+        getUpcomingWeatherHours(location).catch((err) => {
+          logger.warn(`Could not load upcoming forecast for ${location}: ${getErrorMessage(err)}`);
+          return undefined;
+        }),
+      ]);
       return {
         action: 'current',
         location: weather.location,
+        displayLocation: displayLocation ?? location,
         temperature: `${weather.temperature}°C`,
         feelsLike: `${weather.feelsLike}°C`,
         condition: weather.condition,
@@ -24,6 +35,7 @@ async function runner({ action, location, date }: z.infer<typeof schema>) {
         windSpeed: `${weather.windSpeed} km/h`,
         chanceOfRain: `${weather.chanceOfRain}%`,
         date: weather.date,
+        upcomingHours,
       };
     }
 
@@ -75,6 +87,6 @@ async function runner({ action, location, date }: z.infer<typeof schema>) {
 export const weatherTool = tool(runner, {
   name: 'weather',
   description:
-    'Get weather information. Supports three actions: "current" for current weather, "forecast" for a specific date (up to 14 days ahead), or "tomorrow_hourly" for detailed 24-hour forecast for tomorrow. When replying, include the temperature, conditions, location, and any relevant links. For "tomorrow_hourly" or when calling "forecast" for several dates, a chart image (hourly temperature and rain chance, or a daily high/low strip) is sent to the user automatically, so keep the text short: summarize the trend, highs/lows and when rain is likely instead of listing every hour or day.',
+    'Get weather information. Supports three actions: "current" for current weather and the next 12 hours, "forecast" for a specific date (up to 14 days ahead), or "tomorrow_hourly" for tomorrow. Use the canonical English name for location lookup when known and displayLocation for the name in the user’s language. Include the temperature, conditions, and location in the reply. A chart image accompanies "current" when upcoming hours are available, "tomorrow_hourly", and multi-day forecasts. Keep the text short and call out likely rain from the hourly rain chances when available rather than listing every hour.',
   schema,
 });

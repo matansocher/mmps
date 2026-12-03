@@ -1,4 +1,4 @@
-import { selectWeatherChart } from './weather-chart';
+import { buildWeatherChartImage, selectWeatherChart } from './weather-chart';
 
 const hourly = (location: string, temps: readonly number[]) => ({
   toolName: 'weather',
@@ -10,7 +10,30 @@ const forecast = (date: string, location = 'Jerusalem') => ({
   data: { action: 'forecast', location, date, temperatureMin: '15°C', temperatureMax: '24°C', chanceOfRain: '30%', condition: 'Cloudy' },
 });
 
+const current = {
+  toolName: 'weather',
+  data: {
+    action: 'current',
+    location: 'Kfar Saba',
+    displayLocation: 'כפר סבא',
+    temperature: '17°C',
+    condition: 'Light rain',
+    upcomingHours: [
+      { time: '23:00', temperature: 17, chanceOfRain: 0 },
+      { time: '00:00', temperature: 16, chanceOfRain: null },
+    ],
+  },
+};
+
 describe('selectWeatherChart()', () => {
+  test('should preserve midnight order and distinguish unknown rain from zero', () => {
+    expect(selectWeatherChart([current])).toEqual({
+      kind: 'upcoming',
+      data: { location: 'Kfar Saba', displayLocation: 'כפר סבא', temperature: 17, condition: 'Light rain', hours: current.data.upcomingHours },
+    });
+    expect(buildWeatherChartImage([current], 'תחזית לכפר סבא')?.subarray(1, 4).toString()).toEqual('PNG');
+  });
+
   test('should parse the latest hourly result into numbers', () => {
     const chart = selectWeatherChart([hourly('Haifa', [10, 11]), hourly('Tel Aviv', [20, 21, 22])]);
     expect(chart).toEqual({
@@ -28,7 +51,7 @@ describe('selectWeatherChart()', () => {
   });
 
   test('should prefer hourly data over daily forecasts', () => {
-    expect(selectWeatherChart([forecast('2026-10-20'), forecast('2026-10-21'), hourly('Tel Aviv', [20, 21])])?.kind).toEqual('hourly');
+    expect(selectWeatherChart([current, forecast('2026-10-20'), forecast('2026-10-21'), hourly('Tel Aviv', [20, 21])])?.kind).toEqual('hourly');
   });
 
   test('should build a daily strip from several forecast days of the latest location', () => {

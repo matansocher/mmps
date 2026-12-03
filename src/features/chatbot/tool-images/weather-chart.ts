@@ -1,5 +1,5 @@
-import { generateDailyForecastImage, generateHourlyChartImage } from '@services/weather';
-import type { DailyForecastData, DailyForecastDay, HourlyChartData } from '@services/weather';
+import { generateDailyForecastImage, generateHourlyChartImage, generateUpcomingWeatherImage } from '@services/weather';
+import type { DailyForecastData, DailyForecastDay, HourlyChartData, UpcomingWeatherChartData } from '@services/weather';
 import { detectLanguage } from '@shared/image-card';
 import type { ToolResult } from '../types';
 import type { ToolImageBuilder } from './types';
@@ -8,12 +8,23 @@ const WEATHER_TOOL_NAME = 'weather';
 const MIN_HOURLY_POINTS = 2;
 const MIN_FORECAST_DAYS = 2;
 
-export type WeatherChart = { readonly kind: 'hourly'; readonly data: HourlyChartData } | { readonly kind: 'daily'; readonly data: DailyForecastData };
+export type WeatherChart =
+  { readonly kind: 'upcoming'; readonly data: UpcomingWeatherChartData } | { readonly kind: 'hourly'; readonly data: HourlyChartData } | { readonly kind: 'daily'; readonly data: DailyForecastData };
 
 // Tool values are formatted strings like "23°C" or "40%".
 function toNumber(value: unknown): number | null {
   const parsed = typeof value === 'number' ? value : parseFloat(String(value ?? ''));
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+function toUpcomingChart(data: ToolResult['data']): UpcomingWeatherChartData | null {
+  if (!Array.isArray(data?.upcomingHours) || typeof data.location !== 'string') return null;
+  const temperature = toNumber(data.temperature);
+  if (temperature === null) return null;
+  const hours = data.upcomingHours
+    .map((entry) => ({ time: entry?.time, temperature: toNumber(entry?.temperature), chanceOfRain: toNumber(entry?.chanceOfRain) }))
+    .filter((entry) => typeof entry.time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(entry.time) && entry.temperature !== null);
+  return hours.length >= MIN_HOURLY_POINTS ? { location: data.location, displayLocation: data.displayLocation, temperature, condition: String(data.condition ?? ''), hours } : null;
 }
 
 function toHourlyChart(data: any): HourlyChartData | null {
@@ -50,7 +61,9 @@ export function selectWeatherChart(toolResults: readonly ToolResult[]): WeatherC
     if (day) daysByDate.set(day.date, day);
   }
   if (daysByDate.size < MIN_FORECAST_DAYS) {
-    return null;
+    const current = [...results].reverse().find((result) => result.data?.action === 'current');
+    const upcoming = current ? toUpcomingChart(current.data) : null;
+    return upcoming ? { kind: 'upcoming', data: upcoming } : null;
   }
   return { kind: 'daily', data: { location, days: [...daysByDate.values()] } };
 }
@@ -61,6 +74,7 @@ export function buildWeatherChartImage(toolResults: readonly ToolResult[], reply
     return null;
   }
   const language = detectLanguage(replyText);
+  if (chart.kind === 'upcoming') return generateUpcomingWeatherImage(chart.data, language);
   return chart.kind === 'hourly' ? generateHourlyChartImage(chart.data, language) : generateDailyForecastImage(chart.data, language);
 }
 
