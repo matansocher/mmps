@@ -1,6 +1,7 @@
 import { ObjectId } from 'mongodb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sendShortenedMessage } from '@services/telegram';
+import { getResponse } from '@services/openai';
+import { sendShortenedMessage, TELEGRAM_MAX_MESSAGE_LENGTH } from '@services/telegram';
 import { claimDigestDelivery, deletePendingPosts, markDigestTextDelivered } from '@shared/social-follower';
 import type { DigestDelivery, PendingPost } from '@shared/social-follower';
 import { CHATBOT_CONFIG } from '../chatbot.config';
@@ -12,7 +13,7 @@ import { deliverDigestVideos } from './social-media-video-delivery';
 const chatbotService = { recordProactiveMessage: vi.fn() } as unknown as ChatbotService;
 
 vi.mock('@services/telegram', () => ({ sendShortenedMessage: vi.fn(), TELEGRAM_MAX_MESSAGE_LENGTH: 4096 }));
-vi.mock('@services/openai', () => ({ getResponse: vi.fn().mockRejectedValue(new Error('offline')) })); // tweets fall back to the raw listing
+vi.mock('@services/openai', () => ({ getResponse: vi.fn().mockRejectedValue(new Error('offline')) }));
 vi.mock('@shared/social-follower', () => ({ claimDigestDelivery: vi.fn(), deletePendingPosts: vi.fn(), markDigestTextDelivered: vi.fn() }));
 vi.mock('./social-media-video-delivery', () => ({ deliverDigestVideos: vi.fn() }));
 vi.mock('./social-media-image-delivery', () => ({ deliverDigestImages: vi.fn() }));
@@ -109,6 +110,81 @@ describe('processDigestForChat()', () => {
     expect(images).toHaveLength(1);
     expect(images[0]).toMatchObject({ postId: 't1', imageUrls: ['https://pbs.twimg.com/media/a.jpg'], state: 'pending' });
     expect(deliverDigestImages).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists original X post text and links without AI, truncating only posts over 500 characters', async () => {
+    const exact = 'x'.repeat(500);
+    const prefix = 'y'.repeat(499);
+    const posts = [
+      { ...tweetPost('short'), text: 'שורה ראשונה\nSecond line' },
+      { ...tweetPost('exact'), text: exact },
+      { ...tweetPost('long'), text: `${prefix}ab` },
+      { ...tweetPost('emoji'), text: `${'z'.repeat(498)}🐦a` },
+      { ...tweetPost('empty'), text: null },
+    ];
+
+    await processDigestForChat(bot, chatbotService, CHAT_ID, posts, DIGEST_DATE);
+
+    expect(getResponse).not.toHaveBeenCalled();
+    const [, , text] = vi.mocked(sendShortenedMessage).mock.calls[0];
+    expect(text).toContain(`- ${posts[0].text}\n  ${posts[0].url}`);
+    expect(text).toContain(`- ${exact}\n  ${posts[1].url}`);
+    expect(text).toContain(`- ${prefix}…\n  ${posts[2].url}`);
+    expect(text).toContain(`- ${'z'.repeat(498)}…\n  ${posts[3].url}`);
+    expect(text).toContain(`- (no caption)\n  ${posts[4].url}`);
+  });
+
+  it.each([
+    { platform: 'telegram' as const, label: 'Telegram', url: 'https://t.me/creator/123' },
+    { platform: 'tiktok' as const, label: 'TikTok', url: 'https://www.tiktok.com/@creator/video/123' },
+    { platform: 'youtube' as const, label: 'YouTube', url: 'https://www.youtube.com/watch?v=abc' },
+  ])('lists original $label text and keeps links for posts without text', async ({ platform, label, url }) => {
+    const prefix = `Original first line\n${'x'.repeat(479)}`;
+    const posts = [
+      { ...tiktokPost('with-text'), platform, text: `${prefix} omitted text`, url },
+      { ...tiktokPost('no-text'), platform, text: ' ', url: `${url}#other` },
+    ];
+
+    await processDigestForChat(bot, chatbotService, CHAT_ID, posts, DIGEST_DATE);
+
+    expect(getResponse).not.toHaveBeenCalled();
+    const [, , text] = vi.mocked(sendShortenedMessage).mock.calls[0];
+    expect(text).toContain(label);
+    expect(text).toContain(`- ${prefix}…\n  ${url}`);
+    expect(text).toContain(`- (no caption)\n  ${url}#other`);
+  });
+
+  it('preserves literal X post punctuation when retrying without Markdown', async () => {
+    vi.mocked(sendShortenedMessage).mockRejectedValueOnce(new Error('Markdown parse error'));
+    const post = { ...tweetPost('literal'), text: 'Use *stars*, _underscores_, [brackets], and `backticks`.' };
+
+    await processDigestForChat(bot, chatbotService, CHAT_ID, [post], DIGEST_DATE);
+
+    expect(vi.mocked(sendShortenedMessage).mock.calls[0][2]).toContain('Use \\*stars\\*, \\_underscores\\_, \\[brackets], and \\`backticks\\`.');
+    expect(sendShortenedMessage).toHaveBeenLastCalledWith(bot, CHAT_ID, expect.stringContaining(post.text));
+  });
+
+  it('splits a busy Telegram account without acknowledging posts from a failed chunk', async () => {
+    const posts = Array.from({ length: 10 }, (_, i) => ({
+      ...tiktokPost(`message-${i}`),
+      platform: 'telegram' as const,
+      text: `${i} ${'x'.repeat(498)}`,
+      url: `https://t.me/creator/${100 + i}`,
+    }));
+    vi.mocked(sendShortenedMessage)
+      .mockResolvedValueOnce(undefined as never)
+      .mockRejectedValueOnce(new Error('telegram down'))
+      .mockRejectedValueOnce(new Error('telegram down'));
+
+    await processDigestForChat(bot, chatbotService, CHAT_ID, posts, DIGEST_DATE);
+
+    const calls = vi.mocked(sendShortenedMessage).mock.calls;
+    expect(calls).toHaveLength(3);
+    expect(calls.every(([, , text]) => text.length <= TELEGRAM_MAX_MESSAGE_LENGTH)).toBe(true);
+    const [delivered, failed] = calls.map(([, , text]) => text);
+    expect(posts.every((post) => delivered.includes(post.url) !== failed.includes(post.url))).toBe(true);
+    expect(deletePendingPosts).toHaveBeenCalledExactlyOnceWith(posts.filter((post) => delivered.includes(post.url)).map((post) => post._id));
+    expect(markDigestTextDelivered).not.toHaveBeenCalled();
   });
 
   it('does not deliver images when the text digest failed entirely', async () => {
