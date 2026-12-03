@@ -7,7 +7,7 @@ import type { ChatbotService } from '../chatbot.service';
 
 const logger = new Logger('chatbot:scheduler:birthday-reminder');
 
-export async function birthdayReminder(bot: Bot, chatbotService: ChatbotService): Promise<void> {
+export async function birthdayReminder(bot: Bot, chatbotService: Pick<ChatbotService, 'recordProactiveMessage'>): Promise<void> {
   try {
     const events = await getTodayEvents();
     const birthdays = events.filter((event) => event.start.date && event.summary.toLowerCase().includes('birthday'));
