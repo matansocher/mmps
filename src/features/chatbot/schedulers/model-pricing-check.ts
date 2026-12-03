@@ -10,45 +10,61 @@ const logger = new Logger('chatbot:scheduler:model-pricing-check');
 const PRICING_DOC_URL = 'https://developers.openai.com/api/docs/pricing.md';
 const STANDARD_TABLE_HEADING = '### Standard pricing data';
 
-// Column layout of the standard pricing table: | Model | input | cached input | cache writes | output | ...
-const MODEL_COLUMN = 1;
-const INPUT_COLUMN = 2;
-const CACHED_INPUT_COLUMN = 3;
-const OUTPUT_COLUMN = 5;
+// Keep historical rates in MODEL_PRICING, but don't check retired models against live pricing.
+const RETIRED_MODELS = new Set(['gpt-4.1-nano']);
 
 export type PricingDrift = {
   readonly model: string;
   readonly local: ModelPrice;
-  readonly live: ModelPrice | null; // null when the model is no longer listed in the docs
+  readonly live: ModelPrice | null; // null when the model isn't listed in the Standard pricing tables
 };
 
 // Reads the "Standard pricing data" table out of the docs markdown. Only that table matters — the
 // batch/flex/fast tables below it list the same models at discounted rates we don't bill against.
 export function parseStandardPricing(markdown: string): Record<string, ModelPrice> {
-  const start = markdown.indexOf(STANDARD_TABLE_HEADING);
+  const lines = markdown.split('\n');
+  const start = lines.findIndex((line) => line.trim() === STANDARD_TABLE_HEADING);
   if (start === -1) {
     throw new Error(`Could not find "${STANDARD_TABLE_HEADING}" in the pricing docs`);
   }
 
-  const nextHeading = markdown.indexOf('###', start + STANDARD_TABLE_HEADING.length);
-  const table = nextHeading === -1 ? markdown.slice(start) : markdown.slice(start, nextHeading);
-
   const prices: Record<string, ModelPrice> = {};
-  for (const line of table.split('\n')) {
-    const cells = line.split('|').map((cell) => cell.trim());
-    if (cells.length <= OUTPUT_COLUMN) {
+  let columns: { readonly input: number; readonly output: number; readonly cachedInput: number } | undefined;
+  for (const line of lines.slice(start + 1)) {
+    const row = line.trim();
+    if (/^#{1,3}\s/.test(row)) {
+      break;
+    }
+    if (!row.startsWith('|')) {
+      columns = undefined;
+      continue;
+    }
+
+    const [, modelCell, ...rateCells] = row.split('|').map((cell) => cell.trim());
+    if (modelCell.toLowerCase() === 'model') {
+      const headers = rateCells.map((cell) => cell.toLowerCase().replace(/^short context /, ''));
+      const input = headers.indexOf('input');
+      const output = headers.indexOf('output');
+      const cachedInput = headers.indexOf('cached input');
+      if (input === -1 || output === -1 || cachedInput === -1) {
+        throw new Error('Unrecognized Standard pricing columns in the pricing docs');
+      }
+      columns = { input, output, cachedInput };
+      continue;
+    }
+    if (!columns) {
       continue;
     }
 
     // Strips qualifiers like "gpt-5.5 (<272K context length)" down to the model id.
-    const model = cells[MODEL_COLUMN].replace(/\s*\(.*\)$/, '');
-    const input = parsePrice(cells[INPUT_COLUMN]);
-    const output = parsePrice(cells[OUTPUT_COLUMN]);
+    const model = modelCell.replace(/\s*\(.*\)$/, '');
+    const input = parsePrice(rateCells[columns.input] ?? '');
+    const output = parsePrice(rateCells[columns.output] ?? '');
     if (!model || input === null || output === null) {
       continue;
     }
 
-    const cachedInput = parsePrice(cells[CACHED_INPUT_COLUMN]);
+    const cachedInput = parsePrice(rateCells[columns.cachedInput] ?? '');
     prices[model] = { input, output, ...(cachedInput !== null ? { cachedInput } : {}) };
   }
 
@@ -62,6 +78,9 @@ export function parseStandardPricing(markdown: string): Record<string, ModelPric
 export function diffPricing(local: Record<string, ModelPrice>, live: Record<string, ModelPrice>): PricingDrift[] {
   const drifts: PricingDrift[] = [];
   for (const [model, price] of Object.entries(local)) {
+    if (RETIRED_MODELS.has(model)) {
+      continue;
+    }
     const livePrice = live[model];
     if (!livePrice) {
       drifts.push({ model, local: price, live: null });
@@ -83,7 +102,7 @@ export function buildDriftMessage(drifts: PricingDrift[]): string | null {
 
   const lines = drifts.map(({ model, local, live }) => {
     if (!live) {
-      return `• *${model}* is no longer listed in the docs — check whether it was renamed or retired.`;
+      return `• *${model}* was not found in the Standard pricing tables.`;
     }
     const rows = [`    in: ${formatPrice(local.input)} → ${formatPrice(live.input)}`, `    out: ${formatPrice(local.output)} → ${formatPrice(live.output)}`];
     if (local.cachedInput !== undefined && live.cachedInput !== undefined && local.cachedInput !== live.cachedInput) {
@@ -107,7 +126,7 @@ export async function modelPricingCheck(bot: Bot): Promise<void> {
     const drifts = diffPricing(MODEL_PRICING, parseStandardPricing(await response.text()));
     const message = buildDriftMessage(drifts);
     if (!message) {
-      logger.log(`Model pricing is up to date (${Object.keys(MODEL_PRICING).length} models checked)`);
+      logger.log('Model pricing is up to date');
       return;
     }
 

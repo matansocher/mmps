@@ -7,44 +7,46 @@ const pricingDoc = [
   '',
   '### Standard pricing data',
   '',
-  '| Model | Short context input | Short context cached input | Short context cache writes | Short context output | Long context input |',
-  '| --- | --- | --- | --- | --- | --- |',
-  '| gpt-5 | $1.25 | $0.125 | - | $10.00 | - |',
-  '| gpt-5-nano | $0.05 | $0.005 | - | $0.40 | - |',
-  '| gpt-5.5 (<272K context length) | $5.00 | $0.50 | - | $30.00 | $10.00 |',
-  '| gpt-4o | $2.50 | $1.25 | - | $10.00 | - |',
+  '| Model | Short context input | Short context output | Short context cached input | Short context 30m write | Short context 12h write | Long context input | Long context output | Long context cached input | Long context 30m write | Long context 12h write |',
+  '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+  '| gpt-6-luna | $0.10 | $0.50 | $0.01 | $0.125 | $0.25 | $0.20 | $0.75 | $0.02 | $0.25 | $0.50 |',
+  '| gpt-5.5 (<272K context length) | $5.00 | $30.00 | $0.50 | - | - | $10.00 | $45.00 | $1.00 | - | - |',
+  '',
+  '| Model | Input | Output | Cached input |',
+  '| --- | --- | --- | --- |',
+  '| gpt-5 | $1.25 | $10.00 | $0.125 |',
+  '| gpt-5-nano | $0.05 | $0.40 | $0.005 |',
+  '| gpt-4o | $2.50 | $10.00 | $1.25 |',
   '',
   'Some footnote about regional processing.',
   '',
   '### Batch pricing data',
   '',
-  '| Model | Short context input | Short context cached input | Short context cache writes | Short context output | Long context input |',
-  '| --- | --- | --- | --- | --- | --- |',
-  '| gpt-5 | $0.625 | $0.0625 | - | $5.00 | - |',
+  '| Model | Input | Output | Cached input |',
+  '| --- | --- | --- | --- |',
+  '| gpt-5 | $0.625 | $5.00 | $0.0625 |',
 ].join('\n');
 
 const price = (input: number, output: number, cachedInput?: number): ModelPrice => ({ input, output, ...(cachedInput !== undefined ? { cachedInput } : {}) });
 
 describe('parseStandardPricing()', () => {
-  it('should parse input and output prices from the standard table', () => {
-    expect(parseStandardPricing(pricingDoc)['gpt-5']).toEqual(price(1.25, 10, 0.125));
+  it('should read short-context rates and flat rates from both standard tables', () => {
+    expect(parseStandardPricing(pricingDoc)).toEqual({
+      'gpt-6-luna': price(0.1, 0.5, 0.01),
+      'gpt-5.5': price(5, 30, 0.5),
+      'gpt-5': price(1.25, 10, 0.125),
+      'gpt-5-nano': price(0.05, 0.4, 0.005),
+      'gpt-4o': price(2.5, 10, 1.25),
+    });
   });
 
   it('should ignore the batch table so discounted rates do not overwrite standard ones', () => {
     expect(parseStandardPricing(pricingDoc)['gpt-5'].input).toEqual(1.25);
   });
 
-  it('should strip context-length qualifiers from the model id', () => {
-    expect(parseStandardPricing(pricingDoc)['gpt-5.5']).toEqual(price(5, 30, 0.5));
-  });
-
-  it('should omit the cached rate when the docs list it as unavailable', () => {
-    const doc = ['### Standard pricing data', '', '| Model | in | cached | writes | out | long |', '| --- | --- | --- | --- | --- | --- |', '| some-model | $1.00 | - | - | $2.00 | - |'].join('\n');
+  it('should follow reordered column names and omit an unavailable cached rate', () => {
+    const doc = ['### Standard pricing data', '', '| Model | Cached input | Output | Input |', '| --- | --- | --- | --- |', '| some-model | - | $2.00 | $1.00 |'].join('\n');
     expect(parseStandardPricing(doc)['some-model']).toEqual(price(1, 2));
-  });
-
-  it('should skip the header and separator rows', () => {
-    expect(Object.keys(parseStandardPricing(pricingDoc))).toEqual(['gpt-5', 'gpt-5-nano', 'gpt-5.5', 'gpt-4o']);
   });
 
   it('should throw when the standard table heading is missing', () => {
@@ -52,7 +54,12 @@ describe('parseStandardPricing()', () => {
   });
 
   it('should throw when the table exists but has no parseable rows', () => {
-    expect(() => parseStandardPricing('### Standard pricing data\n\n| Model | a | b | c | d | e |\n| --- | --- | --- | --- | --- | --- |\n')).toThrow(/no model rows/);
+    expect(() => parseStandardPricing('### Standard pricing data\n\n| Model | Input | Output | Cached input |\n| --- | --- | --- | --- |\n')).toThrow(/no model rows/);
+  });
+
+  it('should reject an unrecognized model table instead of reporting its models as missing', () => {
+    const doc = pricingDoc.replace('| Model | Input | Output | Cached input |', '| Model | Input | Completion | Cached input |');
+    expect(() => parseStandardPricing(doc)).toThrow(/pricing columns/);
   });
 });
 
@@ -73,6 +80,11 @@ describe('diffPricing()', () => {
 
   it('should report a null live price when the model is no longer listed', () => {
     expect(diffPricing({ 'gpt-4.1-mini': price(0.4, 1.6) }, live)).toEqual([{ model: 'gpt-4.1-mini', local: price(0.4, 1.6), live: null }]);
+  });
+
+  it('should skip the retired model without suppressing other missing models', () => {
+    const local = { 'gpt-4.1-nano': price(0.1, 0.4, 0.025), 'gpt-4.1-mini': price(0.4, 1.6) };
+    expect(diffPricing(local, live)).toEqual([{ model: 'gpt-4.1-mini', local: local['gpt-4.1-mini'], live: null }]);
   });
 
   it('should not report models listed in the docs but absent locally', () => {
@@ -101,7 +113,7 @@ describe('buildDriftMessage()', () => {
   });
 
   it('should call out a model that disappeared from the docs', () => {
-    expect(buildDriftMessage([{ model: 'gpt-4o', local: price(2.5, 10), live: null }])).toContain('no longer listed');
+    expect(buildDriftMessage([{ model: 'gpt-4o', local: price(2.5, 10), live: null }])).toContain('not found in the Standard pricing tables');
   });
 
   it('should include the cached rate line only when it drifted', () => {
