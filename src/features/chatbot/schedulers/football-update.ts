@@ -1,8 +1,7 @@
-import { formatInTimeZone } from 'date-fns-tz';
 import type { Bot } from 'grammy';
 import { z } from 'zod';
-import { ISRAEL_TIMEZONE, MY_USER_ID } from '@core/config';
-import { getErrorMessage, Logger } from '@core/utils';
+import { MY_USER_ID } from '@core/config';
+import { getDateString, getErrorMessage, Logger } from '@core/utils';
 import { sendImageWithCaption, sendShortenedMessage } from '@services/telegram';
 import { detectLanguage } from '@shared/image-card';
 import { generateMatchCardsImage } from '@shared/sports';
@@ -17,7 +16,7 @@ const footballUpdateResponseSchema = z.object({
 
 export async function footballUpdate(bot: Bot, chatbotService: ChatbotService): Promise<void> {
   try {
-    const prompt = `Generate a midday football update for today (${formatInTimeZone(new Date(), ISRAEL_TIMEZONE, 'yyyy-MM-dd')}).
+    const prompt = `Generate a midday football update for today (${getDateString()}).
         Use the match_summary tool to get today's match results and ongoing matches.
         If no matches are found, set hasMatches to false.
         Format the message as:

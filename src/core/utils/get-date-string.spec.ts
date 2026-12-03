@@ -45,6 +45,18 @@ describe('getDateString', () => {
     expect(result).toMatch(/^202[45]-/);
   });
 
+  it('should use Jerusalem time even with a stale TIMEZONE override', async () => {
+    vi.stubEnv('TIMEZONE', 'Asia/Tokyo');
+    vi.resetModules();
+    try {
+      const { getDateString: formatDate } = await import('./get-date-string');
+      expect(formatDate(new Date('2025-01-15T18:00:00Z'))).toEqual('2025-01-15');
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
   it('should handle leap year date', () => {
     const leapDay = new Date('2024-02-29T12:00:00Z');
     const result = getDateString(leapDay);
