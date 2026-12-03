@@ -134,6 +134,26 @@ describe('processDigestForChat()', () => {
     expect(text).toContain(`- (no caption)\n  ${posts[4].url}`);
   });
 
+  it.each([
+    { platform: 'telegram' as const, label: 'Telegram', url: 'https://t.me/creator/123' },
+    { platform: 'tiktok' as const, label: 'TikTok', url: 'https://www.tiktok.com/@creator/video/123' },
+    { platform: 'youtube' as const, label: 'YouTube', url: 'https://www.youtube.com/watch?v=abc' },
+  ])('lists original $label text and keeps links for posts without text', async ({ platform, label, url }) => {
+    const prefix = `Original first line\n${'x'.repeat(479)}`;
+    const posts = [
+      { ...tiktokPost('with-text'), platform, text: `${prefix} omitted text`, url },
+      { ...tiktokPost('no-text'), platform, text: ' ', url: `${url}#other` },
+    ];
+
+    await processDigestForChat(bot, chatbotService, CHAT_ID, posts, DIGEST_DATE);
+
+    expect(getResponse).not.toHaveBeenCalled();
+    const [, , text] = vi.mocked(sendShortenedMessage).mock.calls[0];
+    expect(text).toContain(label);
+    expect(text).toContain(`- ${prefix}…\n  ${url}`);
+    expect(text).toContain(`- (no caption)\n  ${url}#other`);
+  });
+
   it('preserves literal X post punctuation when retrying without Markdown', async () => {
     vi.mocked(sendShortenedMessage).mockRejectedValueOnce(new Error('Markdown parse error'));
     const post = { ...tweetPost('literal'), text: 'Use *stars*, _underscores_, [brackets], and `backticks`.' };
@@ -144,8 +164,13 @@ describe('processDigestForChat()', () => {
     expect(sendShortenedMessage).toHaveBeenLastCalledWith(bot, CHAT_ID, expect.stringContaining(post.text));
   });
 
-  it('splits a busy X account without acknowledging posts from a failed chunk', async () => {
-    const posts = Array.from({ length: 10 }, (_, i) => ({ ...tweetPost(`tweet-${i}`), text: `${i} ${'x'.repeat(498)}` }));
+  it('splits a busy Telegram account without acknowledging posts from a failed chunk', async () => {
+    const posts = Array.from({ length: 10 }, (_, i) => ({
+      ...tiktokPost(`message-${i}`),
+      platform: 'telegram' as const,
+      text: `${i} ${'x'.repeat(498)}`,
+      url: `https://t.me/creator/${100 + i}`,
+    }));
     vi.mocked(sendShortenedMessage)
       .mockResolvedValueOnce(undefined as never)
       .mockRejectedValueOnce(new Error('telegram down'))
