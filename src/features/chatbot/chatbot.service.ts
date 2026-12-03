@@ -19,6 +19,7 @@ import {
   createSafeSummarizationMiddleware,
   createStructuredResponseMiddleware,
   createToolRetryMiddleware,
+  describeMissingStructuredResponse,
 } from './agent';
 import { CHATBOT_CONFIG, CHATBOT_SUMMARIZATION_TRIGGER, CHATBOT_SUMMARY_PROMPT } from './chatbot.config';
 import { ChatbotResponse, ProcessMessageOptions, StructuredChatbotResponse } from './types';
@@ -137,7 +138,8 @@ export class ChatbotService {
         // when the run ended early, e.g. on the model-call limit.
         const { structuredResponse } = result as typeof result & { readonly structuredResponse?: unknown };
         if (structuredResponse === undefined) {
-          throw new Error('Agent did not produce a structured response');
+          const details = describeMissingStructuredResponse(result.messages.at(-1));
+          throw new Error(`Agent did not produce a structured response (${details} durationMs=${Date.now() - startedAt})`);
         }
         return { response: agentResponse, structured: structuredResponse as z.infer<T> };
       } finally {
