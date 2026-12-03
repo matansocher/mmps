@@ -1,6 +1,6 @@
 import type { Bot } from 'grammy';
 import cron from 'node-cron';
-import { DEFAULT_TIMEZONE, ISRAEL_TIMEZONE } from '@core/config';
+import { DEFAULT_TIMEZONE } from '@core/config';
 import { getErrorMessage, Logger } from '@core/utils';
 import { ChatbotService } from './chatbot.service';
 import {
@@ -36,9 +36,9 @@ import type { SecretaryMessageService } from './secretary';
 
 const logger = new Logger('chatbot:scheduler');
 
-function createSchedule(expression: string, handler: () => Promise<void>, timezone: string = DEFAULT_TIMEZONE): void {
+function createSchedule(expression: string, handler: () => Promise<void>): void {
   const onError = (err: unknown) => logger.error(`Scheduled task failed: ${getErrorMessage(err)}`);
-  cron.schedule(expression, () => handler().catch(onError), { timezone });
+  cron.schedule(expression, () => handler().catch(onError), { timezone: DEFAULT_TIMEZONE });
 }
 
 export class ChatbotSchedulerService {
@@ -53,7 +53,7 @@ export class ChatbotSchedulerService {
 
     createSchedule(`00 18 * * *`, async () => birthdayReminder(this.bot, this.chatbotService));
 
-    createSchedule(`59 12,23 * * *`, async () => footballUpdate(this.bot, this.chatbotService), ISRAEL_TIMEZONE);
+    createSchedule(`59 12,23 * * *`, async () => footballUpdate(this.bot, this.chatbotService));
 
     createSchedule(`30 9 * * *`, async () => makavdiaUpdate(this.bot, this.chatbotService));
 
@@ -103,7 +103,7 @@ export class ChatbotSchedulerService {
 
     createSchedule(`13 11 * * 1,2,3`, async () => secretaryCheckIn(this.bot, this.secretaryMessageService));
 
-    createSchedule(`10,40 7-22 * * *`, async () => rainRadarAlert(this.bot), ISRAEL_TIMEZONE);
+    createSchedule(`10,40 7-22 * * *`, async () => rainRadarAlert(this.bot));
 
     createSchedule(`5 * * * *`, async () => flightTrafficCheck(this.bot));
   }
