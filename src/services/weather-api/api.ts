@@ -3,7 +3,7 @@ import { addDays, differenceInCalendarDays, parseISO } from 'date-fns';
 import { formatInTimeZone } from 'date-fns-tz';
 import { env } from 'node:process';
 import { DEFAULT_TIMEZONE } from '@core/config';
-import { CurrentWeather, DayForecast, HourlyWeather, TomorrowForecast } from './types';
+import type { CurrentWeather, DayForecast, HourlyWeather, TimedWeatherForecastHour, TomorrowForecast } from './types';
 
 const baseURL = 'https://api.weatherapi.com/v1';
 
@@ -11,25 +11,41 @@ function zonedDayKey(date: Date): string {
   return formatInTimeZone(date, DEFAULT_TIMEZONE, 'yyyy-MM-dd');
 }
 
-export async function getHourlyForecast(location: string, daysAhead: number = 0): Promise<TomorrowForecast> {
+async function fetchForecast(location: string, days: number) {
   const apiKey = env.WEATHERAPI_KEY;
   if (!apiKey) {
     throw new Error('WeatherAPI key not configured');
   }
 
-  const targetDateStr = zonedDayKey(addDays(new Date(), daysAhead)); // Format: YYYY-MM-DD
-
   const response = await axios.get(`${baseURL}/forecast.json`, {
     params: {
       key: apiKey,
       q: location,
-      days: Math.max(daysAhead + 1, 1),
+      days,
       aqi: 'no',
       alerts: 'no',
     },
   });
+  return response.data;
+}
 
-  const data = response.data;
+export async function getWeatherForecastHours(location: string): Promise<readonly TimedWeatherForecastHour[]> {
+  const data = await fetchForecast(location, 2);
+  type ForecastHour = { readonly time: string; readonly time_epoch: number; readonly temp_c: number; readonly chance_of_rain?: number };
+  const days: readonly { readonly hour: readonly ForecastHour[] }[] = data.forecast.forecastday;
+  return days.flatMap(({ hour }) =>
+    hour.map((entry) => ({
+      timestamp: entry.time_epoch * 1000,
+      time: entry.time.slice(11, 16),
+      temperature: Math.round(entry.temp_c),
+      chanceOfRain: entry.chance_of_rain ?? null,
+    })),
+  );
+}
+
+export async function getHourlyForecast(location: string, daysAhead: number = 0): Promise<TomorrowForecast> {
+  const targetDateStr = zonedDayKey(addDays(new Date(), daysAhead)); // Format: YYYY-MM-DD
+  const data = await fetchForecast(location, Math.max(daysAhead + 1, 1));
 
   const dayForecast = data.forecast.forecastday.find((day: any) => day.date === targetDateStr);
 

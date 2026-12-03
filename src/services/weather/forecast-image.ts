@@ -1,4 +1,5 @@
 import type { CanvasRenderingContext2D } from 'canvas';
+import type { WeatherForecastHour } from '@services/weather-api/types';
 import { COLORS as BASE_COLORS, createScaledCanvas, drawText, font, roundRect } from '@shared/image-card';
 import type { ImageLanguage } from '@shared/image-card';
 
@@ -12,6 +13,14 @@ export type HourlyChartData = {
   readonly location: string;
   readonly date: string; // Format: "YYYY-MM-DD"
   readonly hours: readonly HourlyChartPoint[];
+};
+
+export type UpcomingWeatherChartData = {
+  readonly location: string;
+  readonly displayLocation?: string;
+  readonly temperature: number;
+  readonly condition: string;
+  readonly hours: readonly WeatherForecastHour[];
 };
 
 export type DailyForecastDay = {
@@ -159,6 +168,81 @@ function drawBarSwatch(ctx: CanvasRenderingContext2D, x: number, y: number): voi
   ctx.fillStyle = COLORS.rainBar;
   roundRect(ctx, x + 3, y - 7, 12, 14, 3);
   ctx.fill();
+}
+
+export function generateUpcomingWeatherImage(data: UpcomingWeatherChartData, language: ImageLanguage): Buffer {
+  const rtl = language === 'he';
+  const labels = LABELS[language];
+  const hoursPerRow = 6;
+  const rowHeight = 210;
+  const rows = Math.ceil(data.hours.length / hoursPerRow);
+  const height = 326 + (rows - 1) * rowHeight;
+  const { canvas, ctx } = createScaledCanvas(WIDTH, height);
+  drawCard(ctx, height);
+
+  const left = MARGIN + PADDING;
+  const right = WIDTH - left;
+  const title = data.displayLocation || data.location;
+  const [titleX, nowX] = rtl ? [right, left] : [left, right];
+  const [titleAlign, nowAlign] = rtl ? (['right', 'left'] as const) : (['left', 'right'] as const);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(rtl ? left + 135 : left, MARGIN, right - left - 135, HEADER_HEIGHT);
+  ctx.clip();
+  drawText(ctx, title, titleX, 47, 26, COLORS.text, titleAlign);
+  ctx.restore();
+  drawText(ctx, rtl ? 'תחזית ל־12 השעות הקרובות' : 'Next 12 hours', titleX, 74, 15, COLORS.muted, titleAlign);
+  drawTemperature(ctx, data.temperature, nowX, 46, 26, COLORS.text, nowAlign);
+  drawText(ctx, rtl ? 'עכשיו' : 'Now', nowX, 68, 13, COLORS.muted, nowAlign);
+  drawText(ctx, data.condition, nowX, 85, 12, COLORS.muted, nowAlign);
+
+  const temperatures = data.hours.map(({ temperature }) => temperature);
+  const min = Math.min(...temperatures);
+  const max = Math.max(...temperatures);
+  const range = Math.max(4, max - min);
+  const middle = (max + min) / 2;
+  const yAt = (temperature: number) => 178 - ((temperature - middle) / range) * 52;
+  const peak = Math.max(0, ...data.hours.map(({ chanceOfRain }) => chanceOfRain ?? 0));
+  const slot = (right - left) / Math.min(hoursPerRow, data.hours.length);
+  const xAt = (index: number) => (rtl ? right - slot * (index + 0.5) : left + slot * (index + 0.5));
+  for (let row = 0; row < rows; row++) {
+    const hours = data.hours.slice(row * hoursPerRow, (row + 1) * hoursPerRow);
+    ctx.save();
+    ctx.translate(0, row * rowHeight);
+    ctx.fillStyle = COLORS.cardBorder;
+    ctx.fillRect(left, 98, right - left, 1);
+    drawText(ctx, labels.temperature, titleX, 118, 13, COLORS.muted, titleAlign);
+
+    ctx.beginPath();
+    hours.forEach(({ temperature }, i) => ctx[i === 0 ? 'moveTo' : 'lineTo'](xAt(i), yAt(temperature)));
+    ctx.lineWidth = 3;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = COLORS.temperature;
+    ctx.stroke();
+
+    ctx.fillStyle = COLORS.infoBg;
+    roundRect(ctx, left, 213, right - left, 65, 10);
+    ctx.fill();
+    drawText(ctx, labels.rain, rtl ? right - 12 : left + 12, 229, 13, COLORS.rainText, titleAlign);
+    hours.forEach(({ temperature, chanceOfRain, time }, i) => {
+      const x = xAt(i);
+      const y = yAt(temperature);
+      ctx.fillStyle = COLORS.temperature;
+      ctx.beginPath();
+      ctx.arc(x, y, 4, 0, Math.PI * 2);
+      ctx.fill();
+      drawTemperature(ctx, temperature, x, y - 16, 17, COLORS.text, 'center');
+      if (peak > 0 && chanceOfRain === peak) {
+        ctx.fillStyle = '#cbdff9';
+        roundRect(ctx, x - 27, 238, 54, 31, 8);
+        ctx.fill();
+      }
+      centerText(ctx, chanceOfRain === null ? '-' : `${Math.round(chanceOfRain)}%`, x, 254, 17, COLORS.rainText);
+      centerText(ctx, time, x, 294, 15, COLORS.muted);
+    });
+    ctx.restore();
+  }
+  return canvas.toBuffer('image/png');
 }
 
 export function generateHourlyChartImage(data: HourlyChartData, language: ImageLanguage): Buffer {

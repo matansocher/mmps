@@ -11,6 +11,14 @@ export type HourlyWeather = {
   readonly willItRain: boolean;
 };
 
+export type WeatherForecastHour = {
+  readonly time: string; // Local time, HH:mm
+  readonly temperature: number;
+  readonly chanceOfRain: number | null;
+};
+
+export type TimedWeatherForecastHour = WeatherForecastHour & { readonly timestamp: number };
+
 export type TomorrowForecast = {
   readonly location: string;
   readonly coords: {

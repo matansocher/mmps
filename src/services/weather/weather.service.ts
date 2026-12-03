@@ -1,9 +1,42 @@
 import { getErrorMessage, Logger } from '@core/utils';
 import * as imsApi from '@services/ims';
 import * as weatherApi from '@services/weather-api';
-import type { CurrentWeather, DayForecast, HourlyWeather, TomorrowForecast } from '@services/weather-api/types';
+import type { CurrentWeather, DayForecast, HourlyWeather, TimedWeatherForecastHour, TomorrowForecast, WeatherForecastHour } from '@services/weather-api/types';
 
 const logger = new Logger('weather');
+const UPCOMING_HOURS = 12;
+const HOUR_MS = 60 * 60 * 1000;
+
+function selectUpcomingHours(samples: readonly TimedWeatherForecastHour[], now: Date): WeatherForecastHour[] {
+  const start = now.getTime();
+  const end = start + UPCOMING_HOURS * HOUR_MS;
+  const upcoming = samples.filter(({ timestamp, temperature }) => timestamp > start && timestamp <= end && Number.isFinite(temperature));
+  const unique = new Map(upcoming.map((sample) => [sample.timestamp, sample]));
+  return [...unique.values()]
+    .sort((a, b) => a.timestamp - b.timestamp)
+    .slice(0, UPCOMING_HOURS)
+    .map(({ time, temperature, chanceOfRain }) => ({
+      time,
+      temperature,
+      chanceOfRain: chanceOfRain !== null && Number.isFinite(chanceOfRain) && chanceOfRain >= 0 && chanceOfRain <= 100 ? chanceOfRain : null,
+    }));
+}
+
+export async function getUpcomingWeatherHours(location: string, now: Date = new Date()): Promise<readonly WeatherForecastHour[]> {
+  const imsLocationId = imsApi.getImsLocationId(location);
+  if (imsLocationId) {
+    try {
+      const hours = selectUpcomingHours(await imsApi.getWeatherForecastHours(imsLocationId), now);
+      if (hours.length >= 2) return hours;
+      logger.warn(`IMS returned fewer than two upcoming forecast hours for ${location}, falling back to WeatherAPI`);
+    } catch (err) {
+      logger.warn(`IMS upcoming forecast failed for ${location}: ${getErrorMessage(err)}, falling back to WeatherAPI`);
+    }
+  }
+  const hours = selectUpcomingHours(await weatherApi.getWeatherForecastHours(location), now);
+  if (hours.length < 2) throw new Error('Fewer than two upcoming forecast hours available');
+  return hours;
+}
 
 export async function getCurrentWeather(location: string): Promise<CurrentWeather> {
   const imsLocationId = imsApi.getImsLocationId(location);
