@@ -132,6 +132,25 @@ describe('terminal pairing', () => {
     expect(records.updateOne).not.toHaveBeenCalled();
   });
 
+  it('prints one ASCII phone pairing code instead of a QR even if WhatsApp refreshes it', async () => {
+    terminal(true);
+    const ev = new EventEmitter();
+    const requestPairingCode = vi.fn().mockResolvedValue('ABCD1234');
+    const end = vi.fn(async () => {
+      ev.emit('connection.update', { connection: 'close' });
+    });
+    vi.mocked(makeWASocket).mockReturnValueOnce({ ev, end, requestPairingCode } as unknown as ReturnType<typeof makeWASocket>);
+    const pairing = pairWhatsApp(async () => '12025550123');
+    await vi.waitFor(() => expect(makeWASocket).toHaveBeenCalledOnce());
+    ev.emit('connection.update', { qr: 'mock-qr' });
+    ev.emit('connection.update', { qr: 'refreshed-qr' });
+    await vi.waitFor(() => expect(stdout.write).toHaveBeenCalledWith('Link with phone number instead: ABCD-1234\n'));
+    expect(requestPairingCode.mock.calls).toEqual([['12025550123']]);
+    vi.mocked(makeWASocket).mock.calls[0][0].auth.creds.me = { id: 'test-device' };
+    ev.emit('connection.update', { connection: 'open' });
+    await pairing;
+  });
+
   it('restarts once and waits for socket closure and the last credential write before publishing', async () => {
     terminal(true);
     const first = new EventEmitter();
