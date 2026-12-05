@@ -3,6 +3,7 @@ import { MY_USER_ID } from '@core/config';
 import { getResponse } from '@services/openai';
 import { getMakavdiaResults, type MakavdiaCompetitor, type MakavdiaGameResult } from '@services/scores-365';
 import { sendShortenedMessage } from '@services/telegram';
+import type { ChatbotService } from '../chatbot.service';
 import { makavdiaUpdate } from './makavdia-update';
 
 vi.mock('@services/openai', () => ({ getResponse: vi.fn() }));
@@ -67,6 +68,7 @@ function gameResult(id: number, startTime: string): MakavdiaGameResult {
 
 describe('makavdiaUpdate()', () => {
   const bot = {} as Bot;
+  const recordProactiveMessage = vi.fn<ChatbotService['recordProactiveMessage']>();
   const headers = [{ type: 1, category: 1, title: 'Points' }];
 
   beforeEach(() => {
@@ -84,20 +86,35 @@ describe('makavdiaUpdate()', () => {
     vi.mocked(getMakavdiaResults).mockResolvedValue({ games: [tomorrow, early, latest], headers });
     vi.mocked(getResponse).mockResolvedValue({ id: 'response', result: { summary: 'Avdija scored 27 points.' } });
 
-    await makavdiaUpdate(bot);
+    await makavdiaUpdate(bot, { recordProactiveMessage });
 
     expect(getMakavdiaResults).toHaveBeenCalledTimes(1);
     expect(getResponse).toHaveBeenCalledTimes(1);
     expect(getResponse).toHaveBeenCalledWith(expect.objectContaining({ input: JSON.stringify({ game: latest, headers }), store: false }));
-    expect(sendShortenedMessage).toHaveBeenCalledExactlyOnceWith(bot, MY_USER_ID, '🏀 Makavdia - 2026-12-05\n\nAvdija scored 27 points.');
+    const message = '🏀 Makavdia - 2026-12-05\n\nAvdija scored 27 points.';
+    expect(sendShortenedMessage).toHaveBeenCalledExactlyOnceWith(bot, MY_USER_ID, message);
+    expect(recordProactiveMessage).toHaveBeenCalledExactlyOnceWith(MY_USER_ID, message, 'makavdia-update');
+    expect(sendShortenedMessage).toHaveBeenCalledBefore(recordProactiveMessage);
   });
 
   it('skips the model and Telegram when no game falls on the Jerusalem date', async () => {
     vi.mocked(getMakavdiaResults).mockResolvedValue({ games: [gameResult(1, '2026-12-04T21:59:00Z'), gameResult(2, '2026-12-05T22:00:00Z')], headers });
 
-    await makavdiaUpdate(bot);
+    await makavdiaUpdate(bot, { recordProactiveMessage });
 
     expect(getResponse).not.toHaveBeenCalled();
     expect(sendShortenedMessage).not.toHaveBeenCalled();
+    expect(recordProactiveMessage).not.toHaveBeenCalled();
+  });
+
+  it('does not record an alert when delivery fails', async () => {
+    vi.mocked(getMakavdiaResults).mockResolvedValue({ games: [gameResult(1, '2026-12-05T05:30:00Z')], headers });
+    vi.mocked(getResponse).mockResolvedValue({ id: 'response', result: { summary: 'Avdija scored 27 points.' } });
+    vi.mocked(sendShortenedMessage).mockRejectedValue(new Error('Telegram unavailable'));
+
+    await makavdiaUpdate(bot, { recordProactiveMessage });
+
+    expect(sendShortenedMessage).toHaveBeenCalledTimes(1);
+    expect(recordProactiveMessage).not.toHaveBeenCalled();
   });
 });
