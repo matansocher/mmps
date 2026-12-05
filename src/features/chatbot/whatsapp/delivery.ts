@@ -1,0 +1,120 @@
+import { type Bot, GrammyError } from 'grammy';
+import { ObjectId } from 'mongodb';
+import { createHash, randomUUID } from 'node:crypto';
+import { MY_USER_ID } from '@core/config';
+import { Logger } from '@core/utils';
+import { buildActionsKeyboard } from '../secretary/secretary-action.service';
+import { isFutureSuggestion, suggestionLabel, WHATSAPP_ACTION_PREFIX } from './actions';
+import { buildBriefing } from './briefing';
+import { approvalActions, digestDay, type DigestJob, digestJobs, getOrStartDigest, markBatchDone, readBatch, RETENTION_DAYS, shiftDay } from './digest.repository';
+
+const logger = new Logger('chatbot:whatsapp-digest');
+const BUILD_LEASE_MS = 15 * 60_000;
+
+function approvals(job: DigestJob) {
+  return job.pages[job.page].actions.map((action, i) => {
+    const id = createHash('sha256').update(`${job.token}:${job.page}:${i}`).digest('hex').slice(0, 24);
+    return {
+      _id: new ObjectId(id),
+      shortId: `wa${id}`,
+      type: action.type,
+      instruction: `${WHATSAPP_ACTION_PREFIX}${JSON.stringify(action)}`,
+      label: suggestionLabel(action),
+      ownerChatId: MY_USER_ID,
+      status: 'pending' as const,
+      createdAt: job.changedAt,
+      whatsAppExpiresAt: job.expiresAt,
+    };
+  });
+}
+
+async function build(job: DigestJob) {
+  const token = randomUUID();
+  const jobs = digestJobs();
+  const claim = await jobs.updateOne({ _id: job._id, state: job.state, token: job.token ?? null }, { $set: { state: 'building', token, changedAt: new Date() } });
+  if (!claim.modifiedCount) return false;
+  const filter = { _id: job._id, state: 'building' as const, token };
+  try {
+    const batch = await readBatch(job._id);
+    if (!batch.length) {
+      await jobs.updateOne(filter, { $set: { state: 'idle' } });
+      return false;
+    }
+    const pages = await buildBriefing(job._id, batch);
+    if (!pages.length) throw new Error('Empty WhatsApp plan');
+    const persisted = await jobs.updateOne(filter, { $set: { state: 'ready', ids: batch.map((m) => m._id), pages, page: 0 } });
+    return persisted.modifiedCount > 0;
+  } catch (err) {
+    await jobs.updateOne(filter, { $set: { state: 'idle' } });
+    throw err;
+  }
+}
+
+async function deliver(bot: Bot, job: DigestJob) {
+  const jobs = digestJobs();
+  const filter = { _id: job._id, page: job.page, token: job.token };
+  const records = approvals(job).filter((_, index) => isFutureSuggestion(job.pages[job.page].actions[index], new Date()));
+  // Set up retry-safe owner approvals before entering the ambiguous external-send interval.
+  if (records.length) await approvalActions().bulkWrite(records.map((record) => ({ updateOne: { filter: { _id: record._id }, update: { $setOnInsert: record }, upsert: true } })));
+  const keyboard = records.length ? buildActionsKeyboard(records) : undefined;
+  const part = job.sentParts + job.page + 1;
+  const text = `סיכום WhatsApp · ${job._id}${part > 1 || job.pages.length > 1 ? ` · חלק ${part}` : ''}\n\n${job.pages[job.page].text}`;
+  const claim = await jobs.updateOne({ ...filter, state: 'ready' }, { $set: { state: 'sending', changedAt: new Date() } });
+  if (!claim.modifiedCount) return false;
+  let id: number;
+  try {
+    const result = await bot.api.sendMessage(MY_USER_ID, text, { reply_markup: keyboard, link_preview_options: { is_disabled: true } });
+    id = result.message_id;
+  } catch (err) {
+    // A timeout, transport error or 5xx may follow acceptance. Never guess and resend.
+    const rejected = err instanceof GrammyError && err.error_code >= 400 && err.error_code < 500;
+    await jobs.updateOne({ ...filter, state: 'sending' }, { $set: { state: rejected ? 'ready' : 'unknown' } });
+    if (!rejected) logger.error(`WhatsApp digest ${job._id} part ${part}: Telegram acceptance unknown; inspect the owner's chat before reconciling.`);
+    throw err;
+  }
+  await jobs.updateOne({ ...filter, state: 'sending' }, { $set: { state: 'accepted', telegramId: id } });
+  return true;
+}
+
+async function runDay(bot: Bot, day: string) {
+  let job = await getOrStartDigest(day);
+  while (job) {
+    const filter = { _id: day, token: job.token, state: job.state, page: job.page };
+    if (job.state === 'sending' || job.state === 'unknown') {
+      if (job.state === 'unknown' || Date.now() - job.changedAt.getTime() > BUILD_LEASE_MS) {
+        logger.error(`WhatsApp digest ${day}, page ${job.page}, state ${job.state}: manual reconciliation required. If present set state=accepted and telegramId, otherwise set state=ready.`);
+      }
+      return;
+    }
+    if (job.state === 'accepted') {
+      const ids = approvals(job).map((a) => a._id);
+      if (ids.length) await approvalActions().updateMany({ _id: { $in: ids } }, { $set: { messageId: job.telegramId } });
+      if (job.page + 1 < job.pages.length) {
+        await digestJobs().updateOne(filter, { $set: { state: 'ready' }, $inc: { page: 1 }, $unset: { telegramId: '' } });
+      } else {
+        await markBatchDone(job.ids);
+        await digestJobs().updateOne(filter, { $set: { state: 'idle' }, $inc: { sentParts: job.pages.length }, $unset: { ids: '', pages: '', page: '', telegramId: '' } });
+      }
+    } else if (job.state === 'ready') {
+      if (!(await deliver(bot, job))) return;
+    } else {
+      if (job.state === 'building' && Date.now() - job.changedAt.getTime() < BUILD_LEASE_MS) return;
+      if (!(await build(job))) return;
+    }
+    job = await digestJobs().findOne({ _id: day });
+  }
+}
+
+export async function sendPendingWhatsAppDigests(bot: Bot): Promise<void> {
+  if (!Number.isSafeInteger(MY_USER_ID) || MY_USER_ID <= 0) throw new Error('Private WhatsApp digest requires a valid owner Telegram user ID');
+  const today = digestDay(new Date());
+  for (let age = RETENTION_DAYS; age >= 1; age--) {
+    const day = shiftDay(today, -age);
+    try {
+      await runDay(bot, day);
+    } catch {
+      // Model/Telegram errors can contain the transcript or the bot token.
+      logger.error(`WhatsApp digest ${day} did not finish; retained state will be checked again on the next run.`);
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import type { Bot } from 'grammy';
 import cron from 'node-cron';
+import { env } from 'node:process';
 import { DEFAULT_TIMEZONE } from '@core/config';
 import { getErrorMessage, Logger } from '@core/utils';
 import { ChatbotService } from './chatbot.service';
@@ -49,6 +50,12 @@ export class ChatbotSchedulerService {
   ) {}
 
   init(): void {
+    if (env.WHATSAPP_DIGEST_ENABLED === 'true') {
+      createSchedule('5 * * * *', async () => {
+        const { sendPendingWhatsAppDigests } = await import('./whatsapp');
+        await sendPendingWhatsAppDigests(this.bot);
+      });
+    }
     createSchedule(`00 23 * * *`, async () => dailySummary(this.bot, this.chatbotService));
 
     createSchedule(`00 18 * * *`, async () => birthdayReminder(this.bot, this.chatbotService));
