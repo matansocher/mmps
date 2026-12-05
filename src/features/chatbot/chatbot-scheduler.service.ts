@@ -55,7 +55,7 @@ export class ChatbotSchedulerService {
 
     createSchedule(`59 12,23 * * *`, async () => footballUpdate(this.bot, this.chatbotService));
 
-    createSchedule(`30 9 * * *`, async () => makavdiaUpdate(this.bot, this.chatbotService));
+    createSchedule(`30 9 * * *`, async () => makavdiaUpdate(this.bot));
 
     createSchedule(`00 10 * * 0,3`, async () => sportsCalendar(this.bot, this.chatbotService));
 
