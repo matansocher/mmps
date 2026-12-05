@@ -1,27 +1,19 @@
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
-import { getMakavdiaResults } from '@services/scores-365';
+import { getDateString } from '@core/utils';
+import { findLatestMakavdiaGame, getMakavdiaResults } from '@services/scores-365';
 
 const schema = z.object({});
 
 async function runner() {
+  const date = getDateString();
   const makavdiaResults = await getMakavdiaResults();
-
-  if (!makavdiaResults) {
-    return `לא נמצאו משחקים`;
-  }
-
-  const todayGame = makavdiaResults.games.find((game) => {
-    const gameDate = new Date(game.game.startTime);
-    const today = new Date();
-    return gameDate.getDate() === today.getDate() && gameDate.getMonth() === today.getMonth() && gameDate.getFullYear() === today.getFullYear();
-  });
+  const todayGame = findLatestMakavdiaGame(makavdiaResults.games, date);
   return todayGame ? JSON.stringify(todayGame, null, 2) : 'לא היה משחק היום';
 }
 
 export const makavdiaTool = tool(runner, {
   name: 'makavdia',
-  description:
-    'Get the latest 5 games and comprehensive statistics for NBA player Deni Avdija. Returns detailed data including game results, opponent teams, scores, venue information, game times, player performance stats, and more for each of the last 5 matches.',
+  description: 'Get the latest NBA game for Deni Avdija today (Asia/Jerusalem), including teams, score, and available player statistics. Returns a no-game message if there is no game today.',
   schema,
 });
