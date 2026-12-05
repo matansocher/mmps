@@ -1,3 +1,13 @@
+export type WhatsAppDigestMessage = {
+  readonly chatId: string;
+  readonly chatName: string;
+  readonly messageId: string;
+  readonly sender: string;
+  readonly fromOwner: boolean;
+  readonly sentAt: Date;
+  readonly text: string;
+};
+
 type WhatsAppMessageBase = {
   readonly messaging_product: 'whatsapp';
   readonly recipient_type: 'individual';

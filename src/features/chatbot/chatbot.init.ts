@@ -1,5 +1,8 @@
 import type { Express } from 'express';
+import { env } from 'node:process';
+import { MY_USER_ID } from '@core/config';
 import { createMongoConnection } from '@core/mongo';
+import { Logger } from '@core/utils';
 import { initOctokit } from '@services/github/utils';
 import { warmLightRailTimetable } from '@services/light-rail';
 import { provideTelegramBot } from '@services/telegram';
@@ -21,6 +24,12 @@ import { ChatbotService } from './chatbot.service';
 import { ensureEmailEventIndexes } from './email-events';
 import { FileSummaryService } from './file-summary';
 import { ensureSecretaryMessageIndexes, SecretaryActionService, SecretaryMessageService } from './secretary';
+
+let stopCollector: (() => Promise<void>) | undefined;
+
+export async function stopWhatsAppCollector(): Promise<void> {
+  await stopCollector?.();
+}
 
 export async function initChatbot(app: Express): Promise<void> {
   const mongoDbNames = [COACH_DB_NAME, WOLT_DB_NAME, WORLDLY_DB_NAME, USAGE_DB_NAME];
@@ -57,4 +66,14 @@ export async function initChatbot(app: Express): Promise<void> {
 
   initOctokit();
   warmLightRailTimetable();
+
+  if (env.WHATSAPP_DIGEST_ENABLED === 'true') {
+    const { ensureWhatsAppDigestIndexes, storeWhatsAppMessage } = await import('./whatsapp');
+    const { startLinkedCollector } = await import('@services/whatsapp/linked-collector');
+    await ensureWhatsAppDigestIndexes();
+    stopCollector = startLinkedCollector(storeWhatsAppMessage, async (text) => {
+      await bot.api.sendMessage(MY_USER_ID, text);
+    });
+    new Logger('chatbot:whatsapp').log('Personal WhatsApp digest enabled; checking for a linked session.');
+  }
 }

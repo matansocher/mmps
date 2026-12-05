@@ -8,6 +8,7 @@ import { getErrorMessage, Logger } from '@core/utils';
 import { CHAT_MODEL, CHAT_MODEL_REASONING_EFFORT } from '@services/openai/constants';
 import { buildInlineKeyboard } from '@services/telegram';
 import { calendarTool, recordModelUsage, reminderTool, UsageCallbackHandler } from '@shared/ai';
+import { executeWhatsAppAction, WHATSAPP_ACTION_PREFIX } from '../whatsapp/actions';
 import type { SecretaryAction } from './mongo';
 import { ACTION_AGENT_PROMPT, ACTION_CALLBACK_PREFIX } from './secretary.config';
 
@@ -80,6 +81,7 @@ export class SecretaryActionService {
   // Run a single natural-language instruction through the agent and report success + a confirmation line.
   async execute(instruction: string): Promise<ActionResult> {
     try {
+      if (instruction.startsWith(WHATSAPP_ACTION_PREFIX)) return await executeWhatsAppAction(instruction);
       const usageHandler = new UsageCallbackHandler();
       const startedAt = Date.now();
       const result = await this.invokeAgent(instruction, usageHandler);
