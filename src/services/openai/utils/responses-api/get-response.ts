@@ -35,5 +35,9 @@ function createRequestOptions<T extends z.ZodTypeAny>(options: GetResponseOption
 export async function getResponse<T extends z.ZodTypeAny>(options: GetResponseOptions<T>): Promise<GetResponseRes<z.infer<T>>> {
   const client = provideOpenAiClient();
   const response = await client.responses.parse(createRequestOptions<T>(options));
-  return { id: response.id, result: JSON.parse(response.output_text) as z.infer<T> };
+  // output_text concatenates every text part, so it breaks when the model emits the JSON more than once; output_parsed is the first parsed part.
+  if (response.output_parsed == null) {
+    throw new Error(`OpenAI returned no parsable output (status: ${response.status})`);
+  }
+  return { id: response.id, result: response.output_parsed as z.infer<T> };
 }
