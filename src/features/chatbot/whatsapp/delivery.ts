@@ -4,14 +4,16 @@ import { createHash, randomUUID } from 'node:crypto';
 import { MY_USER_ID } from '@core/config';
 import { Logger } from '@core/utils';
 import { buildActionsKeyboard } from '../secretary/secretary-action.service';
-import { isFutureSuggestion, suggestionLabel, WHATSAPP_ACTION_PREFIX } from './actions';
+import { isFutureSuggestion, isSelectableSuggestion, suggestionLabel, WHATSAPP_ACTION_PREFIX } from './actions';
 import { buildBriefing } from './briefing';
-import { approvalActions, digestDay, type DigestJob, digestJobs, getOrStartDigest, markBatchDone, readBatch, RETENTION_DAYS, shiftDay } from './digest.repository';
+import { digestScreen } from './digest-view';
+import { approvalActions, digestDay, type DigestJob, digestJobs, digestViews, getOrStartDigest, markBatchDone, readBatch, RETENTION_DAYS, shiftDay } from './digest.repository';
 
 const logger = new Logger('chatbot:whatsapp-digest');
 const BUILD_LEASE_MS = 15 * 60_000;
 
 function approvals(job: DigestJob) {
+  if (job.pages[job.page].recaps) return [];
   return job.pages[job.page].actions.map((action, i) => {
     const id = createHash('sha256').update(`${job.token}:${job.page}:${i}`).digest('hex').slice(0, 24);
     return {
@@ -59,11 +61,24 @@ async function deliver(bot: Bot, job: DigestJob) {
   const keyboard = records.length ? buildActionsKeyboard(records) : undefined;
   const part = job.sentParts + job.page + 1;
   const text = `סיכום WhatsApp · ${job._id}${part > 1 || job.pages.length > 1 ? ` · חלק ${part}` : ''}\n\n${job.pages[job.page].text}`;
+  const page = job.pages[job.page];
+  let screen: ReturnType<typeof digestScreen>;
+  if (page.recaps) {
+    const view = {
+      _id: createHash('sha256').update(`${job.token}:${job.page}`).digest('hex').slice(0, 24),
+      day: job._id,
+      expiresAt: job.expiresAt,
+      actions: page.actions.filter((action) => isSelectableSuggestion(action, new Date())),
+      recaps: page.recaps,
+    };
+    const saved = await digestViews().findOneAndUpdate({ _id: view._id }, { $setOnInsert: view }, { upsert: true, returnDocument: 'after' });
+    screen = digestScreen(saved);
+  }
   const claim = await jobs.updateOne({ ...filter, state: 'ready' }, { $set: { state: 'sending', changedAt: new Date() } });
   if (!claim.modifiedCount) return false;
   let id: number;
   try {
-    const result = await bot.api.sendMessage(MY_USER_ID, text, { reply_markup: keyboard, link_preview_options: { is_disabled: true } });
+    const result = await bot.api.sendMessage(MY_USER_ID, screen?.text ?? text, screen?.options ?? { reply_markup: keyboard, link_preview_options: { is_disabled: true } });
     id = result.message_id;
   } catch (err) {
     // A timeout, transport error or 5xx may follow acceptance. Never guess and resend.

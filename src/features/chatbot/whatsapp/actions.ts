@@ -10,7 +10,7 @@ export const WHATSAPP_ACTION_PREFIX = 'wa:create:v1:';
 export const suggestionSchema = z.object({
   type: z.enum(['calendar', 'reminder']),
   title: z.string(),
-  localStart: z.string().describe('Absolute Jerusalem date and time, YYYY-MM-DDTHH:mm'),
+  localStart: z.string().nullable().describe('Jerusalem YYYY-MM-DDTHH:mm if agreed, YYYY-MM-DD if only the date is known, or null if unscheduled. Never invent a time.'),
   localEnd: z.string().nullable().describe('Explicit end of the event in the same format, otherwise null'),
 });
 
@@ -28,6 +28,12 @@ export function isFutureSuggestion(action: Suggestion, now: Date): boolean {
   if (action.localEnd === null) return true;
   const end = parseLocalTime(action.localEnd);
   return action.type === 'calendar' && end !== null && end > start;
+}
+
+export function isSelectableSuggestion(action: Suggestion, now: Date): boolean {
+  if (isFutureSuggestion(action, now)) return true;
+  if (!action.title.trim() || action.title.length > 100 || /[\p{Cc}\p{Cf}]/u.test(action.title) || action.localEnd !== null) return false;
+  return action.localStart === null || (Boolean(parseLocalTime(`${action.localStart}T12:00`)) && action.localStart >= formatInTimeZone(now, DEFAULT_TIMEZONE, 'yyyy-MM-dd'));
 }
 
 export function suggestionLabel(action: Suggestion): string {

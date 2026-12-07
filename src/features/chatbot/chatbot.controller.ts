@@ -41,6 +41,7 @@ import { buildToolImages } from './tool-images';
 import { ToolStatusReporter } from './tool-status';
 import type { ChatbotResponse, ProcessMessageOptions } from './types';
 import { fileToDataUrl, getReplyContextText, withReplyContext } from './utils';
+import { handleDigestCallback, handleDigestTimeReply } from './whatsapp/digest-view';
 
 const EXERCISE_REMIND_DELAY_MS = 60 * 60 * 1000;
 const AGENT_ERROR_REPLY = 'Something went wrong. Please try again.';
@@ -66,6 +67,7 @@ export class ChatbotController {
     this.bot.on('business_connection', (ctx) => this.businessConnectionHandler(ctx));
     this.bot.on('business_message', (ctx) => this.businessMessageHandler(ctx));
     this.bot.callbackQuery(CHECK_IN_SEND_CALLBACK, (ctx) => this.checkInSendHandler(ctx));
+    this.bot.callbackQuery(/^wd:/, handleDigestCallback);
     this.bot.callbackQuery(new RegExp(`^${ACTION_CALLBACK_PREFIX}`), (ctx) => this.secretaryActionHandler(ctx));
     this.bot.callbackQuery(new RegExp(`^${MEMORY_CALLBACK_PREFIX}`), (ctx) => this.memoryCallbackHandler(ctx));
     this.bot.on('message:text', (ctx) => this.messageHandler(ctx));
@@ -401,6 +403,7 @@ export class ChatbotController {
 
   private async messageHandler(ctx: Context): Promise<void> {
     if (this.denyIfNotOwner(ctx)) return;
+    if (await handleDigestTimeReply(ctx)) return;
     const { chatId, text } = getMessageData(ctx);
     if (await this.handlePendingMemoryEdit(ctx, chatId, text)) return;
     await this.runWithLoader(ctx, '🤔', () => this.replyWithAgent(chatId, withReplyContext(text, getReplyContextText(ctx.message))));

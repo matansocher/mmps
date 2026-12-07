@@ -5,10 +5,12 @@ import { type DigestJob, getOrStartDigest, markBatchDone } from './digest.reposi
 
 const db = vi.hoisted(() => ({ findOne: vi.fn(), updateOne: vi.fn() }));
 const approvals = vi.hoisted(() => ({ bulkWrite: vi.fn(), updateMany: vi.fn() }));
+const views = vi.hoisted(() => ({ findOneAndUpdate: vi.fn() }));
 vi.mock('@core/config', async (original) => ({ ...(await original()), MY_USER_ID: 456 }));
 vi.mock('./digest.repository', async (original) => ({
   ...(await original()),
   digestJobs: () => db,
+  digestViews: () => views,
   approvalActions: () => approvals,
   getOrStartDigest: vi.fn(),
   readBatch: vi.fn(async () => []),
@@ -82,6 +84,15 @@ describe('WhatsApp digest outbox', () => {
     job = { ...job, state: 'accepted', page: 1, telegramId: 123 };
     await sendPendingWhatsAppDigests(bot);
     expect(send).not.toHaveBeenCalled();
+    expect(markBatchDone).toHaveBeenCalledWith(['abc']);
+  });
+  it('retains the recap for navigation but sends only the action screen, even on a quiet day', async () => {
+    job = { ...job, pages: [{ text: '', actions: [], recaps: ['A link shared in the group'] }] };
+    views.findOneAndUpdate.mockImplementation(async (_, update) => update.$setOnInsert);
+    await sendPendingWhatsAppDigests(bot);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][1]).not.toContain('A link');
+    expect(send.mock.calls[0][2].reply_markup.inline_keyboard.flat()[0].callback_data).toMatch(/^wd:.*:r:0$/);
     expect(markBatchDone).toHaveBeenCalledWith(['abc']);
   });
   it('attaches future approvals to the correct owner-only page and reuses the secretary callback', async () => {
