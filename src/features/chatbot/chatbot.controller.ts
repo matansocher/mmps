@@ -178,6 +178,13 @@ export class ChatbotController {
     const connection = ctx.businessConnection;
     if (!connection) return;
     this.logger.log(`Business connection: id=${connection.id} enabled=${connection.is_enabled} userChatId=${connection.user_chat_id}`);
+    notify(BOT_CONFIG, {
+      action: 'business_connection',
+      id: connection.id,
+      enabled: connection.is_enabled,
+      userChatId: connection.user_chat_id,
+      plainText: connection.is_enabled ? `To use this connection, set OWNER_BUSINESS_CONNECTION_ID=${connection.id} and restart the app.` : 'This business connection is disabled.',
+    });
   }
 
   // Log every business-chat message (both sides). Voice notes are transcribed, echoed into the

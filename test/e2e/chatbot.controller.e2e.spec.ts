@@ -52,6 +52,28 @@ describe('ChatbotController E2E', () => {
     controller.init();
   });
 
+  it.each([true, false])('notifies business connection updates when enabled=%s', async (enabled) => {
+    await simulateUpdate(testBot, {
+      update_id: 1,
+      business_connection: {
+        id: 'new-connection-id',
+        user: { id: DEFAULT_USER_ID, is_bot: false, first_name: 'Owner' },
+        user_chat_id: DEFAULT_USER_ID,
+        date: 1700000000,
+        is_enabled: enabled,
+      },
+    });
+
+    expect(notify).toHaveBeenCalledExactlyOnceWith(BOT_CONFIG, {
+      action: 'business_connection',
+      id: 'new-connection-id',
+      enabled,
+      userChatId: DEFAULT_USER_ID,
+      plainText: enabled ? 'To use this connection, set OWNER_BUSINESS_CONNECTION_ID=new-connection-id and restart the app.' : 'This business connection is disabled.',
+    });
+    expect(processMessage).not.toHaveBeenCalled();
+  });
+
   it('replies with the static greeting on /start', async () => {
     await simulateUpdate(testBot, buildTextMessageUpdate({ text: '/start' }));
 
