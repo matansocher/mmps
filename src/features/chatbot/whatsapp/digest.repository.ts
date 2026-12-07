@@ -25,6 +25,15 @@ export type DigestJob = {
   readonly telegramId?: number;
 };
 const transcripts = () => getMongoCollection<StoredMessage>(DB_NAME, 'WhatsAppTranscript');
+export type DigestView = {
+  readonly _id: string;
+  readonly day: string;
+  readonly actions: BriefingPage['actions'];
+  readonly recaps: string[];
+  readonly expiresAt: Date;
+  readonly claimed?: Record<string, boolean>;
+};
+export const digestViews = () => getMongoCollection<DigestView>(DB_NAME, 'WhatsAppDigestViews');
 export const digestJobs = () => getMongoCollection<DigestJob>(DB_NAME, 'WhatsAppDailyDigest');
 export const approvalActions = () => getMongoCollection<SecretaryAction & { readonly whatsAppExpiresAt?: Date }>(DB_NAME, ACTIONS_COLLECTION);
 
@@ -33,6 +42,7 @@ export async function ensureWhatsAppDigestIndexes(): Promise<void> {
     transcripts().createIndex({ day: 1, done: 1, chatId: 1, sentAt: 1, _id: 1 }),
     transcripts().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     digestJobs().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    digestViews().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     approvalActions().createIndex({ whatsAppExpiresAt: 1 }, { expireAfterSeconds: 0 }),
   ]);
 }

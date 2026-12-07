@@ -1,0 +1,103 @@
+import { formatInTimeZone } from 'date-fns-tz';
+import { type Context, InlineKeyboard } from 'grammy';
+import { DEFAULT_TIMEZONE, MY_USER_ID } from '@core/config';
+import { Logger } from '@core/utils';
+import { executeWhatsAppAction, isFutureSuggestion, isSelectableSuggestion, suggestionLabel, WHATSAPP_ACTION_PREFIX } from './actions';
+import { type DigestView, digestViews } from './digest.repository';
+
+const PER_PAGE = 4;
+const logger = new Logger('chatbot:whatsapp-view');
+const forcePrompt = 'מתי לקבוע? השיבו להודעה הזו בתאריך ושעה לפי שעון ישראל: YYYY-MM-DD HH:mm';
+const privateOwner = (ctx: Context) => ctx.chat?.type === 'private' && ctx.chat.id === MY_USER_ID && ctx.from?.id === MY_USER_ID;
+const available = (id: string) => ({ _id: id, expiresAt: { $gt: new Date() } });
+const button = (view: DigestView, mode: string, index: number) => `wd:${view._id}:${mode}:${index}`;
+
+export function digestScreen(view: DigestView, mode: 'a' | 'r' = 'a', page = 0, now = new Date()) {
+  const keyboard = new InlineKeyboard();
+  const lines = [`WhatsApp · ${view.day}`];
+  const count = mode === 'a' ? Math.ceil(view.actions.length / PER_PAGE) : view.recaps.length;
+  if (!Number.isSafeInteger(page) || page < 0 || page >= Math.max(1, count)) throw new Error('Invalid WhatsApp digest page');
+  if (mode === 'r') {
+    lines.push(view.recaps[page]);
+  } else {
+    lines.push(view.actions.length ? 'מה דורש תשומת לב?' : 'אין פעולות שמחכות לך.');
+    for (const [offset, action] of view.actions.slice(page * PER_PAGE, (page + 1) * PER_PAGE).entries()) {
+      const index = page * PER_PAGE + offset;
+      const exact = isFutureSuggestion(action, now);
+      const icon = action.type === 'calendar' ? '📅' : '⏰';
+      const label = action.type === 'calendar' ? 'אירוע' : 'תזכורת';
+      const status = view.claimed?.[index] ? ' · נשלחה בקשת יצירה' : '';
+      lines.push(
+        `${index + 1}. ${icon} ${action.title} · ${action.localStart?.replace('T', ' ') ?? 'ללא מועד'}${action.localEnd ? ` – ${action.localEnd.replace('T', ' ')}` : exact && action.type === 'calendar' ? ' (30 דק׳)' : ''}${status}\n${(action.source ?? '').slice(0, 100)}`,
+      );
+      if (!status && isSelectableSuggestion(action, now)) keyboard.text(`${index + 1} · ${exact ? `יצירת ${label}` : 'בחירת מועד…'}`, button(view, exact ? 'c' : 'p', index)).row();
+    }
+  }
+  if (page > 0) keyboard.text('הקודם', button(view, mode, page - 1));
+  if (page + 1 < count) keyboard.text('הבא', button(view, mode, page + 1));
+  keyboard.row();
+  if (mode === 'r' || view.recaps.length) keyboard.text(mode === 'r' ? 'חזרה לפעולות' : 'הצגת הסיכומים לפי שיחה', button(view, mode === 'r' ? 'a' : 'r', 0));
+  return { text: lines.join('\n\n'), options: { reply_markup: keyboard, link_preview_options: { is_disabled: true } } };
+}
+
+export async function handleDigestCallback(ctx: Context) {
+  const match = /^wd:([a-f0-9]{24}):([arpc]):(\d+)(?::(\d{4}-\d\d-\d\dT\d\d:\d\d))?$/.exec(ctx.callbackQuery?.data ?? '');
+  const view = privateOwner(ctx) && match ? await digestViews().findOne(available(match[1])) : null;
+  if (!view) return ctx.answerCallbackQuery({ text: 'הסיכום אינו זמין.' });
+  const [, , mode, raw, selected] = match;
+  const index = Number(raw);
+  if (mode === 'a' || mode === 'r') {
+    const screen = digestScreen(view, mode, index);
+    await ctx.answerCallbackQuery();
+    return ctx.editMessageText(screen.text, screen.options);
+  }
+  const item = view.actions[index];
+  const now = new Date();
+  if (!item || view.claimed?.[index] || !isSelectableSuggestion(item, now)) return ctx.answerCallbackQuery({ text: 'הפעולה אינה זמינה.' });
+  const { source, ...action } = item;
+  if (mode === 'p' && !isFutureSuggestion(action, now)) {
+    await ctx.answerCallbackQuery();
+    return ctx.reply(`${forcePrompt}\n${source ?? ''} · ${action.title}${action.localStart ? ` · ${action.localStart}` : ''}\n#wd:${view._id}:${index}`, { reply_markup: { force_reply: true } });
+  }
+  if (selected && isFutureSuggestion(action, now)) return ctx.answerCallbackQuery({ text: 'המועד כבר נקבע.' });
+  const proposal = selected ? { ...action, localStart: selected } : action;
+  if (mode !== 'c' || !isFutureSuggestion(proposal, now)) return ctx.answerCallbackQuery({ text: 'יש לבחור מועד עתידי.' });
+  const key = `claimed.${index}`;
+  const claimed = await digestViews().updateOne({ ...available(view._id), [key]: { $exists: false } }, { $set: { [key]: true } });
+  if (!claimed.modifiedCount) return ctx.answerCallbackQuery({ text: 'הפעולה כבר טופלה.' });
+  await ctx.answerCallbackQuery().catch(() => logger.warn('WhatsApp callback acknowledgement expired.'));
+  const result = await executeWhatsAppAction(WHATSAPP_ACTION_PREFIX + JSON.stringify(proposal)).catch(() => {
+    logger.error('WhatsApp approval outcome uncertain; not retrying automatically.');
+    return { ok: false, text: 'לא ניתן לאשר שהפעולה הושלמה. בדקו לפני יצירה נוספת.' };
+  });
+  if (selected) {
+    await ctx.editMessageText(`${result.ok ? '✅' : '❌'} ${result.text}`);
+  } else {
+    const screen = digestScreen({ ...view, claimed: { ...view.claimed, [index]: true } }, 'a', Math.floor(index / PER_PAGE));
+    await ctx.editMessageText(screen.text, screen.options);
+    await ctx.reply(`${result.ok ? '✅' : '❌'} ${result.text}`);
+  }
+}
+
+export async function handleDigestTimeReply(ctx: Context): Promise<boolean> {
+  const reply = ctx.message?.reply_to_message;
+  if (!reply?.text?.startsWith(`${forcePrompt}\n`) || !privateOwner(ctx) || reply.from?.id !== ctx.me.id) return false;
+  const match = /#wd:([a-f0-9]{24}):(\d+)$/.exec(reply.text);
+  const view = match && (await digestViews().findOne(available(match[1])));
+  const index = Number(match?.[2]);
+  const item = view?.actions[index];
+  const now = new Date();
+  if (!item || view.claimed?.[index] || !isSelectableSuggestion(item, now) || isFutureSuggestion(item, now)) {
+    await ctx.reply('ההצעה אינה זמינה.');
+    return true;
+  }
+  const localStart = ctx.message.text?.trim().replace(' ', 'T');
+  if (!localStart || !isFutureSuggestion({ ...item, localStart }, now)) {
+    await ctx.reply(`${forcePrompt}\nנדרש מועד עתידי. התאריך היום: ${formatInTimeZone(now, DEFAULT_TIMEZONE, 'yyyy-MM-dd')}.\n${item.title}\n#wd:${view._id}:${index}`, {
+      reply_markup: { force_reply: true },
+    });
+    return true;
+  }
+  await ctx.reply(`${item.source}\n${suggestionLabel({ ...item, localStart })}`, { reply_markup: new InlineKeyboard().text('אישור יצירה', `${button(view, 'c', index)}:${localStart}`) });
+  return true;
+}
