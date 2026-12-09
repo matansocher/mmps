@@ -1,5 +1,5 @@
 import { tool } from '@langchain/core/tools';
-import { addDays, format, parseISO } from 'date-fns';
+import { addDays, addHours, format, parseISO } from 'date-fns';
 import { fromZonedTime } from 'date-fns-tz';
 import { z } from 'zod';
 import { DEFAULT_TIMEZONE } from '@core/config';
@@ -14,7 +14,9 @@ const schema = z.object({
   endDateTime: z
     .string()
     .optional()
-    .describe('End date and time in ISO format (e.g., "2024-01-15T15:30:00"). For all-day events this is the last day of the event (inclusive) and may be omitted for a single day'),
+    .describe(
+      'End date and time in ISO format (e.g., "2024-01-15T15:30:00"). On create it defaults to one hour after startDateTime. For all-day events this is the last day of the event (inclusive) and may be omitted for a single day',
+    ),
   allDay: z.boolean().optional().describe('Whether this is an all-day event (only the date part of startDateTime/endDateTime is used)'),
   recurrence: z
     .array(z.string())
@@ -40,6 +42,12 @@ type EventFields = Pick<SchemaType, 'title' | 'description' | 'startDateTime' | 
 
 function toDate(value: string): string {
   return value.split('T')[0];
+}
+
+function addOneHour(dateTime: string): string {
+  const end = addHours(parseISO(dateTime), 1);
+  // Keep a wall-clock time without an offset so DEFAULT_TIMEZONE still applies
+  return /(Z|[+-]\d{2}:?\d{2})$/.test(dateTime) ? end.toISOString() : format(end, "yyyy-MM-dd'T'HH:mm:ss");
 }
 
 // clearOther nulls the opposite field so a patch can switch an event between timed and all-day
@@ -183,10 +191,10 @@ async function deleteEventInternal(eventId: string): Promise<any> {
 async function runner({ action, title, startDateTime, endDateTime, allDay, recurrence, location, description, attendees, eventId, days, searchQuery, startDate, endDate }: SchemaType) {
   switch (action) {
     case 'create':
-      if (!title || !startDateTime || (!endDateTime && !allDay)) {
-        throw new Error('Title, start time, and end time (unless allDay) are required for creating an event');
+      if (!title || !startDateTime) {
+        throw new Error('Title and start time are required for creating an event');
       }
-      return await createEventInternal({ title, startDateTime, endDateTime, allDay, recurrence, location, description, attendees });
+      return await createEventInternal({ title, startDateTime, endDateTime: endDateTime || (allDay ? undefined : addOneHour(startDateTime)), allDay, recurrence, location, description, attendees });
 
     case 'list':
       return await listEventsInternal(searchQuery, startDate, endDate);

@@ -14,6 +14,7 @@ export class ToolCallbackHandler extends BaseCallbackHandler {
   private readonly logger = new Logger('ai:tool-callback');
   private readonly options: ToolCallbackOptions;
   private toolStartTimes: Map<string, number> = new Map();
+  private toolNames: Map<string, string> = new Map();
 
   constructor(options: ToolCallbackOptions = {}) {
     super();
@@ -26,6 +27,7 @@ export class ToolCallbackHandler extends BaseCallbackHandler {
   async handleToolStart(tool: Serialized, input: string, runId: string, parentRunId?: string, tags?: string[], metadata?: Record<string, unknown>, runName?: string): Promise<void> {
     const toolName = this.getToolName(tool, runName);
     this.toolStartTimes.set(runId, Date.now());
+    this.toolNames.set(runId, toolName);
 
     if (this.options.enableLogging) {
       this.logger.log(`🔧 Tool started: ${toolName}, runId: ${runId}, parentRunId: ${parentRunId}, tags: ${tags}, input: ${this.truncateInput(input)}`);
@@ -45,7 +47,7 @@ export class ToolCallbackHandler extends BaseCallbackHandler {
     const duration = startTime ? Date.now() - startTime : undefined;
     this.toolStartTimes.delete(runId);
 
-    const toolName = this.extractToolNameFromTags(tags);
+    const toolName = this.takeToolName(runId, tags);
 
     if (this.options.enableLogging) {
       this.logger.log(`✅ Tool completed: ${toolName || 'unknown'}, runId: ${runId}, parentRunId: ${parentRunId}, duration: ${duration}, output: ${this.truncateOutput(output)}`);
@@ -65,7 +67,7 @@ export class ToolCallbackHandler extends BaseCallbackHandler {
     const duration = startTime ? Date.now() - startTime : undefined;
     this.toolStartTimes.delete(runId);
 
-    const toolName = this.extractToolNameFromTags(tags);
+    const toolName = this.takeToolName(runId, tags);
 
     if (this.options.enableLogging) {
       this.logger.error(`❌ Tool failed: ${toolName || 'unknown'}, runId: ${runId}, parentRunId: ${parentRunId}, duration: ${duration}, error: ${error.message}`);
@@ -87,6 +89,12 @@ export class ToolCallbackHandler extends BaseCallbackHandler {
       return tool.id[tool.id.length - 1];
     }
     return 'unknown';
+  }
+
+  private takeToolName(runId: string, tags?: string[]): string | undefined {
+    const toolName = this.toolNames.get(runId);
+    this.toolNames.delete(runId);
+    return toolName || this.extractToolNameFromTags(tags);
   }
 
   private extractToolNameFromTags(tags?: string[]): string | undefined {
