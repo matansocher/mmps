@@ -3,6 +3,7 @@ import { Bot, GrammyError } from 'grammy';
 import { join } from 'node:path';
 import { argv, cwd, env } from 'node:process';
 import { getErrorMessage, Logger } from '@core/utils';
+import { retryTransientErrors } from '@services/telegram';
 import { BOT_CONFIG } from '../wolt.config';
 
 const logger = new Logger('wolt:script:broadcast');
@@ -66,6 +67,7 @@ async function main(): Promise<void> {
   }
 
   const bot = new Bot(token); // bare API client - no bot.start(), so it never conflicts with the live bot's polling
+  bot.api.config.use(retryTransientErrors);
 
   // Pass a chat id as an argument for a dry run to a single user; pass nothing to send to all WOLT_BROADCAST_CHAT_IDS.
   const dryRunChatId = argv[2] ? Number(argv[2]) : null;
