@@ -5,6 +5,7 @@ import type { Message } from 'grammy/types';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_TIMEZONE, isProd } from '@core/config/main.config';
+import { unwrapUntrustedContent } from './agent/untrusted-content';
 import { ChatbotResponse, ToolResult } from './types';
 
 const MIME_BY_EXTENSION: Record<string, string> = {
@@ -101,7 +102,8 @@ function extractToolResults(messages: BaseMessage[]): ToolResult[] {
       const toolCallId = toolCall.id ?? toolCall.tool_call_id;
       if (toolCallId == null || !resultsByToolCallId.has(toolCallId)) continue;
 
-      const content = resultsByToolCallId.get(toolCallId);
+      const rawContent = resultsByToolCallId.get(toolCallId);
+      const content = typeof rawContent === 'string' ? unwrapUntrustedContent(rawContent) : rawContent;
       try {
         const toolData = JSON.parse(content as string);
         toolResults.push({ toolName, data: toolData, error: undefined });

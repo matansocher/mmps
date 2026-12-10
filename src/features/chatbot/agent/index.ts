@@ -7,3 +7,7 @@ export { createSafeSummarizationMiddleware } from './safe-summarization';
 export { createStructuredResponseMiddleware, describeMissingStructuredResponse } from './structured-response';
 export { createToolRetryMiddleware } from './tool-retry';
 export { createMemoryContextMiddleware } from './memory-context';
+export { createGuardrailNotifier } from './guardrail-notifier';
+export type { GuardrailEvent, GuardrailNotify } from './guardrail-notifier';
+export { createPiiGuardMiddleware } from './pii-guard';
+export { createUntrustedContentMiddleware, unwrapUntrustedContent } from './untrusted-content';
