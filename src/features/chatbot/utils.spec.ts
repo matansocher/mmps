@@ -1,5 +1,6 @@
 import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
 import { describe, expect, it, test } from 'vitest';
+import { wrapUntrustedContent } from './agent/untrusted-content';
 import { buildProactiveMessageContent, formatAgentResponse, getReplyContextText, withReplyContext } from './utils';
 
 describe('formatAgentResponse()', () => {
@@ -39,6 +40,18 @@ describe('formatAgentResponse()', () => {
       { toolName: 'weather', data: { temp: 25 }, error: undefined },
       { toolName: 'calendar', data: { events: 3 }, error: undefined },
     ]);
+  });
+
+  it('should parse a tool result wrapped as untrusted content', () => {
+    const messages = [
+      new AIMessage({ content: '', tool_calls: [{ name: 'web_search', args: {}, id: 'call-1' }] }),
+      new ToolMessage({ content: wrapUntrustedContent('web_search', '{"results":[]}'), tool_call_id: 'call-1' }),
+      new AIMessage('ok'),
+    ];
+
+    const result = formatAgentResponse({ messages });
+
+    expect(result.toolResults).toEqual([{ toolName: 'web_search', data: { results: [] }, error: undefined }]);
   });
 
   it('should keep raw string content when the tool result is not valid JSON', () => {

@@ -15,10 +15,13 @@ import {
   AiService,
   createAgentService,
   createDanglingToolCallsMiddleware,
+  createGuardrailNotifier,
   createMemoryContextMiddleware,
+  createPiiGuardMiddleware,
   createSafeSummarizationMiddleware,
   createStructuredResponseMiddleware,
   createToolRetryMiddleware,
+  createUntrustedContentMiddleware,
   describeMissingStructuredResponse,
 } from './agent';
 import { CHATBOT_CONFIG, CHATBOT_SUMMARIZATION_TRIGGER, CHATBOT_SUMMARY_PROMPT } from './chatbot.config';
@@ -35,7 +38,7 @@ export class ChatbotService {
   private readonly summaryModel: ChatOpenAI;
   private readonly aiService: AiService;
 
-  constructor(checkpointer?: BaseCheckpointSaver) {
+  constructor(checkpointer?: BaseCheckpointSaver, sendGuardrailAlert?: (text: string) => Promise<unknown>) {
     this.model = new ChatOpenAI({ model: CHAT_MODEL, reasoning: { effort: CHAT_MODEL_REASONING_EFFORT }, temperature: 0.2, apiKey: env.OPENAI_API_KEY, timeout: 120_000 });
     // Summarization is plain compression, so it runs without a custom temperature.
     this.summaryModel = new ChatOpenAI({ model: CHAT_MODEL, reasoning: { effort: CHAT_MODEL_REASONING_EFFORT }, apiKey: env.OPENAI_API_KEY, timeout: 120_000 });
@@ -97,10 +100,17 @@ export class ChatbotService {
     // Injects stored long-term memory facts into the system prompt so they survive summarization and the checkpoint TTL.
     const memoryContext = createMemoryContextMiddleware({ maxFacts: CHATBOT_CONFIG.memory.maxInjectedFacts, maxChars: CHATBOT_CONFIG.memory.maxInjectedChars });
 
+    // Guardrails: redact credit cards in user input and credentials in tool results, wrap third-party
+    // tool output as untrusted data, and block side-effecting calls in a turn that read untrusted
+    // content until the user confirms. Each trigger sends a Telegram alert when a sender is given.
+    const notify = sendGuardrailAlert ? createGuardrailNotifier(sendGuardrailAlert) : undefined;
+    const piiGuard = createPiiGuardMiddleware({ notify });
+    const untrustedContent = createUntrustedContentMiddleware({ notify });
+
     this.aiService = createAgentService(agent(), {
       model: this.model,
       checkpointer,
-      middleware: [summarization, memoryContext, modelCallLimit, toolCallLimit, toolRetry, danglingToolCalls, createStructuredResponseMiddleware()],
+      middleware: [summarization, memoryContext, modelCallLimit, toolCallLimit, piiGuard, untrustedContent, toolRetry, danglingToolCalls, createStructuredResponseMiddleware()],
       toolCallbackOptions,
     });
   }

@@ -53,7 +53,8 @@ export async function initChatbot(app: Express): Promise<void> {
 
   const bot = provideTelegramBot(BOT_CONFIG);
 
-  const chatbotService = new ChatbotService(checkpointer);
+  // Guardrail alerts go to the owner out of band, so injected content can't make the model hide them.
+  const chatbotService = new ChatbotService(checkpointer, (text) => bot.api.sendMessage(MY_USER_ID, text));
   const secretaryMessageService = new SecretaryMessageService();
   const secretaryActionService = new SecretaryActionService();
   const fileSummaryService = new FileSummaryService();
