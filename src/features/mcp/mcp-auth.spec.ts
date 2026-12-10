@@ -1,14 +1,24 @@
-import { isValidMcpApiKey } from './mcp-auth';
+import { extractMcpApiKey, isValidMcpApiKey } from './mcp-auth';
+
+describe('extractMcpApiKey()', () => {
+  test.each([
+    { authorization: 'Bearer secret-key', xApiKey: undefined, expected: 'secret-key' },
+    { authorization: 'bearer secret-key', xApiKey: undefined, expected: 'secret-key' },
+    { authorization: 'secret-key', xApiKey: undefined, expected: 'secret-key' },
+    { authorization: undefined, xApiKey: 'secret-key', expected: 'secret-key' },
+    { authorization: undefined, xApiKey: undefined, expected: undefined },
+  ])('should return $expected for authorization=$authorization x-api-key=$xApiKey', ({ authorization, xApiKey, expected }) => {
+    expect(extractMcpApiKey(authorization, xApiKey)).toEqual(expected);
+  });
+});
 
 describe('isValidMcpApiKey()', () => {
   test.each([
-    { header: 'Bearer secret-key', expected: true },
-    { header: 'Bearer wrong-key', expected: false },
-    { header: 'Bearer secret', expected: false },
-    { header: 'Basic secret-key', expected: false },
-    { header: 'Bearer ', expected: false },
-    { header: undefined, expected: false },
-  ])('should return $expected when header is $header', ({ header, expected }) => {
-    expect(isValidMcpApiKey(header, 'secret-key')).toEqual(expected);
+    { token: 'secret-key', expected: true },
+    { token: 'wrong-key', expected: false },
+    { token: '', expected: false },
+    { token: undefined, expected: false },
+  ])('should return $expected when token is $token', ({ token, expected }) => {
+    expect(isValidMcpApiKey(token, 'secret-key')).toEqual(expected);
   });
 });
