@@ -1,7 +1,8 @@
+import type { Serialized } from '@langchain/core/load/serializable';
 import { ToolCallbackHandler } from './tool-callback-handler';
 
 describe('ToolCallbackHandler', () => {
-  const serializedTool = { lc: 1, type: 'not_implemented', id: ['tool'] } as const;
+  const serializedTool: Serialized = { lc: 1, type: 'not_implemented', id: ['tool'] };
 
   it('should report the started tool name on error instead of the first tag', async () => {
     const onToolError = vi.fn();
