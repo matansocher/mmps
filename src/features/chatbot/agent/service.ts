@@ -2,6 +2,7 @@ import { BaseMessage, HumanMessage, SystemMessage } from '@langchain/core/messag
 import { RunnableConfig } from '@langchain/core/runnables';
 import { randomUUID } from 'node:crypto';
 import { env } from 'node:process';
+import { isProd } from '@core/config';
 import { AiServiceOptions, InvokeOptions } from '../types';
 import { ChatbotAgent } from './factory';
 import type { StructuredResponseContext } from './structured-response';
@@ -62,7 +63,7 @@ export class AiService {
     config.runName = opts.runName ?? `${this.name.toLowerCase()}.turn`;
 
     const invocationSource = opts.invocationSource ?? this.name.toLowerCase();
-    config.tags = [...new Set([this.name.toLowerCase(), invocationSource, ...(opts.tags ?? [])])];
+    config.tags = [...new Set([this.name.toLowerCase(), invocationSource, isProd ? 'prod' : 'dev', ...(opts.tags ?? [])])];
     config.metadata = {
       runId,
       invocationSource,
