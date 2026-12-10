@@ -14,7 +14,7 @@ vi.mock('grammy', () => ({
   Bot: class {
     use = vi.fn();
     catch = vi.fn();
-    api = { setMyCommands };
+    api = { setMyCommands, config: { use: vi.fn() } };
     start = start;
     stop = vi.fn();
   },

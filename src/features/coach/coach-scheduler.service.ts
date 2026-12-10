@@ -7,7 +7,6 @@ import { BLOCKED_ERROR, sendShortenedMessage } from '@services/telegram';
 import { getActiveSubscriptions, getUserDetails, updateSubscription } from '@shared/coach';
 import { ANALYTIC_EVENT_NAMES, BOT_CONFIG } from './coach.config';
 import { CoachService } from './coach.service';
-import { sendWithRetry } from './utils';
 
 export class CoachBotSchedulerService {
   constructor(
@@ -56,7 +55,7 @@ export class CoachBotSchedulerService {
             continue;
           }
           const replyText = [`זה המצב הנוכחי של משחקי היום:`, responseText].join('\n\n');
-          await sendWithRetry(() => sendShortenedMessage(this.bot, chatId, replyText, { parse_mode: 'Markdown' }));
+          await sendShortenedMessage(this.bot, chatId, replyText, { parse_mode: 'Markdown' });
         } catch (err) {
           const userDetails = await getUserDetails(chatId);
           if (err.message.includes(BLOCKED_ERROR)) {

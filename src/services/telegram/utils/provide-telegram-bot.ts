@@ -5,6 +5,7 @@ import { env } from 'node:process';
 import { getErrorMessage, Logger } from '@core/utils';
 import type { TelegramBotConfig } from '../types';
 import { getBotToken } from './get-bot-token';
+import { retryTransientErrors } from './retry-transient-errors';
 
 const logger = new Logger('telegram:bot-factory');
 const botInstances = new Map<string, Bot>();
@@ -26,6 +27,7 @@ export const provideTelegramBot = (botConfig: TelegramBotConfig): Bot => {
   }
 
   const bot = new Bot(token);
+  bot.api.config.use(retryTransientErrors);
   if (botConfig.concurrentUpdates) {
     // must run before any handler: updates of different chats run in parallel, updates of the same chat stay in order
     bot.use(sequentialize((ctx) => ctx.chat?.id.toString()));
