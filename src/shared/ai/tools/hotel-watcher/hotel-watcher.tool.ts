@@ -9,8 +9,13 @@ const chatId = MY_USER_ID;
 
 const schema = z.object({
   action: z.enum(['add', 'remove', 'list']).describe('The action to perform: add a hotel to watch, remove one, or list current watches'),
-  url: z.string().optional().describe('Full Booking.com hotel page URL, including check-in/check-out dates. Required for add and remove.'),
+  url: z.string().optional().describe('Full Booking.com hotel page URL, including check-in/check-out dates. Required for add; optional for remove.'),
+  hotelId: z.string().optional().describe('Hotel id as returned by the list action. Used with checkinDate and checkoutDate to remove a watch without a URL.'),
+  checkinDate: z.string().optional().describe('Check-in date (YYYY-MM-DD) of the watch to remove, as returned by the list action.'),
+  checkoutDate: z.string().optional().describe('Check-out date (YYYY-MM-DD) of the watch to remove, as returned by the list action.'),
 });
+
+type RemoveParams = Pick<z.infer<typeof schema>, 'url' | 'hotelId' | 'checkinDate' | 'checkoutDate'>;
 
 async function handleAdd(url?: string): Promise<string> {
   if (!url) {
@@ -56,17 +61,19 @@ async function handleAdd(url?: string): Promise<string> {
   });
 }
 
-async function handleRemove(url?: string): Promise<string> {
-  if (!url) {
-    return JSON.stringify({ success: false, error: 'A Booking.com hotel URL is required to remove a watch.' });
+async function handleRemove({ url, hotelId, checkinDate, checkoutDate }: RemoveParams): Promise<string> {
+  if (url) {
+    const parsed = parseBookingUrl(url);
+    hotelId = parsed.hotelId;
+    checkinDate = parsed.checkinDate;
+    checkoutDate = parsed.checkoutDate;
   }
 
-  const parsed = parseBookingUrl(url);
-  if (!parsed.checkinDate || !parsed.checkoutDate) {
-    return JSON.stringify({ success: false, error: 'The URL must include the same check-in and check-out dates you used when adding the watch.' });
+  if (!hotelId || !checkinDate || !checkoutDate) {
+    return JSON.stringify({ success: false, error: 'Provide hotelId, checkinDate and checkoutDate (call list first to get them), or a Booking.com URL with dates.' });
   }
 
-  const result = await removeWatch(chatId, parsed.hotelId, parsed.checkinDate, parsed.checkoutDate);
+  const result = await removeWatch(chatId, hotelId, checkinDate, checkoutDate);
   if (!result.modifiedCount) {
     return JSON.stringify({ success: false, error: 'No matching active watch found for that hotel and those dates.' });
   }
@@ -82,6 +89,7 @@ async function handleList(): Promise<string> {
 
   const summary = watches.map((watch) => ({
     hotel: watch.hotelName ?? watch.hotelId,
+    hotelId: watch.hotelId,
     checkin: watch.checkinDate,
     checkout: watch.checkoutDate,
     lowestPrice: `${watch.currency} ${watch.lastPrice}`,
@@ -90,13 +98,13 @@ async function handleList(): Promise<string> {
   return JSON.stringify({ success: true, watches: summary });
 }
 
-async function runner({ action, url }: z.infer<typeof schema>): Promise<string> {
+async function runner({ action, url, hotelId, checkinDate, checkoutDate }: z.infer<typeof schema>): Promise<string> {
   try {
     switch (action) {
       case 'add':
         return await handleAdd(url);
       case 'remove':
-        return await handleRemove(url);
+        return await handleRemove({ url, hotelId, checkinDate, checkoutDate });
       case 'list':
         return await handleList();
       default:
@@ -113,7 +121,7 @@ export const hotelWatcherTool = tool(runner, {
 
 Actions:
 - add: Start watching a hotel for a specific stay. Provide the full Booking.com hotel page URL (it must include the check-in and check-out dates). Stores the current cheapest available room price as the initial baseline. A daily scheduler re-checks the price, DMs you when it reaches a new low, and lowers the baseline to that price.
-- remove: Stop watching a hotel. Provide the same Booking.com URL (same hotel and dates) used when adding.
-- list: List all hotels you are currently watching, with their lowest observed price.`,
+- remove: Stop watching a hotel. Never ask the user for the URL: call list first, then pass the matching watch's hotelId, checkinDate and checkoutDate. A Booking.com URL with dates is also accepted if the user provides one.
+- list: List all hotels you are currently watching, with their hotelId, dates and lowest observed price.`,
   schema,
 });
