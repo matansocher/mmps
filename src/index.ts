@@ -12,6 +12,7 @@ import { BOT_CONFIG as chilliConfig, initChilli } from '@features/chilli';
 import { initClaims } from '@features/claims';
 import { BOT_CONFIG as coachConfig, initCoach } from '@features/coach';
 import { initLearner, BOT_CONFIG as learnerConfig } from '@features/learner';
+import { initMcp } from '@features/mcp';
 import { registerPortfolioApiRoutes } from '@features/portfolio';
 import { initRail, BOT_CONFIG as railConfig } from '@features/rail';
 import { initSavings } from '@features/savings';
@@ -72,6 +73,13 @@ async function main() {
   } catch (err) {
     failedComponents.push('claims');
     logger.error(`Failed to init claims app: ${getErrorMessage(err)}`);
+  }
+
+  try {
+    await initMcp(app);
+  } catch (err) {
+    failedComponents.push('mcp');
+    logger.error(`Failed to init MCP server: ${getErrorMessage(err)}`);
   }
 
   registerPortfolioApiRoutes(app);
