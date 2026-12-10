@@ -22,6 +22,7 @@ describe('AiService invocation metadata', () => {
     expect(config.runId).toEqual(expect.any(String));
     expect(config.runName).toBe('chatbot.turn');
     expect(config.tags).toContain('chatbot');
+    expect(config.tags).toContain('dev');
     expect(config.metadata).toMatchObject({
       runId: config.runId,
       invocationSource: 'chatbot',

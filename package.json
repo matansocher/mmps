@@ -97,6 +97,7 @@
     "input": "^1.0.1",
     "ioredis": "^5.11.0",
     "langchain": "^1.6.9",
+    "langsmith": "^0.14.6",
     "linkedom": "^0.18.13",
     "mongodb": "^7.1.0",
     "node-cron": "^4.2.1",
