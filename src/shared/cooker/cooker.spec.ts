@@ -47,7 +47,7 @@ describe('generateRecipeString()', () => {
     expect(generateRecipeString(RECIPE)).toEqual(['*🍝 Pasta*', 'מצרכים:\npasta\nsalt', 'Boil it', '[למתכון המלא](https://example.com/pasta)', '#quick, #dinner'].join('\n\n'));
   });
 
-  it('should leave out the optional emoji, link and tags without blank sections', () => {
-    expect(generateRecipeString({ ...RECIPE, emoji: undefined, link: undefined, tags: [] })).toEqual(['*Pasta*', 'מצרכים:\npasta\nsalt', 'Boil it'].join('\n\n'));
+  test.each([{ tags: [] }, { tags: undefined }])('should leave out the optional emoji, link and tags ($tags) without blank sections', ({ tags }) => {
+    expect(generateRecipeString({ ...RECIPE, emoji: undefined, link: undefined, tags })).toEqual(['*Pasta*', 'מצרכים:\npasta\nsalt', 'Boil it'].join('\n\n'));
   });
 });
