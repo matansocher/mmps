@@ -1,4 +1,4 @@
-import { getEventOutcomes } from './api';
+import { getEventOutcomes, getMarketById } from './api';
 
 function market(overrides: Record<string, unknown>) {
   return {
@@ -69,13 +69,27 @@ describe('getEventOutcomes', () => {
     expect((await getEventOutcomes('epl-2027-champion')).outcomes).toEqual([]);
   });
 
-  // An event without outcomes makes the weekly update delete the subscription
+  // An event without outcomes, or a closed flag, makes the weekly update delete the subscription
   test.each([
-    { name: 'markets are missing', markets: undefined, message: 'markets are missing' },
-    { name: 'open markets have no prices', markets: [market({ outcomePrices: undefined })], message: 'have no prices' },
+    { name: 'markets are missing', markets: undefined, message: 'the markets are missing' },
+    { name: 'open markets have no prices', markets: [market({ outcomePrices: undefined })], message: 'no outcomes with prices' },
+    { name: 'there are no markets', markets: [], message: 'no outcomes with prices' },
+    { name: 'only placeholder markets are left', markets: [market({ active: false }), market({ closed: true })], message: 'no outcomes with prices' },
   ])('should throw instead of returning no outcomes when $name', async ({ markets, message }) => {
     mockEventResponse(markets);
 
     await expect(getEventOutcomes('epl-2027-champion')).rejects.toThrow(message);
+  });
+});
+
+describe('getMarketById', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('should throw instead of reporting a market without a closed flag as an open one', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}')));
+
+    await expect(getMarketById('1')).rejects.toThrow('closed flag is missing');
   });
 });
