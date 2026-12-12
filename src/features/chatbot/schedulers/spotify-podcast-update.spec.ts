@@ -135,4 +135,62 @@ describe('spotifyPodcastUpdate()', () => {
     expect(sendMessage.mock.calls[1][1]).not.toMatch(/[*_`[\]]/);
     expect(sendMessage.mock.calls[1][2]).toEqual({});
   });
+
+  it('should contain a chat that cannot be reached, without an unhandled rejection, and still update the next one', async () => {
+    vi.mocked(getSubscriptionsGroupedByChatId).mockResolvedValue(
+      new Map([
+        [1, [createSubscription({ chatId: 1 })]],
+        [2, [createSubscription({ chatId: 2 })]],
+      ]),
+    );
+    mockEpisodes({ 'show-1': createEpisodes(2, 1) });
+    sendMessage.mockImplementation(async (chatId: number) => {
+      if (chatId === 1) {
+        throw new Error('telegram down');
+      }
+      return { message_id: 1 };
+    });
+    const onUnhandled = vi.fn();
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      await spotifyPodcastUpdate(bot);
+      await new Promise((resolve) => setImmediate(resolve));
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+
+    expect(onUnhandled).not.toHaveBeenCalled();
+    expect(sendMessage.mock.calls.map(([chatId]) => chatId)).toEqual([1, 1, 2]);
+  });
+
+  it('should move the marker only of shows that were delivered, so an undelivered one is retried alone', async () => {
+    const shows = ['show-1', 'show-2', 'show-3'].map((showId) => createSubscription({ showId, showName: showId }));
+    vi.mocked(getSubscriptionsGroupedByChatId).mockResolvedValue(new Map([[CHAT_ID, shows]]));
+    mockEpisodes({ 'show-1': createEpisodes(2, 1), 'show-2': createEpisodes(2, 1), 'show-3': createEpisodes(2, 1) });
+    sendMessage.mockImplementation(async (_chatId: number, message: string) => {
+      if (message.includes('show-2')) {
+        throw new Error('telegram down');
+      }
+      return { message_id: 1 };
+    });
+
+    await spotifyPodcastUpdate(bot);
+
+    expect(vi.mocked(updateSubscription).mock.calls.map(([showId]) => showId)).toEqual(['show-1', 'show-3']);
+  });
+
+  test.each([
+    { case: 'only later releases when it was deleted', lastEpisodeReleaseDate: '2026-08-03', episodes: createEpisodes(5, 4, 2, 1), announced: [4, 5] },
+    { case: 'nothing when it was re-uploaded under a new id on the same date', lastEpisodeReleaseDate: '2026-08-03', episodes: createEpisodes(3, 2, 1), announced: [] },
+    { case: 'the whole page when every fetched episode is later', lastEpisodeReleaseDate: '2026-08-01', episodes: createEpisodes(4, 3, 2), announced: [2, 3, 4] },
+    { case: 'only the newest when no release date was stored', lastEpisodeReleaseDate: null, episodes: createEpisodes(3, 2, 1), announced: [3] },
+  ])('should announce $case, if the last seen episode is missing', async ({ lastEpisodeReleaseDate, episodes, announced }) => {
+    vi.mocked(getSubscriptionsGroupedByChatId).mockResolvedValue(new Map([[CHAT_ID, [createSubscription({ lastEpisodeId: 'missing', lastEpisodeReleaseDate })]]]));
+    mockEpisodes({ 'show-1': episodes });
+
+    await spotifyPodcastUpdate(bot);
+
+    const message: string = sendMessage.mock.calls[0]?.[1] ?? '';
+    expect([1, 2, 3, 4, 5].filter((number) => message.includes(`Episode ${number}`))).toEqual(announced);
+  });
 });

@@ -1,5 +1,6 @@
 import type { DeleteResult, InsertOneResult, ObjectId } from 'mongodb';
 import { getMongoCollection } from '@core/mongo';
+import { escapeRegExp } from '@core/utils';
 import type { CreateMeetFriendData, MeetFriend } from '../types';
 import { DB_NAME } from './constants';
 
@@ -22,6 +23,6 @@ export async function deleteMeetFriendById(id: ObjectId): Promise<DeleteResult> 
 }
 
 export async function findMeetFriendByName(name: string): Promise<MeetFriend | null> {
-  const regex = new RegExp(`^${name.trim()}$`, 'i');
+  const regex = new RegExp(`^${escapeRegExp(name.trim())}$`, 'i');
   return getCollection().findOne({ name: regex });
 }

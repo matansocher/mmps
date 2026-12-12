@@ -1,6 +1,6 @@
-import { format } from 'date-fns';
+import { formatInTimeZone } from 'date-fns-tz';
 import type { Bot } from 'grammy';
-import { DAYS_OF_WEEK, MY_USER_ID } from '@core/config';
+import { DAYS_OF_WEEK, DEFAULT_TIMEZONE, MY_USER_ID } from '@core/config';
 import { getErrorMessage, getStars, Logger } from '@core/utils';
 import { sendRichMessage } from '@services/telegram';
 import { getWeeklyExerciseStats, type WeeklyExerciseStats } from '@shared/trainer';
@@ -29,7 +29,7 @@ function buildStatsTable({ exerciseCount, currentStreak, longestStreak }: Weekly
 export async function weeklyExerciseSummary(bot: Bot, chatbotService: ChatbotService): Promise<void> {
   try {
     const stats = await getWeeklyExerciseStats(MY_USER_ID);
-    const range = `${format(stats.weekStart, 'dd/MM')} - ${format(stats.weekEnd, 'dd/MM')}`;
+    const range = `${formatInTimeZone(stats.weekStart, DEFAULT_TIMEZONE, 'dd/MM')} - ${formatInTimeZone(stats.weekEnd, DEFAULT_TIMEZONE, 'dd/MM')}`;
 
     const message = [`*🏋️ Weekly exercise summary* (${range})`, buildDaysTable(stats), buildStatsTable(stats)].join('\n\n');
 

@@ -13,8 +13,8 @@ const bot = {} as unknown as Bot;
 
 function createStats(overrides: Partial<WeeklyExerciseStats> = {}): WeeklyExerciseStats {
   return {
-    weekStart: new Date('2026-08-09T00:00:00'),
-    weekEnd: new Date('2026-08-15T23:59:59'),
+    weekStart: new Date('2026-08-09T00:00:00+03:00'),
+    weekEnd: new Date('2026-08-15T23:59:59+03:00'),
     exerciseCount: 3,
     exercisedWeekdays: [1, 3, 5],
     currentStreak: 2,

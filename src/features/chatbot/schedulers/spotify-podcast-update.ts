@@ -2,11 +2,9 @@ import type { Bot } from 'grammy';
 import { getErrorMessage, Logger } from '@core/utils';
 import { getShowEpisodes, getSpotifyAccessToken } from '@services/spotify';
 import type { SpotifyEpisode } from '@services/spotify';
-import { sendShortenedMessage } from '@services/telegram';
 import { getSubscriptionsGroupedByChatId, updateSubscription } from '@shared/spotify-follower';
 import type { Subscription } from '@shared/spotify-follower';
-import { formatPodcastUpdateMessage } from './utils';
-import type { PodcastEpisodeUpdate } from './utils';
+import { formatPodcastUpdateMessage, sendMarkdownMessage } from './utils';
 
 const logger = new Logger('chatbot:scheduler:spotify-podcast-update');
 
@@ -23,53 +21,45 @@ export async function spotifyPodcastUpdate(bot: Bot): Promise<void> {
   const accessToken = await getSpotifyAccessToken();
 
   for (const [chatId, subscriptions] of subscriptionsByChatId) {
-    await processSubscriptionsForChat(bot, chatId, subscriptions, accessToken);
-  }
-}
-
-async function processSubscriptionsForChat(bot: Bot, chatId: number, subscriptions: Subscription[], accessToken: string): Promise<void> {
-  const updates: PodcastEpisodeUpdate[] = [];
-
-  for (const subscription of subscriptions) {
-    try {
-      const { episodes } = await getShowEpisodes(subscription.showId, EPISODES_LIMIT, MARKET, accessToken);
-      const newEpisodes = getNewEpisodes(episodes, subscription.lastEpisodeId);
-
-      if (newEpisodes.length === 0) {
-        continue;
-      }
-
-      updates.push({ showName: subscription.showName, episodes: newEpisodes });
-      await updateSubscription(subscription.showId, chatId, {
-        lastEpisodeId: newEpisodes[0].id,
-        lastEpisodeReleaseDate: newEpisodes[0].release_date,
-      });
-    } catch (err) {
-      logger.warn(`Failed to fetch episodes for show ${subscription.showName}: ${getErrorMessage(err)}`);
+    for (const subscription of subscriptions) {
+      await processSubscription(bot, chatId, subscription, accessToken);
     }
   }
-
-  if (updates.length === 0) {
-    return;
-  }
-
-  const message = formatPodcastUpdateMessage(updates);
-  await sendShortenedMessage(bot, chatId, message, { parse_mode: 'Markdown' }).catch(() => {
-    sendShortenedMessage(bot, chatId, message.replace(/[*_`[\]]/g, ''));
-  });
 }
 
-function getNewEpisodes(episodes: SpotifyEpisode[], lastEpisodeId: string | null): SpotifyEpisode[] {
+// Each show is sent and recorded on its own, and only recorded once delivered: a failed send is
+// retried on the next run, without repeating the shows that did get through.
+async function processSubscription(bot: Bot, chatId: number, subscription: Subscription, accessToken: string): Promise<void> {
+  const { showId, showName } = subscription;
+  try {
+    const { episodes } = await getShowEpisodes(showId, EPISODES_LIMIT, MARKET, accessToken);
+    const newEpisodes = getNewEpisodes(episodes, subscription);
+    if (newEpisodes.length === 0) {
+      return;
+    }
+
+    await sendMarkdownMessage(bot, chatId, formatPodcastUpdateMessage([{ showName, episodes: newEpisodes }]));
+    await updateSubscription(showId, chatId, { lastEpisodeId: newEpisodes[0].id, lastEpisodeReleaseDate: newEpisodes[0].release_date });
+  } catch (err) {
+    logger.warn(`Failed to update show ${showName} for chat ${chatId}: ${getErrorMessage(err)}`);
+  }
+}
+
+// Episodes come newest first, so everything above the last announced one is new.
+function getNewEpisodes(episodes: SpotifyEpisode[], { lastEpisodeId, lastEpisodeReleaseDate }: Subscription): SpotifyEpisode[] {
   if (!lastEpisodeId) {
     return episodes;
   }
 
-  const newEpisodes: SpotifyEpisode[] = [];
-  for (const episode of episodes) {
-    if (episode.id === lastEpisodeId) {
-      break;
-    }
-    newEpisodes.push(episode);
+  const lastSeenIndex = episodes.findIndex(({ id }) => id === lastEpisodeId);
+  if (lastSeenIndex !== -1) {
+    return episodes.slice(0, lastSeenIndex);
   }
-  return newEpisodes;
+
+  // The last announced episode was removed, re-uploaded under a new id, or pushed off the page.
+  // Only later release dates count as new, so a re-upload is not announced a second time.
+  if (lastEpisodeReleaseDate) {
+    return episodes.filter(({ release_date }) => release_date > lastEpisodeReleaseDate);
+  }
+  return episodes.slice(0, 1);
 }
