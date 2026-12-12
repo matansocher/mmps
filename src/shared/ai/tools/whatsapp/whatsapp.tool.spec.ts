@@ -11,7 +11,7 @@ vi.mock('@shared/whatsapp-outbox', async () => ({
 }));
 
 const PHONE = '972501234567@s.whatsapp.net';
-const run = async (input: Parameters<typeof whatsappTool.invoke>[0]) => JSON.parse(await whatsappTool.invoke(input));
+const run = async (input: Parameters<typeof whatsappTool.invoke>[0]) => JSON.parse(String(await whatsappTool.invoke(input)));
 
 describe('whatsappTool', () => {
   beforeEach(() => {
