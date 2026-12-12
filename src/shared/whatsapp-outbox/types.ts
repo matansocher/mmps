@@ -37,3 +37,11 @@ export type WhatsAppFollowUp = {
   readonly done: boolean;
   readonly expiresAt: Date;
 };
+
+export type PersonFact = {
+  readonly _id: ObjectId;
+  readonly chatId: string;
+  readonly name: string;
+  readonly fact: string;
+  readonly createdAt: Date;
+};

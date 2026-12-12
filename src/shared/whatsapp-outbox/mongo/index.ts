@@ -9,3 +9,4 @@ export {
 } from './contact.repository';
 export { claimWhatsAppDraft, createWhatsAppDraft, ensureWhatsAppDraftIndexes, getPendingWhatsAppDraft, setWhatsAppDraftStatus } from './draft.repository';
 export { claimWhatsAppFollowUp, ensureWhatsAppFollowUpIndexes, getDueWhatsAppFollowUps, hasWhatsAppFollowUp, saveWhatsAppFollowUp } from './follow-up.repository';
+export { deletePersonFact, ensurePersonFactIndexes, getPersonFacts, savePersonFact } from './person-fact.repository';

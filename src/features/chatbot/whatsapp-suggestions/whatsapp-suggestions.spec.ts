@@ -5,7 +5,16 @@ import { MY_USER_ID } from '@core/config';
 import { listEvents } from '@services/google-calendar';
 import { getResponse } from '@services/openai';
 import { listLinkedGroups } from '@services/whatsapp/linked-sender';
-import { claimWhatsAppFollowUp, createWhatsAppDraft, findSavedPeople, getDueWhatsAppFollowUps, getWhatsAppContact, setWhatsAppRepliesChecked, type WhatsAppContact } from '@shared/whatsapp-outbox';
+import {
+  claimWhatsAppFollowUp,
+  createWhatsAppDraft,
+  findSavedPeople,
+  getDueWhatsAppFollowUps,
+  getPersonFacts,
+  getWhatsAppContact,
+  setWhatsAppRepliesChecked,
+  type WhatsAppContact,
+} from '@shared/whatsapp-outbox';
 import { getTodayDirectMessages } from '../whatsapp/digest.repository';
 import { pickGroup, suggestEventMessages } from './event-messages';
 import { suggestFollowUps } from './follow-ups';
@@ -23,6 +32,7 @@ vi.mock('@shared/whatsapp-outbox', async () => ({
   createWhatsAppDraft: vi.fn(),
   findSavedPeople: vi.fn(),
   getDueWhatsAppFollowUps: vi.fn(),
+  getPersonFacts: vi.fn(),
   getWhatsAppContact: vi.fn(),
   setWhatsAppRepliesChecked: vi.fn(),
 }));
@@ -42,6 +52,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv('WHATSAPP_DIGEST_ENABLED', 'true');
   vi.mocked(createWhatsAppDraft).mockImplementation(async (data) => ({ ...data, _id: new ObjectId(), status: 'pending', createdAt: NOW, expiresAt: NOW }));
+  vi.mocked(getPersonFacts).mockResolvedValue([]);
   vi.mocked(findSavedPeople).mockImplementation(async (names) => names.filter((name) => ['Dana', 'Yossi'].includes(name)).map(contact));
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -79,6 +90,15 @@ describe('suggestEventMessages()', () => {
     expect(createWhatsAppDraft).toHaveBeenCalledOnce();
     expect(vi.mocked(createWhatsAppDraft).mock.calls[0][0]).toMatchObject({ recipient: { name: 'Friends', kind: 'group' }, text: 'See you all' });
     expect(sendMessage.mock.calls[0][1]).toContain('20:00 · Dinner');
+  });
+
+  it('should remind the owner of saved facts, but keep them out of the message', async () => {
+    plan('Dana');
+    vi.mocked(getPersonFacts).mockResolvedValue([{ _id: new ObjectId(), chatId: 'Dana@s.whatsapp.net', name: 'Dana', fact: 'אלרגיה לאגוזים', createdAt: NOW }]);
+    await suggestEventMessages(bot, recorder, NOW);
+    expect(getPersonFacts).toHaveBeenCalledWith(['Dana@s.whatsapp.net']);
+    expect(sendMessage.mock.calls[0][1]).toContain('🧠 Dana · אלרגיה לאגוזים');
+    expect(vi.mocked(createWhatsAppDraft).mock.calls[0][0].text).toEqual('See you');
   });
 
   it('should offer each person when there is no shared group or groups are unavailable', async () => {

@@ -2,7 +2,7 @@ import { formatInTimeZone } from 'date-fns-tz';
 import { type Context, InlineKeyboard } from 'grammy';
 import { DEFAULT_TIMEZONE, MY_USER_ID } from '@core/config';
 import { Logger } from '@core/utils';
-import { createWhatsAppDraft, getWhatsAppContact, saveWhatsAppFollowUp, toRecipient, type WhatsAppRecipient } from '@shared/whatsapp-outbox';
+import { createWhatsAppDraft, getWhatsAppContact, savePersonFact, saveWhatsAppFollowUp, toRecipient, type WhatsAppRecipient } from '@shared/whatsapp-outbox';
 import { executeWhatsAppAction, isFutureSuggestion, isSelectableSuggestion, suggestionLabel, WHATSAPP_ACTION_PREFIX } from './actions';
 import { type DigestView, digestViews } from './digest.repository';
 import { replyWithDraftApproval } from './draft-approval';
@@ -55,6 +55,11 @@ export function digestScreen(view: DigestView, mode: 'a' | 'r' = 'a', page = 0, 
     lines.push(`לשאול אחר כך איך היה?\n${items.join('\n')}`);
     for (const [index, { name }] of view.followUps.entries()) if (!view.claimed?.[`f${index}`]) keyboard.text(`🤞 להזכיר לי לשאול את ${name.slice(0, 30)}`, button(view, 'f', index)).row();
   }
+  if (mode === 'a' && page === 0 && view.facts?.length) {
+    lines.push(`לזכור על אנשים?\n${view.facts.map(({ name, fact }, index) => `${view.claimed?.[`k${index}`] ? '✅' : '🧠'} ${name} · ${fact}`).join('\n')}`);
+    for (const [index, { name, fact }] of view.facts.entries())
+      if (!view.claimed?.[`k${index}`]) keyboard.text(`🧠 לזכור: ${name.slice(0, 20)} · ${fact.slice(0, 30)}`, button(view, 'k', index)).row();
+  }
   if (page > 0) keyboard.text('הקודם', button(view, mode, page - 1));
   if (page + 1 < count) keyboard.text('הבא', button(view, mode, page + 1));
   keyboard.row();
@@ -63,7 +68,7 @@ export function digestScreen(view: DigestView, mode: 'a' | 'r' = 'a', page = 0, 
 }
 
 export async function handleDigestCallback(ctx: Context) {
-  const match = /^wd:([a-f0-9]{24}):([arpcmf]):(\d+)(?::(\d{4}-\d\d-\d\dT\d\d:\d\d))?$/.exec(ctx.callbackQuery?.data ?? '');
+  const match = /^wd:([a-f0-9]{24}):([arpcmfk]):(\d+)(?::(\d{4}-\d\d-\d\dT\d\d:\d\d))?$/.exec(ctx.callbackQuery?.data ?? '');
   const view = privateOwner(ctx) && match ? await digestViews().findOne(available(match[1])) : null;
   if (!match || !view) return ctx.answerCallbackQuery({ text: 'הסיכום אינו זמין.' });
   const [, , mode, raw, selected] = match;
@@ -78,6 +83,13 @@ export async function handleDigestCallback(ctx: Context) {
     if (!message) return ctx.answerCallbackQuery({ text: 'ההודעה אינה זמינה.' });
     await ctx.answerCallbackQuery();
     return replyWithDraftApproval(ctx, await createWhatsAppDraft({ recipient: await getRecipient(message), text: message.text }));
+  }
+  if (mode === 'k') {
+    const item = view.facts?.[index];
+    if (!item || view.claimed?.[`k${index}`]) return ctx.answerCallbackQuery({ text: 'ההצעה אינה זמינה.' });
+    await savePersonFact({ chatId: item.contactId, name: (await getRecipient(item)).name, fact: item.fact });
+    await ctx.answerCallbackQuery({ text: 'נשמר.' });
+    return completeSuggestion(ctx, view, `k${index}`);
   }
   if (mode === 'f') {
     const followUp = view.followUps?.[index];

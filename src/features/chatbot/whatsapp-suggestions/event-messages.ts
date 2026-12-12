@@ -7,7 +7,7 @@ import { Logger } from '@core/utils';
 import { type CalendarEvent, listEvents } from '@services/google-calendar';
 import { getResponse } from '@services/openai';
 import { type LinkedGroup, listLinkedGroups } from '@services/whatsapp/linked-sender';
-import { getWhatsAppContact, toRecipient, type WhatsAppRecipient } from '@shared/whatsapp-outbox';
+import { getPersonFacts, getWhatsAppContact, toRecipient, type WhatsAppRecipient } from '@shared/whatsapp-outbox';
 import { SPORTS_CALENDAR_SOURCE } from '../schedulers/sports-calendar.config';
 import { MESSAGE_STYLE } from '../whatsapp/message-style';
 import { findPerson, personSchema, type ProactiveRecorder, sendSuggestion } from './suggestion';
@@ -17,6 +17,7 @@ const logger = new Logger('chatbot:whatsapp-suggestion:event');
 const MAX_SUGGESTIONS = 3;
 // A group may hold a couple of people the event doesn't mention, but not be a much wider audience.
 const MAX_EXTRA_MEMBERS = 2;
+const MAX_FACTS = 5;
 
 const INSTRUCTIONS = `The input is the owner's calendar for today. For each event, list the other people who take part in it together with the owner and would welcome a friendly reminder this morning.
 Use the title, description and attendees. Never list the owner. Return no people for birthdays, for events that only mention someone, for service providers such as doctors, and for sports matches or shows the owner just watches.
@@ -64,6 +65,20 @@ async function getGroups(): Promise<LinkedGroup[]> {
   }
 }
 
+// Saved facts about the participants, such as an allergy before dinner. Shown only to the owner, never in the message itself.
+async function describeFacts(recipients: readonly WhatsAppRecipient[]): Promise<string> {
+  try {
+    const facts = await getPersonFacts(recipients.map(({ chatId }) => chatId));
+    return facts
+      .slice(0, MAX_FACTS)
+      .map(({ name, fact }) => `🧠 ${name} · ${fact}\n`)
+      .join('');
+  } catch {
+    logger.warn('Saved facts unavailable; suggesting without them.');
+    return '';
+  }
+}
+
 export async function suggestEventMessages(bot: Bot, recorder: ProactiveRecorder, now: Date = new Date()): Promise<void> {
   try {
     const events = await getRemainingEvents(now);
@@ -90,13 +105,14 @@ export async function suggestEventMessages(bot: Bot, recorder: ProactiveRecorder
 
       groups ??= await getGroups();
       const group = pickGroup(people, groups);
-      const reason = `📅 ${eventTime(event)} · ${event.summary || 'Untitled event'}\nSend a reminder on WhatsApp?`;
+      const recipients = [...new Map(people.flat().map((recipient) => [recipient.chatId, recipient])).values()];
+      const participants = group ? recipients.filter(({ chatId }) => group.memberIds.includes(chatId)) : recipients;
+      const reason = `📅 ${eventTime(event)} · ${event.summary || 'Untitled event'}\n${await describeFacts(participants)}Send a reminder on WhatsApp?`;
       if (group && plan.groupText.trim()) {
         if ((await getWhatsAppContact(group.chatId))?.muted) continue;
         await sendSuggestion(bot, recorder, reason, [{ recipient: toRecipient({ _id: group.chatId, savedName: group.name }), text: plan.groupText.trim() }]);
         sent++;
       } else if (plan.personText.trim()) {
-        const recipients = [...new Map(people.flat().map((recipient) => [recipient.chatId, recipient])).values()];
         await sendSuggestion(
           bot,
           recorder,

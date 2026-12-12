@@ -3,7 +3,7 @@ import { ObjectId } from 'mongodb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEvent } from '@services/google-calendar';
 import { createReminder } from '@shared/reminders';
-import { saveWhatsAppFollowUp } from '@shared/whatsapp-outbox';
+import { savePersonFact, saveWhatsAppFollowUp } from '@shared/whatsapp-outbox';
 import { digestScreen, handleDigestCallback, handleDigestTimeReply } from './digest-view';
 import type { DigestView } from './digest.repository';
 
@@ -12,6 +12,7 @@ vi.mock('@shared/whatsapp-outbox', async () => ({
   ...(await vi.importActual<typeof import('@shared/whatsapp-outbox/utils')>('@shared/whatsapp-outbox/utils')),
   createWhatsAppDraft: vi.fn(async (data) => ({ ...data, _id: new ObjectId() })),
   getWhatsAppContact: vi.fn(async () => null),
+  savePersonFact: vi.fn(),
   saveWhatsAppFollowUp: vi.fn(),
 }));
 vi.mock('./digest.repository', () => ({ digestViews: () => db }));
@@ -105,5 +106,15 @@ describe('WhatsApp digest interaction', () => {
     db.findOne.mockResolvedValue({ ...view, followUps, claimed: { f0: true } });
     await callback(ctx, `wd:${id}:f:0`);
     expect(saveWhatsAppFollowUp).toHaveBeenCalledOnce();
+  });
+
+  it('remembers a fact about a person only when tapped', async () => {
+    const facts = [{ contactId: '5@s.whatsapp.net', name: 'Dana', fact: 'אלרגיה לאגוזים' }];
+    db.findOne.mockResolvedValue({ ...view, facts });
+    expect(digestScreen({ ...view, facts }).text).toContain('🧠 Dana · אלרגיה לאגוזים');
+    const ctx = makeCtx();
+    await callback(ctx, `wd:${id}:k:0`);
+    expect(savePersonFact).toHaveBeenCalledExactlyOnceWith({ chatId: '5@s.whatsapp.net', name: 'Dana', fact: 'אלרגיה לאגוזים' });
+    expect(ctx.editMessageText.mock.calls[0][0]).toContain('✅ Dana');
   });
 });
