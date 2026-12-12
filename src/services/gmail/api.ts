@@ -60,7 +60,8 @@ export async function fetchUserEmails(q: string, maxResults: number): Promise<Em
     }
     return cleanedEmails;
   } catch (err) {
-    logger.error(`Failed to fetch emails: ${getErrorMessage(err)}`);
+    // Callers report the failure. Logging it as an error here too would alert twice.
+    logger.warn(`Failed to fetch emails: ${getErrorMessage(err)}`);
     throw err;
   }
 }
