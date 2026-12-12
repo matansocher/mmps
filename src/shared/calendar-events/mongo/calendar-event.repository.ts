@@ -1,7 +1,5 @@
-import { addDays } from 'date-fns';
-import { formatInTimeZone } from 'date-fns-tz';
-import { DEFAULT_TIMEZONE } from '@core/config';
 import { getMongoCollection } from '@core/mongo';
+import { getDateString, getStartOfDay } from '@core/utils';
 import type { CalendarEvent, CreateCalendarEventData, UpsertCalendarEventsResult } from '../types';
 import { DB_NAME } from './constants';
 
@@ -47,8 +45,8 @@ export async function upsertCalendarEvents(events: CreateCalendarEventData[]): P
 export async function getEventsForDate(date: Date = new Date()): Promise<CalendarEvent[]> {
   const collection = getCollection();
 
-  const dateStr = formatInTimeZone(date, DEFAULT_TIMEZONE, 'yyyy-MM-dd');
-  const nextDateStr = formatInTimeZone(addDays(date, 1), DEFAULT_TIMEZONE, 'yyyy-MM-dd');
+  const dateStr = getDateString(date);
+  const nextDateStr = getDateString(getStartOfDay(date, 1));
 
   return collection
     .find({
@@ -68,7 +66,7 @@ export async function getTodayEvents(): Promise<CalendarEvent[]> {
 }
 
 export async function getTomorrowEvents(): Promise<CalendarEvent[]> {
-  return getEventsForDate(addDays(new Date(), 1));
+  return getEventsForDate(getStartOfDay(new Date(), 1));
 }
 
 export async function getEventByGoogleId(googleEventId: string): Promise<CalendarEvent | null> {

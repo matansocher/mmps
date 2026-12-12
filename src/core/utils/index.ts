@@ -12,6 +12,7 @@ export { getHourInTimezone } from './get-hour-in-timezone';
 export { getQueryParams } from './get-query-params';
 export { getSpecialNumber } from './get-special-number';
 export { getStars } from './get-stars';
+export { getStartOfDay } from './get-start-of-day';
 export { getTableTemplate } from './get-table-template';
 export { gracefulShutdown } from './graceful-shutdown';
 export { hasHebrew } from './has-hebrew';

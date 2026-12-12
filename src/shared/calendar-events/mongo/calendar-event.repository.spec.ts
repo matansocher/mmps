@@ -1,21 +1,35 @@
 import { getMongoCollection } from '@core/mongo';
+import type { CalendarEventDateTime } from '../types';
 import { getEventsForDate, getTomorrowEvents, upsertCalendarEvents } from './calendar-event.repository';
 
 vi.mock('@core/mongo', () => ({ getMongoCollection: vi.fn() }));
 
-describe('calendar event repository', () => {
-  const find = vi.fn();
-  const updateOne = vi.fn();
+type StoredEvent = { readonly summary: string; readonly start: CalendarEventDateTime };
+type EventsFilter = { readonly $or: [{ readonly 'start.dateTime': { readonly $gte: string; readonly $lt: string } }, { readonly 'start.date': string }] };
 
-  function getQueriedRange(): { readonly from: string; readonly to: string; readonly allDay: string } {
-    const [timed, allDay] = find.mock.calls[0][0].$or;
-    return { from: timed['start.dateTime'].$gte, to: timed['start.dateTime'].$lt, allDay: allDay['start.date'] };
+describe('calendar event repository', () => {
+  const updateOne = vi.fn();
+  let stored: StoredEvent[];
+
+  // Applies the query the way MongoDB does: string comparison on the stored text.
+  function find({ $or: [timed, allDay] }: EventsFilter) {
+    const { $gte, $lt } = timed['start.dateTime'];
+    const matches = stored.filter(({ start }) => (start.dateTime !== undefined && start.dateTime >= $gte && start.dateTime < $lt) || start.date === allDay['start.date']);
+    const toArray = async () => matches;
+    return { sort: () => ({ toArray }), toArray };
+  }
+
+  function storeTimed(...dateTimes: string[]): void {
+    stored = dateTimes.map((dateTime) => ({ summary: dateTime, start: { dateTime } }));
+  }
+
+  function storeAllDay(...dates: string[]): void {
+    stored = dates.map((date) => ({ summary: date, start: { date } }));
   }
 
   beforeEach(() => {
     vi.resetAllMocks();
-    vi.stubEnv('TZ', 'UTC');
-    find.mockReturnValue({ sort: () => ({ toArray: async () => [] }) });
+    stored = [];
     vi.mocked(getMongoCollection).mockReturnValue({ find, updateOne } as never);
   });
 
@@ -24,25 +38,36 @@ describe('calendar event repository', () => {
     vi.unstubAllEnvs();
   });
 
-  describe('getEventsForDate()', () => {
-    test.each([
-      { case: 'midday', date: '2026-08-10T09:00:00.000Z', from: '2026-08-10', to: '2026-08-11' },
-      { case: 'after midnight in Jerusalem but not yet in UTC', date: '2026-08-10T21:30:00.000Z', from: '2026-08-11', to: '2026-08-12' },
-      { case: 'the last day of the year', date: '2026-12-31T10:00:00.000Z', from: '2026-12-31', to: '2027-01-01' },
-    ])('should query the Jerusalem calendar day for $case', async ({ date, from, to }) => {
-      await getEventsForDate(new Date(date));
-
-      expect(getQueriedRange()).toEqual({ from: `${from}T00:00:00`, to: `${to}T00:00:00`, allDay: from });
+  describe.each(['UTC', 'Asia/Jerusalem', 'America/New_York'])('with the server in %s', (timeZone) => {
+    beforeEach(() => {
+      vi.stubEnv('TZ', timeZone);
     });
-  });
 
-  describe('getTomorrowEvents()', () => {
-    it('should query the next Jerusalem day when the nightly summary runs at 23:00', async () => {
-      vi.useFakeTimers({ now: new Date('2026-08-10T20:00:00.000Z') });
+    test.each([
+      { case: 'midday', now: '2026-08-10T09:00:00Z', expected: '2026-08-10' },
+      { case: 'after midnight in Jerusalem but not yet in UTC', now: '2026-08-10T21:30:00Z', expected: '2026-08-11' },
+      { case: 'the last day of the year', now: '2026-12-31T10:00:00Z', expected: '2026-12-31' },
+      { case: 'the start of the 25-hour day', now: '2026-10-24T21:30:00Z', expected: '2026-10-25' },
+    ])('getEventsForDate() should return the events of $expected for $case', async ({ now, expected }) => {
+      const days = ['2026-08-09', '2026-08-10', '2026-08-11', '2026-08-12', '2026-10-24', '2026-10-25', '2026-10-26', '2026-12-30', '2026-12-31', '2027-01-01'];
 
-      await getTomorrowEvents();
+      storeAllDay(...days);
+      expect((await getEventsForDate(new Date(now))).map(({ summary }) => summary)).toEqual([expected]);
 
-      expect(getQueriedRange()).toEqual({ from: '2026-08-11T00:00:00', to: '2026-08-12T00:00:00', allDay: '2026-08-11' });
+      storeTimed(...days.map((day) => `${day}T10:00:00+02:00`));
+      expect((await getEventsForDate(new Date(now))).map(({ summary }) => summary)).toEqual([`${expected}T10:00:00+02:00`]);
+    });
+
+    test.each([
+      { case: 'the nightly summary', now: '2026-08-10T20:00:00Z', expected: '2026-08-11' },
+      { case: 'the nightly summary before clocks go forward', now: '2026-03-26T21:00:00Z', expected: '2026-03-27' },
+      { case: 'the nightly summary before clocks go back', now: '2026-10-24T20:00:00Z', expected: '2026-10-25' },
+      { case: 'just after midnight on the day clocks go back', now: '2026-10-24T21:30:00Z', expected: '2026-10-26' },
+    ])('getTomorrowEvents() should return the events of $expected for $case', async ({ now, expected }) => {
+      vi.useFakeTimers({ now: new Date(now) });
+      storeAllDay('2026-03-26', '2026-03-27', '2026-03-28', '2026-08-10', '2026-08-11', '2026-08-12', '2026-10-24', '2026-10-25', '2026-10-26', '2026-10-27');
+
+      expect((await getTomorrowEvents()).map(({ summary }) => summary)).toEqual([expected]);
     });
   });
 
