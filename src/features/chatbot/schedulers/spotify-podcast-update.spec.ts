@@ -162,4 +162,20 @@ describe('spotifyPodcastUpdate()', () => {
     expect(onUnhandled).not.toHaveBeenCalled();
     expect(sendMessage.mock.calls.map(([chatId]) => chatId)).toEqual([1, 1, 2]);
   });
+
+  it('should move the marker only of shows that were delivered, so an undelivered one is retried alone', async () => {
+    const shows = ['show-1', 'show-2', 'show-3'].map((showId) => createSubscription({ showId, showName: showId }));
+    vi.mocked(getSubscriptionsGroupedByChatId).mockResolvedValue(new Map([[CHAT_ID, shows]]));
+    mockEpisodes({ 'show-1': createEpisodes(2, 1), 'show-2': createEpisodes(2, 1), 'show-3': createEpisodes(2, 1) });
+    sendMessage.mockImplementation(async (_chatId: number, message: string) => {
+      if (message.includes('show-2')) {
+        throw new Error('telegram down');
+      }
+      return { message_id: 1 };
+    });
+
+    await spotifyPodcastUpdate(bot);
+
+    expect(vi.mocked(updateSubscription).mock.calls.map(([showId]) => showId)).toEqual(['show-1', 'show-3']);
+  });
 });

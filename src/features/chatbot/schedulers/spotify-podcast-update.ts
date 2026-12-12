@@ -5,7 +5,6 @@ import type { SpotifyEpisode } from '@services/spotify';
 import { getSubscriptionsGroupedByChatId, updateSubscription } from '@shared/spotify-follower';
 import type { Subscription } from '@shared/spotify-follower';
 import { formatPodcastUpdateMessage, sendMarkdownMessage } from './utils';
-import type { PodcastEpisodeUpdate } from './utils';
 
 const logger = new Logger('chatbot:scheduler:spotify-podcast-update');
 
@@ -22,42 +21,28 @@ export async function spotifyPodcastUpdate(bot: Bot): Promise<void> {
   const accessToken = await getSpotifyAccessToken();
 
   for (const [chatId, subscriptions] of subscriptionsByChatId) {
-    try {
-      await processSubscriptionsForChat(bot, chatId, subscriptions, accessToken);
-    } catch (err) {
-      logger.error(`Failed to send podcast update to chat ${chatId}: ${getErrorMessage(err)}`);
+    for (const subscription of subscriptions) {
+      await processSubscription(bot, chatId, subscription, accessToken);
     }
   }
 }
 
-async function processSubscriptionsForChat(bot: Bot, chatId: number, subscriptions: Subscription[], accessToken: string): Promise<void> {
-  const updates: PodcastEpisodeUpdate[] = [];
-
-  for (const subscription of subscriptions) {
-    try {
-      const { episodes } = await getShowEpisodes(subscription.showId, EPISODES_LIMIT, MARKET, accessToken);
-      const newEpisodes = getNewEpisodes(episodes, subscription.lastEpisodeId);
-
-      if (newEpisodes.length === 0) {
-        continue;
-      }
-
-      updates.push({ showName: subscription.showName, episodes: newEpisodes });
-      await updateSubscription(subscription.showId, chatId, {
-        lastEpisodeId: newEpisodes[0].id,
-        lastEpisodeReleaseDate: newEpisodes[0].release_date,
-      });
-    } catch (err) {
-      logger.warn(`Failed to fetch episodes for show ${subscription.showName}: ${getErrorMessage(err)}`);
+// Each show is sent and recorded on its own, and only recorded once delivered: a failed send is
+// retried on the next run, without repeating the shows that did get through.
+async function processSubscription(bot: Bot, chatId: number, subscription: Subscription, accessToken: string): Promise<void> {
+  const { showId, showName, lastEpisodeId } = subscription;
+  try {
+    const { episodes } = await getShowEpisodes(showId, EPISODES_LIMIT, MARKET, accessToken);
+    const newEpisodes = getNewEpisodes(episodes, lastEpisodeId);
+    if (newEpisodes.length === 0) {
+      return;
     }
-  }
 
-  if (updates.length === 0) {
-    return;
+    await sendMarkdownMessage(bot, chatId, formatPodcastUpdateMessage([{ showName, episodes: newEpisodes }]));
+    await updateSubscription(showId, chatId, { lastEpisodeId: newEpisodes[0].id, lastEpisodeReleaseDate: newEpisodes[0].release_date });
+  } catch (err) {
+    logger.warn(`Failed to update show ${showName} for chat ${chatId}: ${getErrorMessage(err)}`);
   }
-
-  const message = formatPodcastUpdateMessage(updates);
-  await sendMarkdownMessage(bot, chatId, message);
 }
 
 function getNewEpisodes(episodes: SpotifyEpisode[], lastEpisodeId: string | null): SpotifyEpisode[] {
