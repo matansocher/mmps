@@ -57,7 +57,7 @@ export class ChatbotSchedulerService {
         await sendPendingWhatsAppDigests(this.bot);
       });
       createSchedule('0 8 * * *', async () => suggestEventMessages(this.bot, this.chatbotService));
-      createSchedule('0 19 * * *', async () => suggestUnansweredReplies(this.bot, this.chatbotService));
+      createSchedule('14 */3 * * *', async () => suggestUnansweredReplies(this.bot, this.chatbotService));
     }
     createSchedule(`00 23 * * *`, async () => dailySummary(this.bot, this.chatbotService));
 

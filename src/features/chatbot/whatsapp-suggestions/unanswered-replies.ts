@@ -6,7 +6,7 @@ import { DEFAULT_TIMEZONE } from '@core/config';
 import { Logger } from '@core/utils';
 import { getResponse } from '@services/openai';
 import type { WhatsAppDigestMessage } from '@services/whatsapp/types';
-import { getWhatsAppContact, toRecipient, type WhatsAppRecipient } from '@shared/whatsapp-outbox';
+import { getWhatsAppContact, setWhatsAppRepliesChecked, toRecipient, type WhatsAppRecipient } from '@shared/whatsapp-outbox';
 import { getTodayDirectMessages } from '../whatsapp/digest.repository';
 import { MESSAGE_STYLE, type ProactiveRecorder, sendSuggestion } from './suggestion';
 
@@ -52,16 +52,17 @@ export function findWaitingChats(messages: readonly WhatsAppDigestMessage[], now
     .sort((a, b) => a.messages[a.messages.length - 1].sentAt.getTime() - b.messages[b.messages.length - 1].sentAt.getTime());
 }
 
-// Only people the owner saved: this skips businesses, one-time codes and strangers.
-async function getSavedRecipient(contactId: string): Promise<WhatsAppRecipient | null> {
+// Only people the owner saved, which skips businesses, one-time codes and strangers, and only if they wrote since the last check.
+async function getRecipientToCheck(contactId: string, lastMessageAt: Date): Promise<WhatsAppRecipient | null> {
   const contact = await getWhatsAppContact(contactId);
-  return contact?.savedName && !contact.muted ? toRecipient(contact) : null;
+  if (!contact?.savedName || contact.muted) return null;
+  return contact.repliesCheckedUntil && contact.repliesCheckedUntil >= lastMessageAt ? null : toRecipient(contact);
 }
 
 export async function suggestUnansweredReplies(bot: Bot, recorder: ProactiveRecorder, now: Date = new Date()): Promise<void> {
   try {
     const waiting = findWaitingChats(await getTodayDirectMessages(now), now);
-    const known = await Promise.all(waiting.map(async ({ contactId, messages }) => ({ recipient: await getSavedRecipient(contactId), messages })));
+    const known = await Promise.all(waiting.map(async ({ contactId, messages }) => ({ recipient: await getRecipientToCheck(contactId, messages[messages.length - 1].sentAt), messages })));
     const chats = known.flatMap(({ recipient, messages }) => (recipient ? [{ recipient, messages }] : [])).slice(-MAX_CHATS);
     if (!chats.length) return;
 
@@ -81,14 +82,28 @@ export async function suggestUnansweredReplies(bot: Bot, recorder: ProactiveReco
       store: false,
     });
 
-    const suggested = new Set<string>();
+    const unchecked = new Map(input.map(({ chat }, index) => [chat, chats[index]]));
+    const markChecked = async (chat: string) => {
+      const entry = unchecked.get(chat);
+      if (!entry) return;
+      unchecked.delete(chat);
+      await setWhatsAppRepliesChecked(entry.recipient.chatId, entry.messages[entry.messages.length - 1].sentAt);
+    };
+    let sent = 0;
+    const postponed = new Set<string>();
     for (const { chat, about, reply } of result.waiting) {
-      if (suggested.size === MAX_SUGGESTIONS) break;
-      const recipient = chats[input.findIndex((item) => item.chat === chat)]?.recipient;
-      if (!recipient || suggested.has(chat) || !reply.trim()) continue;
-      suggested.add(chat);
+      const recipient = unchecked.get(chat)?.recipient;
+      if (!recipient || !reply.trim()) continue;
+      if (sent === MAX_SUGGESTIONS) {
+        postponed.add(chat);
+        continue;
+      }
       await sendSuggestion(bot, recorder, `📨 ${recipient.name} is waiting for a reply about ${about.trim().slice(0, 200)}`, [{ recipient, text: reply.trim() }]);
+      await markChecked(chat);
+      sent++;
     }
+    // Chats over the limit stay unchecked, so the next run picks them up.
+    for (const chat of [...unchecked.keys()]) if (!postponed.has(chat)) await markChecked(chat);
   } catch {
     // Model errors can quote private chats.
     logger.error('Could not suggest replies to unanswered WhatsApp messages.');

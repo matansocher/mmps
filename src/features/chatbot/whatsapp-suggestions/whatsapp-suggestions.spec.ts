@@ -5,7 +5,7 @@ import { MY_USER_ID } from '@core/config';
 import { listEvents } from '@services/google-calendar';
 import { getResponse } from '@services/openai';
 import { listLinkedGroups } from '@services/whatsapp/linked-sender';
-import { createWhatsAppDraft, findSavedPeople, getWhatsAppContact, type WhatsAppContact } from '@shared/whatsapp-outbox';
+import { createWhatsAppDraft, findSavedPeople, getWhatsAppContact, setWhatsAppRepliesChecked, type WhatsAppContact } from '@shared/whatsapp-outbox';
 import { getTodayDirectMessages } from '../whatsapp/digest.repository';
 import { pickGroup, suggestEventMessages } from './event-messages';
 import { suggestReminderMessage } from './reminder-message';
@@ -21,6 +21,7 @@ vi.mock('@shared/whatsapp-outbox', async () => ({
   createWhatsAppDraft: vi.fn(),
   findSavedPeople: vi.fn(),
   getWhatsAppContact: vi.fn(),
+  setWhatsAppRepliesChecked: vi.fn(),
 }));
 
 const NOW = new Date('2026-12-14T08:00:00+02:00');
@@ -178,6 +179,29 @@ describe('unanswered messages', () => {
     vi.mocked(getWhatsAppContact).mockResolvedValue(stored);
     await suggestUnansweredReplies(bot, recorder, evening);
     expect(getResponse).not.toHaveBeenCalled();
+  });
+
+  it('should not check the same message again, but should check a newer one', async () => {
+    const checkedUntil = (time: string) => ({ ...contact('Dana'), repliesCheckedUntil: new Date(`2026-12-14T${time}:00+02:00`) });
+    answer({ waiting: [] });
+    vi.mocked(getTodayDirectMessages).mockResolvedValue([message('17:00', false, incoming)]);
+    vi.mocked(getWhatsAppContact).mockResolvedValue(checkedUntil('17:00'));
+    await suggestUnansweredReplies(bot, recorder, evening);
+    expect(getResponse).not.toHaveBeenCalled();
+    vi.mocked(getWhatsAppContact).mockResolvedValue(checkedUntil('16:00'));
+    await suggestUnansweredReplies(bot, recorder, evening);
+    expect(getResponse).toHaveBeenCalledOnce();
+    expect(setWhatsAppRepliesChecked).toHaveBeenCalledExactlyOnceWith(PHONE, new Date('2026-12-14T17:00:00+02:00'));
+  });
+
+  it('should leave chats over the limit for the next run', async () => {
+    const names = ['A', 'B', 'C', 'D', 'E'];
+    vi.mocked(getTodayDirectMessages).mockResolvedValue(names.map((name) => message('17:00', false, { chatId: `${name}@s.whatsapp.net` })));
+    vi.mocked(getWhatsAppContact).mockImplementation(async (chatId) => contact(chatId.split('@')[0]));
+    answer({ waiting: [1, 2, 3, 4].map((n) => ({ chat: `chat-${n}`, about: 'x', reply: 'y' })) });
+    await suggestUnansweredReplies(bot, recorder, evening);
+    expect(sendMessage).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(setWhatsAppRepliesChecked).mock.calls.map(([chatId]) => chatId[0])).toEqual(['A', 'B', 'C', 'E']);
   });
 
   it('should ask for Hebrew in every kind of suggestion', async () => {
