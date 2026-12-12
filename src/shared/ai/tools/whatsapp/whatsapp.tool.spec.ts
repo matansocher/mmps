@@ -1,6 +1,15 @@
 import { ObjectId } from 'mongodb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createWhatsAppDraft, deletePersonFact, getPersonFacts, getWhatsAppContact, searchWhatsAppContacts, setWhatsAppContactMuted, setWhatsAppVoiceTranscription } from '@shared/whatsapp-outbox';
+import {
+  createWhatsAppDraft,
+  deletePersonFact,
+  getPersonFacts,
+  getRecentWhatsAppChats,
+  getWhatsAppContact,
+  searchWhatsAppContacts,
+  setWhatsAppContactMuted,
+  setWhatsAppVoiceTranscription,
+} from '@shared/whatsapp-outbox';
 import { whatsappTool } from './whatsapp.tool';
 
 vi.mock('@shared/whatsapp-outbox', async () => ({
@@ -8,6 +17,7 @@ vi.mock('@shared/whatsapp-outbox', async () => ({
   createWhatsAppDraft: vi.fn(),
   deletePersonFact: vi.fn(),
   getPersonFacts: vi.fn(),
+  getRecentWhatsAppChats: vi.fn(),
   getWhatsAppContact: vi.fn(),
   searchWhatsAppContacts: vi.fn(),
   setWhatsAppContactMuted: vi.fn(),
@@ -69,5 +79,14 @@ describe('whatsappTool', () => {
     expect((await run({ action: 'delete_fact' })).success).toEqual(false);
     vi.mocked(deletePersonFact).mockResolvedValue(true);
     expect((await run({ action: 'delete_fact', factId: _id.toHexString() })).success).toEqual(true);
+  });
+
+  it('should list recent chats with local times', async () => {
+    const at = new Date('2026-12-14T18:30:00Z');
+    vi.mocked(getRecentWhatsAppChats).mockResolvedValue([{ _id: PHONE, savedName: 'Dana', lastMessageAt: at, updatedAt: at }]);
+    expect((await run({ action: 'recent_chats', kind: 'person', ownerWrote: true })).chats).toEqual([
+      { contactId: PHONE, name: 'Dana', kind: 'person', phone: '+972501234567', lastMessageAt: '2026-12-14 20:30' },
+    ]);
+    expect(getRecentWhatsAppChats).toHaveBeenCalledWith({ kind: 'person', ownerWrote: true, limit: 10 });
   });
 });

@@ -7,6 +7,8 @@ export type WhatsAppContact = {
   readonly muted?: boolean; // never suggest messages to this contact
   readonly transcribeVoice?: boolean; // post transcriptions of voice notes in this chat
   readonly repliesCheckedUntil?: Date; // newest message already considered for a reply suggestion
+  readonly lastMessageAt?: Date; // newest message in the chat, from either side
+  readonly ownerWroteAt?: Date; // newest message the owner sent in the chat
   readonly updatedAt: Date;
 };
 

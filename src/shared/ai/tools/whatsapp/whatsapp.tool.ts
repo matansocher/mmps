@@ -1,10 +1,13 @@
 import { tool } from '@langchain/core/tools';
+import { formatInTimeZone } from 'date-fns-tz';
 import { z } from 'zod';
+import { DEFAULT_TIMEZONE } from '@core/config/main.config';
 import { getErrorMessage } from '@core/utils';
 import {
   createWhatsAppDraft,
   deletePersonFact,
   getPersonFacts,
+  getRecentWhatsAppChats,
   getWhatsAppContact,
   phoneToChatId,
   searchWhatsAppContacts,
@@ -16,14 +19,21 @@ import {
 
 // The confirmation must show the whole message, and a Telegram message holds 4096 characters.
 const MAX_TEXT_LENGTH = 3500;
+const DEFAULT_CHATS = 10;
+const MAX_CHATS = 50;
+
+const formatTime = (date: Date) => formatInTimeZone(date, DEFAULT_TIMEZONE, 'yyyy-MM-dd HH:mm');
 
 const schema = z.object({
-  action: z.enum(['find_contact', 'draft_message', 'resume_suggestions', 'set_voice_transcription', 'list_facts', 'delete_fact']).describe('The action to perform'),
+  action: z.enum(['find_contact', 'recent_chats', 'draft_message', 'resume_suggestions', 'set_voice_transcription', 'list_facts', 'delete_fact']).describe('The action to perform'),
   query: z.string().optional().describe('Full or partial name of a person or group (required for find_contact)'),
   contactId: z
     .string()
     .optional()
     .describe('The contactId returned by find_contact (required for resume_suggestions and set_voice_transcription; draft_message needs this or phone; optional for list_facts)'),
+  kind: z.enum(['person', 'group']).optional().describe('Only people or only groups (recent_chats, default both)'),
+  ownerWrote: z.boolean().optional().describe('Only chats the user wrote in, ordered by when they last wrote (recent_chats, default false)'),
+  limit: z.number().int().min(1).max(MAX_CHATS).optional().describe(`How many chats to return (recent_chats, default ${DEFAULT_CHATS})`),
   factId: z.string().optional().describe('The factId returned by list_facts (required for delete_fact)'),
   phone: z.string().optional().describe('Phone number the user gave explicitly, with country code or in local Israeli format (draft_message needs this or contactId)'),
   enabled: z.boolean().optional().describe('Turn voice transcription on or off (required for set_voice_transcription)'),
@@ -40,7 +50,7 @@ async function resolveRecipient(contactId?: string, phone?: string): Promise<Wha
   return toRecipient((await getWhatsAppContact(chatId)) ?? { _id: chatId });
 }
 
-async function runner({ action, query, contactId, phone, factId, enabled, text }: z.infer<typeof schema>): Promise<string> {
+async function runner({ action, query, contactId, phone, kind, ownerWrote, limit, factId, enabled, text }: z.infer<typeof schema>): Promise<string> {
   try {
     switch (action) {
       case 'find_contact': {
@@ -50,6 +60,18 @@ async function runner({ action, query, contactId, phone, factId, enabled, text }
           return { contactId: chatId, ...details, ...(contact.muted && { suggestionsMuted: true }), ...(contact.transcribeVoice && { voiceTranscription: true }) };
         });
         return JSON.stringify({ success: true, contacts });
+      }
+      case 'recent_chats': {
+        const chats = (await getRecentWhatsAppChats({ kind, ownerWrote, limit: limit ?? DEFAULT_CHATS })).map((contact) => {
+          const { chatId, ...details } = toRecipient(contact);
+          return {
+            contactId: chatId,
+            ...details,
+            ...(contact.lastMessageAt && { lastMessageAt: formatTime(contact.lastMessageAt) }),
+            ...(contact.ownerWroteAt && { userLastWroteAt: formatTime(contact.ownerWroteAt) }),
+          };
+        });
+        return JSON.stringify({ success: true, chats });
       }
       case 'draft_message': {
         const body = text?.trim();
@@ -91,10 +113,11 @@ async function runner({ action, query, contactId, phone, factId, enabled, text }
 
 export const whatsappTool = tool(runner, {
   name: 'whatsapp',
-  description: `Prepare a WhatsApp text message from the user's personal number to a person or a group.
+  description: `Look up the user's WhatsApp chats and contacts, and prepare text messages from their personal number to a person or a group.
 
 Actions:
 - find_contact: Search the user's WhatsApp contacts and groups by name.
+- recent_chats: List the user's most recent WhatsApp chats, newest first, with the time of the last message.
 - draft_message: Prepare a message (contactId or phone, plus text). This does NOT send it: the user gets a separate message with the exact text and Send / Cancel buttons, and only their tap sends it.
 - resume_suggestions: Turn automatic message suggestions back on for a contact the user muted (suggestionsMuted in find_contact).
 - set_voice_transcription: Turn automatic transcription of voice notes on or off for one person or group. When on, the text of every voice note from either side is posted in that WhatsApp chat, where the other side sees it, without asking each time.
@@ -102,6 +125,7 @@ Actions:
 - delete_fact: Delete one saved fact.
 
 Rules:
+- For people the user talked to, call recent_chats with kind person and ownerWrote true, which leaves out businesses and spam that only wrote to them. The list starts when this feature was turned on, so if it is short or empty, say that earlier chats are not included.
 - When the user asks what you know about a friend, check list_facts. Only delete a fact the user asked to delete, and never put saved facts in a message unless the user asks.
 - Only turn voice transcription on when the user clearly asks for it and names the chat. Never turn it on for several chats at once. Say which chat it is now on for.
 - Only draft when the user asks to send a WhatsApp message.

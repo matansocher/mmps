@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { DEFAULT_TIMEZONE } from '@core/config';
 import { getMongoCollection } from '@core/mongo';
 import type { WhatsAppDigestMessage } from '@services/whatsapp/types';
+import { recordWhatsAppActivity } from '@shared/whatsapp-outbox';
 import { ACTIONS_COLLECTION, DB_NAME, type SecretaryAction } from '../secretary/mongo';
 import { TRANSCRIPTION_HEADER } from '../secretary/secretary.config';
 import type { BriefingPage } from './briefing';
@@ -63,6 +64,7 @@ export async function storeWhatsAppMessage(message: WhatsAppDigestMessage): Prom
   const day = digestDay(message.sentAt);
   const _id = transcriptId(message);
   await transcripts().updateOne({ _id }, { $setOnInsert: { ...message, day, done: false, expiresAt: expiry(day) } }, { upsert: true });
+  await recordWhatsAppActivity(message.contactId ?? message.chatId, message.sentAt, message.fromOwner);
 }
 
 // WhatsApp can deliver a message more than once, so only the first claim transcribes it.
