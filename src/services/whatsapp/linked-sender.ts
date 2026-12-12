@@ -1,0 +1,44 @@
+import type { WAMessageContent, WASocket } from 'baileys';
+
+const MAX_REMEMBERED_MESSAGES = 100;
+const PHONE_SUFFIX = '@s.whatsapp.net';
+
+type SenderSocket = Pick<WASocket, 'sendMessage' | 'onWhatsApp'>;
+
+let activeSocket: SenderSocket | null = null;
+// Recipients whose device failed to decrypt a message ask for it again, sometimes after a reconnect.
+const sentMessages = new Map<string, WAMessageContent>();
+
+// Thrown only when nothing was handed to WhatsApp, so trying again cannot send a duplicate.
+export class WhatsAppNotSentError extends Error {
+  override readonly name = 'WhatsAppNotSentError';
+}
+
+export function setActiveSocket(socket: SenderSocket | null): void {
+  activeSocket = socket;
+}
+
+export function getSentMessage(messageId: string | null | undefined): WAMessageContent | undefined {
+  return messageId ? sentMessages.get(messageId) : undefined;
+}
+
+async function assertRegistered(socket: SenderSocket, chatId: string): Promise<void> {
+  let matches: Awaited<ReturnType<SenderSocket['onWhatsApp']>>;
+  try {
+    matches = await socket.onWhatsApp(chatId);
+  } catch {
+    throw new WhatsAppNotSentError('Could not reach WhatsApp to check the recipient.');
+  }
+  if (!matches?.some(({ exists }) => exists)) throw new WhatsAppNotSentError('This phone number is not on WhatsApp.');
+}
+
+export async function sendLinkedMessage(chatId: string, text: string): Promise<void> {
+  if (!activeSocket) throw new WhatsAppNotSentError('WhatsApp is not connected right now.');
+  const socket = activeSocket;
+  if (chatId.endsWith(PHONE_SUFFIX)) await assertRegistered(socket, chatId);
+  const sent = await socket.sendMessage(chatId, { text });
+  if (!sent?.key.id || !sent.message) throw new Error('WhatsApp did not return the sent message');
+  sentMessages.set(sent.key.id, sent.message);
+  const [oldest] = sentMessages.keys();
+  if (sentMessages.size > MAX_REMEMBERED_MESSAGES) sentMessages.delete(oldest);
+}

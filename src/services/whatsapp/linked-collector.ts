@@ -1,16 +1,20 @@
-import makeWASocket, { type Contact, DisconnectReason, jidNormalizedUser, type WAMessage } from 'baileys';
+import makeWASocket, { type Contact, DisconnectReason, jidNormalizedUser, type WAMessage, WAMessageStatus } from 'baileys';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Logger } from '@core/utils';
 import { loadReadyWhatsAppAuth, WHATSAPP_SOCKET_OPTIONS, type WhatsAppAuth } from './auth';
+import { contactUpdate, createContactRecorder, groupUpdate, messageSenderUpdate } from './linked-contacts';
 import { normalizeLinkedMessage } from './linked-message';
-import type { WhatsAppDigestMessage } from './types';
+import { getSentMessage, setActiveSocket } from './linked-sender';
+import type { WhatsAppContactUpdate, WhatsAppDigestMessage } from './types';
 
 const logger = new Logger('whatsapp:collector');
 type StoreMessage = (message: WhatsAppDigestMessage) => Promise<unknown>;
 type Notify = (text: string) => Promise<void>;
+let addressBookSynced = false;
+type RecordContacts = ReturnType<typeof createContactRecorder>;
 
-async function listen(auth: WhatsAppAuth, signal: AbortSignal, store: StoreMessage, notify: Notify): Promise<boolean> {
-  const socket = makeWASocket({ ...WHATSAPP_SOCKET_OPTIONS, auth: auth.state });
+async function listen(auth: WhatsAppAuth, signal: AbortSignal, store: StoreMessage, recordContacts: RecordContacts, notify: Notify): Promise<boolean> {
+  const socket = makeWASocket({ ...WHATSAPP_SOCKET_OPTIONS, auth: auth.state, getMessage: async ({ id }) => getSentMessage(id) });
   const names = new Map<string, string>();
   const pending = new Set<Promise<void>>();
   let opened = false;
@@ -21,11 +25,26 @@ async function listen(auth: WhatsAppAuth, signal: AbortSignal, store: StoreMessa
     pending.add(work);
     void work.finally(() => pending.delete(work));
   };
+  const saveContacts = (updates: (WhatsAppContactUpdate | undefined)[]) => {
+    track(recordContacts(updates).catch(() => logger.warn('Could not save WhatsApp contacts.')));
+  };
+  // The address book only arrives with history sync, which is disabled, so request a full copy of it.
+  const syncAddressBook = async () => {
+    if (addressBookSynced) return;
+    try {
+      await auth.state.keys.set({ 'app-state-sync-version': { critical_unblock_low: null } });
+      await socket.resyncAppState(['critical_unblock_low'], false);
+      addressBookSynced = true;
+    } catch {
+      logger.warn('WhatsApp address book unavailable; contacts will be learned from incoming messages.');
+    }
+  };
   const contacts = (batch: Partial<Contact>[]) => {
     for (const contact of batch) {
       const name = contact.name || contact.notify || contact.verifiedName;
       if (name) for (const id of [contact.id, contact.lid, contact.phoneNumber]) if (id) names.set(jidNormalizedUser(id), name);
     }
+    saveContacts(batch.map(contactUpdate));
   };
   const chats = (batch: { id?: string | null; name?: string | null; subject?: string | null }[]) => {
     for (const chat of batch) {
@@ -33,7 +52,12 @@ async function listen(auth: WhatsAppAuth, signal: AbortSignal, store: StoreMessa
       if (chat.id && name) names.set(chat.id, name);
     }
   };
+  const groups = (batch: { id?: string; subject?: string }[]) => {
+    chats(batch);
+    saveContacts(batch.map(groupUpdate));
+  };
   async function collect(batch: WAMessage[]) {
+    saveContacts(batch.map(messageSenderUpdate));
     for (const item of batch) {
       const message = normalizeLinkedMessage(item, names);
       if (!message) continue;
@@ -59,12 +83,17 @@ async function listen(auth: WhatsAppAuth, signal: AbortSignal, store: StoreMessa
   }
   socket.ev.on('contacts.upsert', contacts);
   socket.ev.on('contacts.update', contacts);
-  socket.ev.on('groups.upsert', chats);
-  socket.ev.on('groups.update', chats);
+  socket.ev.on('groups.upsert', groups);
+  socket.ev.on('groups.update', groups);
   socket.ev.on('chats.upsert', chats);
   socket.ev.on('chats.update', chats);
   socket.ev.on('messages.upsert', ({ messages }) => {
     track(collect(messages).catch(() => logger.error('Processing a batch of WhatsApp messages failed.')));
+  });
+  socket.ev.on('messages.update', (updates) => {
+    for (const { key, update } of updates) {
+      if (update.status === WAMessageStatus.ERROR && getSentMessage(key.id)) track(notify('WhatsApp rejected a message you sent from here. Open the chat in WhatsApp to check it.'));
+    }
   });
   socket.ev.on('creds.update', () => {
     track(
@@ -83,11 +112,13 @@ async function listen(auth: WhatsAppAuth, signal: AbortSignal, store: StoreMessa
         }
         if (connection === 'open') {
           opened = true;
+          setActiveSocket(socket);
           logger.log('Linked device connected.');
+          track(syncAddressBook());
           track(
             (async () => {
               try {
-                chats(Object.values(await socket.groupFetchAllParticipating()));
+                groups(Object.values(await socket.groupFetchAllParticipating()));
               } catch {
                 logger.warn('Group names unavailable; using per-chat labels.');
               }
@@ -95,6 +126,7 @@ async function listen(auth: WhatsAppAuth, signal: AbortSignal, store: StoreMessa
           );
         }
         if (connection === 'close') {
+          setActiveSocket(null);
           const error = lastDisconnect?.error;
           const code = error && 'output' in error ? error.output.statusCode : undefined;
           invalid ||= code === DisconnectReason.loggedOut || code === DisconnectReason.multideviceMismatch;
@@ -105,6 +137,7 @@ async function listen(auth: WhatsAppAuth, signal: AbortSignal, store: StoreMessa
       if (signal.aborted) onStop();
     });
   } finally {
+    setActiveSocket(null);
     signal.removeEventListener('abort', onStop);
     await Promise.allSettled(pending);
   }
@@ -118,8 +151,9 @@ async function listen(auth: WhatsAppAuth, signal: AbortSignal, store: StoreMessa
   return opened;
 }
 
-export function startLinkedCollector(store: StoreMessage, notify: Notify): () => Promise<void> {
+export function startLinkedCollector(store: StoreMessage, storeContacts: (contacts: WhatsAppContactUpdate[]) => Promise<void>, notify: Notify): () => Promise<void> {
   const stop = new AbortController();
+  const recordContacts = createContactRecorder(storeContacts);
   const safeNotify: Notify = async (message) => {
     try {
       await notify(message);
@@ -136,7 +170,7 @@ export function startLinkedCollector(store: StoreMessage, notify: Notify): () =>
       try {
         auth = await loadReadyWhatsAppAuth(() => lease.abort());
         if (auth && !signal.aborted) {
-          const opened = await listen(auth, signal, store, safeNotify);
+          const opened = await listen(auth, signal, store, recordContacts, safeNotify);
           failures = opened ? 0 : failures + 1;
         }
       } catch {

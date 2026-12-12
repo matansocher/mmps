@@ -54,3 +54,5 @@ export { gamePriceWatcherTool } from './game-price-watcher';
 export { gameScoresTool } from './game-scores';
 
 export { memoryTool } from './memory';
+
+export { whatsappTool } from './whatsapp';
