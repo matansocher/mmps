@@ -145,7 +145,19 @@ export async function getEventOutcomes(slug: string): Promise<MultiOutcomeEventS
   }
 
   const event = (await response.json()) as PolymarketEventWithMarkets;
+  assertReadableMarkets(event);
   return toMultiOutcomeEventSummary(event);
+}
+
+// The weekly update treats an event without outcomes as ended and deletes its subscription, so an unreadable response must fail instead.
+function assertReadableMarkets(event: PolymarketEventWithMarkets): void {
+  if (!Array.isArray(event.markets)) {
+    throw new Error(`Invalid Polymarket event response for ${event.slug}: markets are missing`);
+  }
+  const openMarkets = event.markets.filter((market) => market.active && !market.closed);
+  if (openMarkets.length && !openMarkets.some((market) => market.outcomePrices)) {
+    throw new Error(`Invalid Polymarket event response for ${event.slug}: open markets have no prices`);
+  }
 }
 
 function toMultiOutcomeEventSummary(event: PolymarketEventWithMarkets): MultiOutcomeEventSummary {

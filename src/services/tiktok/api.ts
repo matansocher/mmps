@@ -29,8 +29,15 @@ const logger = new Logger('tiktok:api');
 // Single-shot timeout for resolving a fresh download URL. tikwm is a best-effort free
 // endpoint; if it hangs we want to fall back to RapidAPI promptly rather than block a run.
 const DOWNLOAD_URL_TIMEOUT_MS = 10_000;
+const TRANSCRIPT_TIMEOUT_MS = 60_000;
 
 function parseVideosResponse(data: RapidAPIUserPostsResponse): UserVideosResponse {
+  const page = data.data ?? data;
+  // A user without posts may come back without itemList, but then the paging fields are still there
+  if (!Array.isArray(page.itemList) && page.hasMore === undefined && page.cursor === undefined) {
+    throw new Error('TikTok posts response has an unexpected shape');
+  }
+
   const itemList = data.data?.itemList || data.itemList || [];
   const hasMore = data.data?.hasMore ?? data.hasMore ?? false;
   const responseCursor = data.data?.cursor || data.cursor || '';
@@ -123,6 +130,7 @@ export async function getTranscript(videoUrl: string): Promise<TikTokTranscript>
   const response = await fetch(url.toString(), {
     method: 'GET',
     headers: getSupadataHeaders(),
+    signal: AbortSignal.timeout(TRANSCRIPT_TIMEOUT_MS),
   });
 
   if (!response.ok) {

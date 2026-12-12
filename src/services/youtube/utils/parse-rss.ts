@@ -1,6 +1,11 @@
 import type { YouTubeRSSVideo } from '../types';
 
 export function parseRSSFeed(xmlText: string): YouTubeRSSVideo[] {
+  // A channel without videos is still a <feed>; anything else (e.g. an HTML error page) is a failure
+  if (!xmlText.includes('<feed')) {
+    throw new Error('YouTube RSS returned an unexpected response');
+  }
+
   const videos: YouTubeRSSVideo[] = [];
 
   const entryRegex = /<entry>([\s\S]*?)<\/entry>/g;
@@ -27,6 +32,10 @@ export function parseRSSFeed(xmlText: string): YouTubeRSSVideo[] {
         author: authorMatch ? decodeXMLEntities(authorMatch[1]) : '',
       });
     }
+  }
+
+  if (!videos.length && xmlText.includes('<entry')) {
+    throw new Error('YouTube RSS entries could not be parsed');
   }
 
   return videos;

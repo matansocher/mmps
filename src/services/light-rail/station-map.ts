@@ -16,6 +16,7 @@ export type LightRailNetwork = {
 const STATIC_MAP_URL = 'https://maps.googleapis.com/maps/api/staticmap';
 // Static Maps caps a single image at 640x640, so bigger maps are stitched from a grid of requests.
 const STATIC_MAP_MAX_SIZE = 640;
+const STATIC_MAP_TIMEOUT_MS = 15_000;
 const MAX_CANVAS_WIDTH = 1000;
 const MAX_CANVAS_HEIGHT = 1000;
 const MAP_SCALE = 2;
@@ -243,7 +244,7 @@ export async function generateLightRailStationMap(timetable: LightRailTimetable,
   const baseMaps = await Promise.all(
     tiles.map(async (tile) => {
       const center = fromWorld({ x: frame.origin.x + tile.left + tile.width / 2, y: frame.origin.y + tile.top + tile.height / 2 }, frame.zoom);
-      const response = await fetch(buildStaticMapUrl(center, frame.zoom, tile, language, apiKey));
+      const response = await fetch(buildStaticMapUrl(center, frame.zoom, tile, language, apiKey), { signal: AbortSignal.timeout(STATIC_MAP_TIMEOUT_MS) });
       if (!response.ok) throw new Error(`Static map request failed: ${response.status} ${response.statusText}`);
       return loadImage(Buffer.from(await response.arrayBuffer()));
     }),

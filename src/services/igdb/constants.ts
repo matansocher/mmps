@@ -59,3 +59,5 @@ export const RATED_GAME_FIELDS = [
   'involved_companies.publisher',
   'involved_companies.company.name',
 ].join(',');
+
+export const REQUEST_TIMEOUT_MS = 15_000;

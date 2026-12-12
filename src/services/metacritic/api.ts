@@ -49,7 +49,10 @@ export function buildGameUrl(slug: string): string {
 export async function searchGames(query: string, limit = 5): Promise<MetacriticSearchResult[]> {
   const params = { offset: '0', limit: String(limit), mcoTypeId: String(GAME_TYPE_ID) };
   const response = await metacriticRequest<MetacriticSearchResponse>(`/finder/metacritic/search/${encodeURIComponent(query)}/web`, params);
-  const items = response?.data?.items ?? [];
+  const items = response ? response.data?.items : [];
+  if (!Array.isArray(items)) {
+    throw new Error('Metacritic search returned an unexpected response');
+  }
 
   return items
     .filter((item) => !item.type || item.type === 'game-title')

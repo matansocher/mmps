@@ -12,7 +12,7 @@ function market(overrides: Record<string, unknown>) {
   };
 }
 
-function mockEventResponse(markets: Record<string, unknown>[]) {
+function mockEventResponse(markets: Record<string, unknown>[] | undefined) {
   vi.stubGlobal(
     'fetch',
     vi.fn().mockResolvedValue({
@@ -61,5 +61,21 @@ describe('getEventOutcomes', () => {
     const event = await getEventOutcomes('epl-2027-champion');
 
     expect(event.outcomes.map(({ outcome }) => outcome)).toEqual(['Arsenal', 'Manchester City', 'Chelsea']);
+  });
+
+  it('should return no outcomes when every market is closed', async () => {
+    mockEventResponse([market({ closed: true })]);
+
+    expect((await getEventOutcomes('epl-2027-champion')).outcomes).toEqual([]);
+  });
+
+  // An event without outcomes makes the weekly update delete the subscription
+  test.each([
+    { name: 'markets are missing', markets: undefined, message: 'markets are missing' },
+    { name: 'open markets have no prices', markets: [market({ outcomePrices: undefined })], message: 'have no prices' },
+  ])('should throw instead of returning no outcomes when $name', async ({ markets, message }) => {
+    mockEventResponse(markets);
+
+    await expect(getEventOutcomes('epl-2027-champion')).rejects.toThrow(message);
   });
 });

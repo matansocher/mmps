@@ -6,21 +6,25 @@
 import type { TelegramChannelInfo, TelegramChannelPost, TelegramChannelResult } from './types';
 
 const USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
+const REQUEST_TIMEOUT_MS = 15_000;
 
 export async function fetchChannelPosts(handle: string, count = 5): Promise<TelegramChannelResult> {
   const cleanHandle = handle.replace(/^@/, '');
   const html = await fetchPreviewPage(cleanHandle);
   const channel = parseChannelInfo(html, cleanHandle);
-  const posts = parsePosts(html, cleanHandle)
-    .sort((a, b) => b.id - a.id)
-    .slice(0, count);
-  return { channel, posts };
+  const posts = parsePosts(html, cleanHandle);
+  // A page with neither a channel header nor posts, or with message text we failed to read, is not an empty channel
+  if (!posts.length && (!channel.title || html.includes('js-message_text'))) {
+    throw new Error(`Could not parse the Telegram preview page of @${cleanHandle}, its markup may have changed`);
+  }
+  return { channel, posts: posts.sort((a, b) => b.id - a.id).slice(0, count) };
 }
 
 async function fetchPreviewPage(handle: string): Promise<string> {
   const res = await fetch(`https://t.me/s/${encodeURIComponent(handle)}`, {
     headers: { 'user-agent': USER_AGENT, 'accept-language': 'en' },
     redirect: 'follow',
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (!res.ok) {
     throw new Error(`Telegram preview returned HTTP ${res.status} for @${handle}`);

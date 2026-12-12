@@ -5,6 +5,7 @@ import type { RapidAPIUserInfoResponse, TikTokTranscript, TranscriptJobResponse 
 const TIKTOK_API_HOST = 'tiktok-api23.p.rapidapi.com';
 const TIKTOK_API_BASE_URL = `https://${TIKTOK_API_HOST}`;
 const SUPADATA_API_BASE_URL = 'https://api.supadata.ai/v1';
+const REQUEST_TIMEOUT_MS = 30_000;
 
 export function getRapidApiHeaders(): Record<string, string> {
   return {
@@ -48,7 +49,7 @@ export async function rapidApiGet<T>(path: string, params: Record<string, string
 
   const maxAttempts = 3;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const response = await fetch(url.toString(), { method: 'GET', headers: getRapidApiHeaders() });
+    const response = await fetch(url.toString(), { method: 'GET', headers: getRapidApiHeaders(), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
     const body = await response.text();
     if (response.ok && body) {
       return JSON.parse(body) as T;
@@ -72,6 +73,7 @@ export async function pollTranscriptJob(jobId: string, maxAttempts = 30, interva
     const response = await fetch(url.toString(), {
       method: 'GET',
       headers: getSupadataHeaders(),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
 
     if (!response.ok) {
