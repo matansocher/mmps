@@ -11,7 +11,7 @@ export async function getAllRecipes(chatId: number): Promise<Recipe[]> {
   return recipeCollection.find(filter).toArray();
 }
 
-export async function getARecipe(chatId: number, recipeId: string): Promise<Recipe> {
+export async function getARecipe(chatId: number, recipeId: string): Promise<Recipe | null> {
   const recipeCollection = getCollection();
   const filter = { chatId, _id: new ObjectId(recipeId) };
   return recipeCollection.findOne(filter);

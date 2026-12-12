@@ -8,7 +8,7 @@ export function generateRecipeString(recipe: Recipe): string {
     'מצרכים:\n' + ingredients.join('\n'),
     instructions,
     link ? `[למתכון המלא](${link})` : null,
-    tags.map((tag) => `#${tag}`).join(', '),
+    tags?.map((tag) => `#${tag}`).join(', '),
   ]
     .filter(Boolean)
     .join('\n\n');

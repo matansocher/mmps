@@ -46,7 +46,7 @@ export async function getActiveSubscriptions(): Promise<{ chatId: number }[]> {
     .toArray();
 }
 
-export async function getSubscription(chatId: number): Promise<Subscription> {
+export async function getSubscription(chatId: number): Promise<Subscription | null> {
   const subscriptionCollection = getCollection();
   const filter = { chatId };
   return subscriptionCollection.findOne(filter);

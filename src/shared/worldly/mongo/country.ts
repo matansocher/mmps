@@ -20,12 +20,12 @@ export async function getAllCountries(): Promise<Country[]> {
   return countries;
 }
 
-export async function getCountryByName(name: string): Promise<Country> {
+export async function getCountryByName(name: string): Promise<Country | undefined> {
   const allCountries = await getAllCountries();
   return allCountries.find((c) => c.name === name);
 }
 
-export async function getCountryByCapital(capitalName: string): Promise<Country> {
+export async function getCountryByCapital(capitalName: string): Promise<Country | undefined> {
   const allCountries = await getAllCountries();
   return allCountries.find((country) => country.hebrewCapital === capitalName);
 }

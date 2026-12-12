@@ -165,7 +165,7 @@ async function planLightRailThenTrain(
       const train = earliestArrival(trains, lightRail.end + walkingMinutes + TRANSFER_BUFFER_MINUTES);
       return train ? buildPlan(direction, interchange, [lightRail, buildWalkLeg(interchange, direction, lightRail.end), train]) : undefined;
     })
-    .filter(Boolean);
+    .filter((plan) => plan !== undefined);
 }
 
 async function planTrainThenLightRail(
@@ -195,7 +195,7 @@ async function planTrainThenLightRail(
       const [lightRail] = findLightRailLegs(deps, lightRailStation, destination, train.end + walkingMinutes + TRANSFER_BUFFER_MINUTES, 1);
       return lightRail ? buildPlan(direction, interchange, [train, walk, lightRail]) : undefined;
     })
-    .filter(Boolean);
+    .filter((plan) => plan !== undefined);
 }
 
 // Keeps only plans that no other plan beats by both leaving later (or equal) and arriving earlier (or equal), earliest arrival first.

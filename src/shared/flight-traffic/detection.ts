@@ -29,7 +29,7 @@ export function evaluateTraffic({ inside, outside, history, isLowTraffic }: Eval
   const base = { baselineInside, baselineOutside, ratio, neighbourRatio };
 
   // Too few flights are typical for this hour to tell a closure from a quiet night, so keep the current state.
-  if (baselineInside < MIN_BASELINE) {
+  if (ratio === null || baselineInside < MIN_BASELINE) {
     return { ...base, status: 'quiet_hour', transition: 'none' };
   }
 

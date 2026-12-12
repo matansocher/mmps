@@ -20,7 +20,7 @@ export async function getAllStates(): Promise<State[]> {
   return states;
 }
 
-export async function getStateByName(state: string): Promise<State> {
+export async function getStateByName(state: string): Promise<State | undefined> {
   const allStates = await getAllStates();
   return allStates.find((s) => s.name === state);
 }

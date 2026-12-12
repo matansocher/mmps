@@ -176,8 +176,8 @@ function drawCard(ctx: CanvasRenderingContext2D, day: AgendaDay, top: number, px
 
   const palettes = new Map<AgendaEvent, Palette>();
   day.blocks.forEach((block) => {
-    if (!palettes.has(block.event)) palettes.set(block.event, PALETTES[palettes.size % PALETTES.length]);
-    const palette = palettes.get(block.event);
+    const palette = palettes.get(block.event) ?? PALETTES[palettes.size % PALETTES.length];
+    palettes.set(block.event, palette);
     const columnWidth = areaWidth / block.columns;
     const blockWidth = columnWidth - 4;
     const blockStart = areaStart + dir * block.column * columnWidth;

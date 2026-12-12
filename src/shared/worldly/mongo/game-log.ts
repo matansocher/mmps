@@ -94,7 +94,7 @@ export async function getGameLogsByUsers(): Promise<Record<string, GameLog[]>> {
     ])
     .toArray();
 
-  const gameLogsByUsers = {};
+  const gameLogsByUsers: Record<string, GameLog[]> = {};
   logsByUsers.forEach(({ _id, logs }) => (gameLogsByUsers[_id] = logs));
   return gameLogsByUsers;
 }

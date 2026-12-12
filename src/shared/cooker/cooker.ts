@@ -11,7 +11,7 @@ export async function getRecipes(chatId: number): Promise<Recipe[]> {
   return recipes;
 }
 
-export async function getRecipe(chatId: number, recipeId: string): Promise<Recipe> {
+export async function getRecipe(chatId: number, recipeId: string): Promise<Recipe | null> {
   let recipe = await recipesCacheService.getARecipe(recipeId);
   if (!recipe) {
     recipe = (await getARecipe(chatId, recipeId)) || null;

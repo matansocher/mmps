@@ -149,8 +149,8 @@ function drawMatchRow(ctx: CanvasRenderingContext2D, match: MatchCard, top: numb
   const awayEdge = centerX + dir * (CENTER_WIDTH / 2 + TEAM_GAP + logoSpace);
   if (logos) {
     const logoOffset = CENTER_WIDTH / 2 + TEAM_GAP + LOGO_SIZE / 2;
-    const homeLogo = logos.get(match.homeId);
-    const awayLogo = logos.get(match.awayId);
+    const homeLogo = match.homeId && logos.get(match.homeId);
+    const awayLogo = match.awayId && logos.get(match.awayId);
     if (homeLogo) drawLogo(ctx, homeLogo, centerX - dir * logoOffset, middleY);
     if (awayLogo) drawLogo(ctx, awayLogo, centerX + dir * logoOffset, middleY);
   }
@@ -233,8 +233,8 @@ export async function generateMatchCardsImage(groups: readonly MatchCardGroup[],
     return null;
   }
 
-  const teamIds = sections.flatMap((section) => section.matches.flatMap((match) => [match.homeId, match.awayId])).filter(Boolean);
-  const competitionIds = sections.map((section) => section.competitionId).filter(Boolean);
+  const teamIds = sections.flatMap((section) => section.matches.flatMap((match) => [match.homeId, match.awayId])).filter((id) => id !== undefined);
+  const competitionIds = sections.map((section) => section.competitionId).filter((id) => id !== undefined);
   const [loadedLogos, competitionLogos] = await Promise.all([loadLogos('team', teamIds), loadLogos('competition', competitionIds)]);
   // Space for logos is reserved only when at least one loaded, so a logo outage falls back to the plain layout.
   const logos = loadedLogos.size ? loadedLogos : null;
@@ -247,7 +247,8 @@ export async function generateMatchCardsImage(groups: readonly MatchCardGroup[],
 
   let top = MARGIN - 4;
   for (const section of sections) {
-    top += drawSection(ctx, section, top, labels, rtl, logos, competitionLogos.get(section.competitionId) ?? null) + SECTION_GAP;
+    const competitionLogo = section.competitionId === undefined ? undefined : competitionLogos.get(section.competitionId);
+    top += drawSection(ctx, section, top, labels, rtl, logos, competitionLogo ?? null) + SECTION_GAP;
   }
   if (hiddenCount) {
     drawCenteredText(ctx, labels.more(hiddenCount), WIDTH / 2, top - SECTION_GAP + FOOTER_HEIGHT / 2 + 4, 13, COLORS.muted);
