@@ -1,6 +1,7 @@
 import { getMongoCollection } from '@core/mongo';
 import type { WhatsAppContactUpdate } from '@services/whatsapp/types';
 import type { WhatsAppContact } from '../types';
+import { nameTokens, pickNameMatches } from '../utils';
 import { CONTACTS_COLLECTION, DB_NAME } from './constants';
 
 const MAX_RESULTS = 10;
@@ -23,4 +24,23 @@ export async function searchWhatsAppContacts(query: string): Promise<WhatsAppCon
 
 export async function getWhatsAppContact(chatId: string): Promise<WhatsAppContact | null> {
   return getCollection().findOne({ _id: chatId });
+}
+
+// People saved in the owner's address book under any of these names. Self-chosen names are ignored, since anyone can pick one.
+export async function findSavedPeople(names: string[]): Promise<WhatsAppContact[]> {
+  const firstTokens = names.flatMap((name) => nameTokens(name).slice(0, 1));
+  if (!firstTokens.length) return [];
+  const contacts = await getCollection()
+    .find({ _id: { $not: /@g\.us$/ }, savedName: { $regex: firstTokens.join('|'), $options: 'i' }, muted: { $ne: true } })
+    .sort({ updatedAt: -1 })
+    .toArray();
+  return pickNameMatches(contacts, names);
+}
+
+export async function setWhatsAppContactMuted(chatId: string, muted: boolean): Promise<void> {
+  await getCollection().updateOne({ _id: chatId }, { $set: { muted, updatedAt: new Date() } }, { upsert: true });
+}
+
+export async function setWhatsAppRepliesChecked(chatId: string, until: Date): Promise<void> {
+  await getCollection().updateOne({ _id: chatId }, { $set: { repliesCheckedUntil: until } });
 }

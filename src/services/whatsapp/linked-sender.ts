@@ -3,7 +3,13 @@ import type { WAMessageContent, WASocket } from 'baileys';
 const MAX_REMEMBERED_MESSAGES = 100;
 const PHONE_SUFFIX = '@s.whatsapp.net';
 
-type SenderSocket = Pick<WASocket, 'sendMessage' | 'onWhatsApp'>;
+type SenderSocket = Pick<WASocket, 'sendMessage' | 'onWhatsApp' | 'groupFetchAllParticipating'>;
+
+export type LinkedGroup = {
+  readonly chatId: string;
+  readonly name: string;
+  readonly memberIds: string[]; // includes the owner
+};
 
 let activeSocket: SenderSocket | null = null;
 // Recipients whose device failed to decrypt a message ask for it again, sometimes after a reconnect.
@@ -41,4 +47,17 @@ export async function sendLinkedMessage(chatId: string, text: string): Promise<v
   sentMessages.set(sent.key.id, sent.message);
   const [oldest] = sentMessages.keys();
   if (sentMessages.size > MAX_REMEMBERED_MESSAGES) sentMessages.delete(oldest);
+}
+
+// Groups the owner can write in, with members identified the same way as saved contacts.
+export async function listLinkedGroups(): Promise<LinkedGroup[]> {
+  if (!activeSocket) throw new Error('WhatsApp is not connected right now.');
+  const groups = Object.values(await activeSocket.groupFetchAllParticipating());
+  return groups
+    .filter(({ announce, isCommunity }) => !announce && !isCommunity)
+    .map(({ id, subject, participants }) => ({
+      chatId: id,
+      name: subject,
+      memberIds: participants.map((member) => [member.phoneNumber, member.id].find((memberId) => memberId?.endsWith(PHONE_SUFFIX)) ?? member.id),
+    }));
 }

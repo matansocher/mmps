@@ -1,15 +1,15 @@
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { getErrorMessage } from '@core/utils';
-import { createWhatsAppDraft, getWhatsAppContact, phoneToChatId, searchWhatsAppContacts, toRecipient, type WhatsAppRecipient } from '@shared/whatsapp-outbox';
+import { createWhatsAppDraft, getWhatsAppContact, phoneToChatId, searchWhatsAppContacts, setWhatsAppContactMuted, toRecipient, type WhatsAppRecipient } from '@shared/whatsapp-outbox';
 
 // The confirmation must show the whole message, and a Telegram message holds 4096 characters.
 const MAX_TEXT_LENGTH = 3500;
 
 const schema = z.object({
-  action: z.enum(['find_contact', 'draft_message']).describe('The action to perform'),
+  action: z.enum(['find_contact', 'draft_message', 'resume_suggestions']).describe('The action to perform'),
   query: z.string().optional().describe('Full or partial name of a person or group (required for find_contact)'),
-  contactId: z.string().optional().describe('The contactId returned by find_contact (draft_message needs this or phone)'),
+  contactId: z.string().optional().describe('The contactId returned by find_contact (required for resume_suggestions; draft_message needs this or phone)'),
   phone: z.string().optional().describe('Phone number the user gave explicitly, with country code or in local Israeli format (draft_message needs this or contactId)'),
   text: z.string().optional().describe('The exact message to send (required for draft_message)'),
 });
@@ -29,8 +29,11 @@ async function runner({ action, query, contactId, phone, text }: z.infer<typeof 
     switch (action) {
       case 'find_contact': {
         if (!query?.trim()) return JSON.stringify({ success: false, error: 'query is required for find_contact' });
-        const contacts = (await searchWhatsAppContacts(query)).map(toRecipient);
-        return JSON.stringify({ success: true, contacts: contacts.map(({ chatId, ...contact }) => ({ contactId: chatId, ...contact })) });
+        const contacts = (await searchWhatsAppContacts(query)).map((contact) => {
+          const { chatId, ...details } = toRecipient(contact);
+          return { contactId: chatId, ...details, ...(contact.muted && { suggestionsMuted: true }) };
+        });
+        return JSON.stringify({ success: true, contacts });
       }
       case 'draft_message': {
         const body = text?.trim();
@@ -40,6 +43,12 @@ async function runner({ action, query, contactId, phone, text }: z.infer<typeof 
         if (!recipient) return JSON.stringify({ success: false, error: 'Unknown recipient. Use a contactId from find_contact or a valid phone number.' });
         const draft = await createWhatsAppDraft({ recipient, text: body });
         return JSON.stringify({ success: true, draftId: draft._id.toHexString(), to: recipient.name, status: 'NOT sent. Waiting for the user to tap the Send button.' });
+      }
+      case 'resume_suggestions': {
+        const contact = contactId ? await getWhatsAppContact(contactId) : null;
+        if (!contact) return JSON.stringify({ success: false, error: 'Unknown contact. Use a contactId from find_contact.' });
+        await setWhatsAppContactMuted(contact._id, false);
+        return JSON.stringify({ success: true, name: toRecipient(contact).name });
       }
       default:
         return JSON.stringify({ success: false, error: `Unknown action: ${action}` });
@@ -56,6 +65,7 @@ export const whatsappTool = tool(runner, {
 Actions:
 - find_contact: Search the user's WhatsApp contacts and groups by name.
 - draft_message: Prepare a message (contactId or phone, plus text). This does NOT send it: the user gets a separate message with the exact text and Send / Cancel buttons, and only their tap sends it.
+- resume_suggestions: Turn automatic message suggestions back on for a contact the user muted (suggestionsMuted in find_contact).
 
 Rules:
 - Only draft when the user asks to send a WhatsApp message.

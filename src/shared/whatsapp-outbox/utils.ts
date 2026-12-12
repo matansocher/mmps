@@ -28,3 +28,24 @@ export function toRecipient({ _id, savedName, pushName }: Pick<WhatsAppContact, 
     ...(phone && { phone }),
   };
 }
+
+export function nameTokens(name: string): string[] {
+  return (
+    name
+      .normalize('NFKC')
+      .toLowerCase()
+      .match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
+  );
+}
+
+// Matches whole words, so "Dan" doesn't find "Daniel". An exact name beats a longer one: "Dana" over "Dana Cohen".
+export function pickNameMatches(contacts: WhatsAppContact[], names: string[]): WhatsAppContact[] {
+  const wanted = names.map(nameTokens).filter((tokens) => tokens.length);
+  const matches = contacts.flatMap((contact) => {
+    const saved = nameTokens(contact.savedName ?? '');
+    const matching = wanted.filter((tokens) => tokens.every((token) => saved.includes(token)));
+    return matching.length ? [{ contact, exact: matching.some((tokens) => tokens.length === saved.length) }] : [];
+  });
+  const exact = matches.filter((match) => match.exact);
+  return (exact.length ? exact : matches).map(({ contact }) => contact);
+}

@@ -43,7 +43,7 @@ import { ToolStatusReporter } from './tool-status';
 import type { ChatbotResponse, ProcessMessageOptions } from './types';
 import { fileToDataUrl, getReplyContextText, withReplyContext } from './utils';
 import { handleDigestCallback, handleDigestTimeReply } from './whatsapp/digest-view';
-import { DRAFT_CALLBACK_PREFIX, handleDraftCallback, sendDraftApprovals } from './whatsapp/draft-approval';
+import { DRAFT_CALLBACK_PREFIX, handleDraftCallback, handleDraftEditReply, sendDraftApprovals } from './whatsapp/draft-approval';
 
 const EXERCISE_REMIND_DELAY_MS = 60 * 60 * 1000;
 const AGENT_ERROR_REPLY = 'Something went wrong. Please try again.';
@@ -415,6 +415,7 @@ export class ChatbotController {
   private async messageHandler(ctx: Context): Promise<void> {
     if (this.denyIfNotOwner(ctx)) return;
     if (await handleDigestTimeReply(ctx)) return;
+    if (await handleDraftEditReply(ctx)) return;
     const { chatId, text } = getMessageData(ctx);
     if (await this.handlePendingMemoryEdit(ctx, chatId, text)) return;
     await this.runWithLoader(ctx, '🤔', () => this.replyWithAgent(chatId, withReplyContext(text, getReplyContextText(ctx.message))));
