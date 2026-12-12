@@ -1,5 +1,5 @@
 import type { Bot } from 'grammy';
-import { getEventOutcomes, getMarketById } from '@services/polymarket';
+import { generateOddsImage, getEventOutcomes, getMarketById, PolymarketNotFoundError } from '@services/polymarket';
 import type { MarketSummary, MultiOutcomeEventSummary } from '@services/polymarket';
 import { getSubscriptionsGroupedByChatId, removeSubscription, updateSubscription } from '@shared/polymarket-follower';
 import type { Subscription } from '@shared/polymarket-follower';
@@ -139,7 +139,7 @@ describe('polymarketUpdate()', () => {
     mockSubscriptions(createSubscription({ marketId: 'broken' }), createSubscription());
     vi.mocked(getMarketById).mockImplementation(async (id) => {
       if (id === 'broken') {
-        throw new Error('Market not found: 503');
+        throw new Error('Market lookup failed: 503');
       }
       return createMarket();
     });
@@ -199,5 +199,111 @@ describe('polymarketUpdate()', () => {
     expect(onUnhandled).not.toHaveBeenCalled();
     expect(sendMessage.mock.calls.map(([chatId]) => chatId)).toEqual([1, 1, 2]);
     expect(recordProactiveMessage.mock.calls.map(([chatId]) => chatId)).toEqual([2]);
+  });
+
+  describe('saving what was announced', () => {
+    function mockMarkets(markets: Record<string, MarketSummary | Error>): void {
+      mockSubscriptions(...Object.keys(markets).map((marketId) => createSubscription({ marketId, marketSlug: marketId })));
+      vi.mocked(getMarketById).mockImplementation(async (id) => {
+        const market = markets[id];
+        if (market instanceof Error) {
+          throw market;
+        }
+        return market;
+      });
+    }
+
+    it('should keep the old price and the closed market when the message is not delivered', async () => {
+      mockMarkets({ open: createMarket(), closed: createMarket({ closed: true }) });
+      sendMessage.mockRejectedValue(new Error('telegram down'));
+
+      await polymarketUpdate(bot, chatbotService);
+
+      expect(updateSubscription).not.toHaveBeenCalled();
+      expect(removeSubscription).not.toHaveBeenCalled();
+    });
+
+    it('should save only after the message was delivered', async () => {
+      mockMarkets({ open: createMarket(), closed: createMarket({ closed: true }) });
+      const order: string[] = [];
+      sendMessage.mockImplementation(async () => order.push('send'));
+      vi.mocked(updateSubscription).mockImplementation(async () => order.push('update') as never);
+      vi.mocked(removeSubscription).mockImplementation(async () => order.push('remove') as never);
+
+      await polymarketUpdate(bot, chatbotService);
+
+      expect(order).toEqual(['send', 'update', 'remove']);
+    });
+
+    it('should split a digest over the Telegram limit without losing an item, and save only the delivered part', async () => {
+      const ids = Array.from({ length: 30 }, (_, index) => `market-${String(index).padStart(2, '0')}`);
+      mockMarkets(Object.fromEntries(ids.map((id) => [id, createMarket({ question: `${id} ${'x'.repeat(200)}`, slug: id, closed: id === 'market-29' })])));
+      await polymarketUpdate(bot, chatbotService);
+
+      const texts: string[] = sendMessage.mock.calls.map(([, text]) => text);
+      expect(texts.length).toBeGreaterThan(1);
+      expect(Math.max(...texts.map((text) => text.length))).toBeLessThanOrEqual(4096);
+      expect(ids.filter((id) => !texts.some((text) => text.includes(`${id} xxx`)))).toEqual([]);
+
+      vi.mocked(updateSubscription).mockClear();
+      vi.mocked(removeSubscription).mockClear();
+      sendMessage.mockReset();
+      sendMessage.mockResolvedValueOnce({ message_id: 1 }).mockRejectedValue(new Error('telegram down'));
+      await polymarketUpdate(bot, chatbotService);
+
+      const saved = vi.mocked(updateSubscription).mock.calls.map(([marketId]) => marketId);
+      expect(saved).toEqual(ids.filter((id) => texts[0].includes(`${id} xxx`)));
+      expect(removeSubscription).not.toHaveBeenCalled();
+    });
+
+    it('should still save the other items when saving one fails', async () => {
+      mockMarkets({ first: createMarket(), second: createMarket() });
+      vi.mocked(updateSubscription).mockRejectedValueOnce(new Error('mongo down'));
+
+      await polymarketUpdate(bot, chatbotService);
+
+      expect(vi.mocked(updateSubscription).mock.calls.map(([marketId]) => marketId)).toEqual(['first', 'second']);
+    });
+
+    it('should send the odds image once, however many messages follow', async () => {
+      const sendPhoto = vi.fn();
+      vi.mocked(generateOddsImage).mockReturnValue(Buffer.from('image'));
+      mockMarkets(Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`market-${index}`, createMarket({ question: 'x'.repeat(200) })])));
+
+      await polymarketUpdate({ api: { sendMessage, sendPhoto } } as unknown as Bot, chatbotService);
+
+      expect(sendMessage.mock.calls.length).toBeGreaterThan(1);
+      expect(sendPhoto).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  test.each([
+    { type: 'binary' as const, finalPrice: 'Market unavailable' },
+    { type: 'multi' as const, finalPrice: 'Event unavailable' },
+  ])('should announce a $type subscription that no longer exists as ended, then remove it', async ({ type, finalPrice }) => {
+    mockSubscriptions(createSubscription({ type }));
+    vi.mocked(getMarketById).mockRejectedValue(new PolymarketNotFoundError('Market not found: 404'));
+    vi.mocked(getEventOutcomes).mockRejectedValue(new PolymarketNotFoundError('Event not found: 404'));
+
+    await polymarketUpdate(bot, chatbotService);
+
+    expect(sendMessage.mock.calls[0][1]).toContain(`Old question? (Final: ${finalPrice})`);
+    expect(vi.mocked(removeSubscription).mock.calls).toEqual([['market-1', CHAT_ID]]);
+  });
+
+  it('should try a user who blocked the bot once, keep their subscriptions, and go on to the next chat', async () => {
+    vi.mocked(getSubscriptionsGroupedByChatId).mockResolvedValue(
+      new Map([
+        [1, [createSubscription({ chatId: 1 })]],
+        [2, [createSubscription({ chatId: 2 })]],
+      ]),
+    );
+    vi.mocked(getMarketById).mockResolvedValue(createMarket({ closed: true }));
+    sendMessage.mockRejectedValueOnce(new Error('403: Forbidden: bot was blocked by the user'));
+
+    await polymarketUpdate(bot, chatbotService);
+
+    expect(sendMessage.mock.calls.map(([chatId]) => chatId)).toEqual([1, 2]);
+    expect(vi.mocked(removeSubscription).mock.calls).toEqual([['market-1', 2]]);
   });
 });
