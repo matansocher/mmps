@@ -1,4 +1,4 @@
-import { Collection, Db, MongoClient } from 'mongodb';
+import { Collection, Db, type Document, MongoClient } from 'mongodb';
 import { env } from 'node:process';
 
 const connections: Map<string, Db> = new Map();
@@ -48,7 +48,7 @@ export async function getMongoClient(): Promise<MongoClient> {
   return getSharedClient(mongoUri);
 }
 
-export function getMongoCollection<T = any>(dbName: string, collectionName: string): Collection<T> {
+export function getMongoCollection<T extends Document = Document>(dbName: string, collectionName: string): Collection<T> {
   const db = connections.get(dbName);
   if (!db) throw new Error(`No mongo connection for db '${dbName}' — call createMongoConnection('${dbName}') first`);
   return db.collection<T>(collectionName);

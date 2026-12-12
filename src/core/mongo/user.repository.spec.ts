@@ -1,4 +1,4 @@
-import type { Collection } from 'mongodb';
+import type { Collection, Document } from 'mongodb';
 import { Logger } from '@core/utils';
 import { getMongoCollection } from './mongo-connection';
 import { createUserRepository } from './user.repository';
@@ -23,7 +23,7 @@ describe('createUserRepository()', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(getMongoCollection).mockImplementation(<T>() => ({ findOne, updateOne, insertOne }) as unknown as Collection<T>);
+    vi.mocked(getMongoCollection).mockImplementation(<T extends Document>() => ({ findOne, updateOne, insertOne }) as unknown as Collection<T>);
   });
 
   it('should return created when inserting a new user', async () => {
