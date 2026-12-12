@@ -1,11 +1,12 @@
 import { ObjectId } from 'mongodb';
-import { recipesCacheService } from './cache';
 import { getRecipe, getRecipes } from './cooker';
 import { generateRecipeString } from './generate-recipe-string';
 import { getAllRecipes, getARecipe } from './mongo';
 import type { Recipe } from './types';
 
-vi.mock('./cache', () => ({ recipesCacheService: { getAllRecipes: vi.fn(), getARecipe: vi.fn(), saveRecipes: vi.fn() } }));
+const redis = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), del: vi.fn() }));
+
+vi.mock('@core/services/redis', () => ({ getRedisConnection: () => redis }));
 vi.mock('./mongo', () => ({ getAllRecipes: vi.fn(), getARecipe: vi.fn() }));
 
 const RECIPE: Recipe = {
@@ -22,20 +23,38 @@ const RECIPE: Recipe = {
 };
 
 describe('cooker', () => {
+  // Redis keeps JSON, so ids come back from the cache as strings.
+  const fromCache = (recipe: Recipe) => JSON.parse(JSON.stringify(recipe));
+
   beforeEach(() => {
     vi.resetAllMocks();
+    const stored = new Map<string, string>();
+    redis.get.mockImplementation(async (key: string) => stored.get(key) ?? null);
+    redis.set.mockImplementation(async (key: string, value: string) => {
+      stored.set(key, value);
+    });
   });
 
-  it('should load recipes from the database and cache them on a cache miss', async () => {
-    vi.mocked(recipesCacheService.getAllRecipes).mockResolvedValue([]);
+  it('should load recipes from the database once and then serve them from the cache', async () => {
     vi.mocked(getAllRecipes).mockResolvedValue([RECIPE]);
 
     expect(await getRecipes(1)).toEqual([RECIPE]);
-    expect(recipesCacheService.saveRecipes).toHaveBeenCalledWith([RECIPE]);
+    expect(await getRecipes(1)).toEqual([fromCache(RECIPE)]);
+    expect(await getRecipe(1, RECIPE._id.toString())).toEqual(fromCache(RECIPE));
+    expect(getAllRecipes).toHaveBeenCalledTimes(1);
+    expect(getARecipe).not.toHaveBeenCalled();
+  });
+
+  it('should not show one chat the cached recipes of another', async () => {
+    vi.mocked(getAllRecipes).mockImplementation(async (chatId) => (chatId === 1 ? [RECIPE] : []));
+    vi.mocked(getARecipe).mockResolvedValue(null);
+    await getRecipes(1);
+
+    expect(await getRecipes(2)).toEqual([]);
+    expect(await getRecipe(2, RECIPE._id.toString())).toEqual(null);
   });
 
   it('should fall back to the database for a recipe that is not cached', async () => {
-    vi.mocked(recipesCacheService.getARecipe).mockResolvedValue(null);
     vi.mocked(getARecipe).mockResolvedValue(RECIPE);
 
     expect(await getRecipe(1, RECIPE._id.toString())).toEqual(RECIPE);
