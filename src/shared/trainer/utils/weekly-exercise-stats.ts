@@ -7,7 +7,7 @@ export type WeeklyExerciseStats = {
   readonly weekEnd: Date;
   readonly exerciseCount: number;
   readonly exercisedWeekdays: ReadonlyArray<number>; // 0 = Sunday
-  readonly currentStreak: number;
+  readonly currentStreak: number; // consecutive days up to now, including days before this week
   readonly longestStreak: number;
 };
 
@@ -24,7 +24,7 @@ export async function getWeeklyExerciseStats(chatId: number): Promise<WeeklyExer
     weekEnd,
     exerciseCount: weekDates.length,
     exercisedWeekdays,
-    currentStreak: getStreak(weekDates),
+    currentStreak: getStreak(exerciseDates),
     longestStreak: getLongestStreak(exerciseDates),
   };
 }

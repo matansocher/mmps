@@ -74,6 +74,25 @@ describe('getWeeklyExerciseStats()', () => {
       expect({ exerciseCount, exercisedWeekdays }).toEqual({ exerciseCount: 2, exercisedWeekdays: [0, 6] });
     });
 
+    it('should count a current streak that began before this week, while the other stats stay weekly', async () => {
+      // 00:30 in Jerusalem on each of the ten days from Thursday 6 August to Saturday 15 August
+      mockExercises(...Array.from({ length: 10 }, (_, index) => `2026-08-${String(14 - index).padStart(2, '0')}T21:30:00.000Z`));
+
+      const { exerciseCount, exercisedWeekdays, currentStreak, longestStreak } = await getWeeklyExerciseStats(1);
+
+      expect({ exerciseCount, exercisedWeekdays, currentStreak, longestStreak }).toEqual({ exerciseCount: 7, exercisedWeekdays: [0, 1, 2, 3, 4, 5, 6], currentStreak: 10, longestStreak: 10 });
+    });
+
+    it('should still show the streak at the start of a week without workouts yet, and drop it once a day was missed', async () => {
+      mockExercises('2026-08-15T09:00:00.000Z', '2026-08-14T09:00:00.000Z');
+
+      vi.setSystemTime(new Date('2026-08-16T06:00:00.000Z'));
+      expect(await getWeeklyExerciseStats(1)).toMatchObject({ exerciseCount: 0, currentStreak: 2 });
+
+      vi.setSystemTime(new Date('2026-08-16T21:30:00.000Z'));
+      expect(await getWeeklyExerciseStats(1)).toMatchObject({ exerciseCount: 0, currentStreak: 0 });
+    });
+
     it('should start the new week at midnight in Jerusalem', async () => {
       vi.setSystemTime(new Date('2026-08-15T21:30:00.000Z'));
       mockExercises('2026-08-15T21:15:00.000Z', '2026-08-15T19:00:00.000Z');
