@@ -1,0 +1,58 @@
+import { ObjectId } from 'mongodb';
+import { getExercises } from '../mongo';
+import { getWeeklyExerciseStats } from './weekly-exercise-stats';
+
+vi.mock('../mongo', () => ({ getExercises: vi.fn() }));
+
+// Saturday 22:00 in Jerusalem, when the weekly summary is sent.
+const NOW = new Date('2026-08-15T19:00:00.000Z');
+
+function mockExercises(...dates: string[]): void {
+  vi.mocked(getExercises).mockResolvedValue(dates.map((date) => ({ _id: new ObjectId(), chatId: 1, createdAt: new Date(date) })));
+}
+
+describe('getWeeklyExerciseStats()', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('should count only exercises of the current Sunday-Saturday week', async () => {
+    mockExercises('2026-08-15T09:00:00.000Z', '2026-08-09T09:00:00.000Z', '2026-08-08T09:00:00.000Z');
+
+    const { exerciseCount, exercisedWeekdays } = await getWeeklyExerciseStats(1);
+
+    expect({ exerciseCount, exercisedWeekdays }).toEqual({ exerciseCount: 2, exercisedWeekdays: [0, 6] });
+  });
+
+  it('should list a weekday once when there were two workouts that day', async () => {
+    mockExercises('2026-08-12T16:00:00.000Z', '2026-08-12T09:00:00.000Z');
+
+    const { exerciseCount, exercisedWeekdays } = await getWeeklyExerciseStats(1);
+
+    expect({ exerciseCount, exercisedWeekdays }).toEqual({ exerciseCount: 2, exercisedWeekdays: [3] });
+  });
+
+  it('should assign a workout to its weekday in Jerusalem rather than in UTC', async () => {
+    mockExercises('2026-08-11T21:30:00.000Z');
+
+    expect((await getWeeklyExerciseStats(1)).exercisedWeekdays).toEqual([3]);
+  });
+
+  it('should take the longest streak from the whole history', async () => {
+    mockExercises('2026-08-15T09:00:00.000Z', '2026-07-03T09:00:00.000Z', '2026-07-02T09:00:00.000Z', '2026-07-01T09:00:00.000Z');
+
+    const { currentStreak, longestStreak } = await getWeeklyExerciseStats(1);
+
+    expect({ currentStreak, longestStreak }).toEqual({ currentStreak: 1, longestStreak: 3 });
+  });
+
+  it('should return an empty week when nothing was logged', async () => {
+    mockExercises();
+
+    expect(await getWeeklyExerciseStats(1)).toMatchObject({ exerciseCount: 0, exercisedWeekdays: [], currentStreak: 0, longestStreak: 0 });
+  });
+});
