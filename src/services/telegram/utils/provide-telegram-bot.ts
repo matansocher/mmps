@@ -1,6 +1,6 @@
 import { hydrate } from '@grammyjs/hydrate';
 import { run, type RunnerHandle, sequentialize } from '@grammyjs/runner';
-import { Bot } from 'grammy';
+import { Bot, type Context, type MiddlewareFn } from 'grammy';
 import { env } from 'node:process';
 import { getErrorMessage, Logger } from '@core/utils';
 import type { TelegramBotConfig } from '../types';
@@ -15,8 +15,9 @@ const MAX_CONFLICT_RETRIES = 12;
 let stopping = false;
 
 export const provideTelegramBot = (botConfig: TelegramBotConfig): Bot => {
-  if (botInstances.has(botConfig.id)) {
-    return botInstances.get(botConfig.id);
+  const existingBot = botInstances.get(botConfig.id);
+  if (existingBot) {
+    return existingBot;
   }
 
   const botToken = env[botConfig.token];
@@ -32,7 +33,8 @@ export const provideTelegramBot = (botConfig: TelegramBotConfig): Bot => {
     // must run before any handler: updates of different chats run in parallel, updates of the same chat stay in order
     bot.use(sequentialize((ctx) => ctx.chat?.id.toString()));
   }
-  bot.use(hydrate());
+  // hydrate() types its context as already hydrated, but it takes a plain one and adds the methods itself
+  bot.use(hydrate() as MiddlewareFn<Context>);
 
   bot.catch((err) => {
     const ctx = err.ctx;

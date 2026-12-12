@@ -1,7 +1,7 @@
 import type { Bot, Context, NextFunction } from 'grammy';
 import { Logger } from '@core/utils';
 import type { UserDetails } from '../types';
-import { getMessageData } from './get-message-data';
+import { getUserDetails } from './get-user-details';
 
 const logger = new Logger('telegram:allowlist');
 
@@ -26,8 +26,7 @@ export function applyAllowlist(bot: Bot, allowedUserIds: ReadonlyArray<number>, 
     }
     if (onDeny) {
       try {
-        const { userDetails } = getMessageData(ctx);
-        onDeny(userDetails);
+        onDeny(getUserDetails(ctx));
       } catch {
         /* ignore — onDeny is best-effort */
       }

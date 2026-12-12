@@ -4,6 +4,7 @@ import path from 'path';
 
 export async function downloadFile(bot: Bot, fileId: string, destDir: string): Promise<string> {
   const file = await bot.api.getFile(fileId);
+  if (!file.file_path) throw new Error(`Telegram returned no path for file ${fileId}`);
   const fileUrl = `https://api.telegram.org/file/bot${bot.token}/${file.file_path}`;
   const response = await fetch(fileUrl);
   if (!response.ok) {

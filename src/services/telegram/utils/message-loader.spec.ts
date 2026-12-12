@@ -57,15 +57,15 @@ describe('MessageLoader', () => {
   });
 
   it('should delete a loader message that arrives after the action ended', async () => {
-    let resolveSend: (value: { message_id: number }) => void;
-    api.sendMessage.mockReturnValue(new Promise((resolve) => (resolveSend = resolve)));
+    const pending: { resolve?: (value: { message_id: number }) => void } = {};
+    api.sendMessage.mockReturnValue(new Promise((resolve) => (pending.resolve = resolve)));
 
     await loader.handleMessageWithLoader(async () => {
       await vi.advanceTimersByTimeAsync(3000);
     });
     expect(api.deleteMessage).not.toHaveBeenCalled();
 
-    resolveSend({ message_id: 77 });
+    pending.resolve?.({ message_id: 77 });
     await vi.advanceTimersByTimeAsync(0);
 
     expect(api.deleteMessage).toHaveBeenCalledWith(1, 77);

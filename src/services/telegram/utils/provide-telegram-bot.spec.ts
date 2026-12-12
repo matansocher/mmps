@@ -144,13 +144,13 @@ describe('provideTelegramBot()', () => {
 
     it('should not retry once the bots are stopping', async () => {
       setMyCommands.mockResolvedValue(true);
-      let rejectPolling: (err: unknown) => void;
-      start.mockReturnValue(new Promise((_, reject) => (rejectPolling = reject)));
+      const polling: { reject?: (err: unknown) => void } = {};
+      start.mockReturnValue(new Promise((_, reject) => (polling.reject = reject)));
       const { provideTelegramBot, stopAllTelegramBots } = await import('./provide-telegram-bot');
 
       provideTelegramBot(BOT_CONFIG);
       await stopAllTelegramBots();
-      rejectPolling(conflict);
+      polling.reject?.(conflict);
       await vi.advanceTimersByTimeAsync(5000 * 2);
 
       expect(start).toHaveBeenCalledTimes(1);

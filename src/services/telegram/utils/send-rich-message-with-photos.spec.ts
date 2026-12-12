@@ -30,7 +30,7 @@ describe('sendRichMessageWithPhotos()', () => {
     expect(chatId).toEqual(1);
     expect(form).toEqual(FORM);
     expect(richMessage.markdown).toEqual('![](tg://photo?id=photo_0)\n\n![](tg://photo?id=photo_1)\n\n**hello**');
-    expect(richMessage.media.map(({ id, media }) => ({ id, type: media.type, isFile: media.media instanceof InputFile }))).toEqual([
+    expect(richMessage.media?.map(({ id, media }) => ({ id, type: media.type, isFile: media.media instanceof InputFile }))).toEqual([
       { id: 'photo_0', type: 'photo', isFile: true },
       { id: 'photo_1', type: 'photo', isFile: true },
     ]);

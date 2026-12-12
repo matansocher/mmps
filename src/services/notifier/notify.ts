@@ -19,7 +19,7 @@ type NotifyOptions = {
   readonly plainText?: string;
 };
 
-function getNotyMessageText(botName: string, options: NotifyOptions, userDetails: UserDetails): string {
+function getNotyMessageText(botName: string, options: NotifyOptions, userDetails?: UserDetails | null): string {
   const { firstName = '', lastName = '', username = '' } = userDetails || {};
   const { action, plainText, ...otherOptions } = options;
   const sentences = [];
@@ -32,7 +32,7 @@ function getNotyMessageText(botName: string, options: NotifyOptions, userDetails
   return text.length > MAX_MESSAGE_LENGTH ? `${text.slice(0, MAX_MESSAGE_LENGTH - 1)}…` : text;
 }
 
-export function notify(bot: TelegramBotConfig, options: NotifyOptions, userDetails?: UserDetails): void {
+export function notify(bot: TelegramBotConfig, options: NotifyOptions, userDetails?: UserDetails | null): void {
   if (userDetails?.chatId === MY_USER_ID) {
     return;
   }

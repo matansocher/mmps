@@ -1,6 +1,6 @@
 import { env } from 'node:process';
 
-export function getBotToken(botId: string, botToken: string, overrideLocal?: boolean): string | undefined {
+export function getBotToken(botId: string, botToken: string | undefined, overrideLocal?: boolean): string | undefined {
   const isProd = env.NODE_ENV === 'production';
 
   if (isProd || overrideLocal) {
