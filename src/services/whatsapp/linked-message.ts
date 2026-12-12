@@ -1,5 +1,6 @@
 import { getContentType, isHostedLidUser, isHostedPnUser, isJidGroup, isLidUser, isPnUser, jidNormalizedUser, normalizeMessageContent, type WAMessage } from 'baileys';
 import { createHash } from 'node:crypto';
+import { personId } from './linked-contacts';
 import type { WhatsAppDigestMessage } from './types';
 
 const privateLabel = (id: string, kind: string) => `${kind} ${createHash('sha256').update(id).digest('hex').slice(0, 8)}`;
@@ -36,5 +37,6 @@ export function normalizeLinkedMessage(message: WAMessage, names: ReadonlyMap<st
   const sender = fromMe ? 'Me' : names.get(jidNormalizedUser(participant ?? undefined)) || message.pushName || (group ? privateLabel(participant || 'unknown', 'Participant') : chatName);
   const sentAt = new Date(Number(message.messageTimestamp) * 1000);
   if (!Number.isFinite(sentAt.getTime())) return;
-  return { chatId, chatName, sender, messageId: id, fromOwner: Boolean(fromMe), sentAt, text };
+  const contactId = group ? undefined : personId(remoteJidAlt, remoteJid);
+  return { chatId, ...(contactId && { contactId }), chatName, sender, messageId: id, fromOwner: Boolean(fromMe), sentAt, text };
 }

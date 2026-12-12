@@ -1,13 +1,22 @@
 import type { Bot, Context } from 'grammy';
 import { ObjectId } from 'mongodb';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sendLinkedMessage, WhatsAppNotSentError } from '@services/whatsapp/linked-sender';
-import { claimWhatsAppDraft, getPendingWhatsAppDraft, setWhatsAppDraftStatus, type WhatsAppDraft } from '@shared/whatsapp-outbox';
-import { handleDraftCallback, sendDraftApprovals } from './draft-approval';
+import { claimWhatsAppDraft, createWhatsAppDraft, getPendingWhatsAppDraft, setWhatsAppContactMuted, setWhatsAppDraftStatus, type WhatsAppDraft } from '@shared/whatsapp-outbox';
+import { handleDraftCallback, handleDraftEditReply, sendDraftApprovals } from './draft-approval';
+import { rewriteMessage } from './rewrite';
 
 vi.mock('@core/config', async (original) => ({ ...(await original<typeof import('@core/config')>()), MY_USER_ID: 7 }));
 vi.mock('@services/whatsapp/linked-sender', async (original) => ({ ...(await original<typeof import('@services/whatsapp/linked-sender')>()), sendLinkedMessage: vi.fn() }));
-vi.mock('@shared/whatsapp-outbox', () => ({ claimWhatsAppDraft: vi.fn(), getPendingWhatsAppDraft: vi.fn(), setWhatsAppDraftStatus: vi.fn() }));
+vi.mock('@shared/whatsapp-outbox', () => ({
+  createWhatsAppDraft: vi.fn(),
+  setWhatsAppContactMuted: vi.fn(),
+  claimWhatsAppDraft: vi.fn(),
+  getPendingWhatsAppDraft: vi.fn(),
+  setWhatsAppDraftStatus: vi.fn(),
+}));
+
+vi.mock('./rewrite', () => ({ MAX_TEXT_LENGTH: 3500, rewriteMessage: vi.fn() }));
 
 const draft: WhatsAppDraft = {
   _id: new ObjectId(),
@@ -26,6 +35,7 @@ function tap(action: string, userId = 7) {
     callbackQuery: { data: `wm:${action}:${id}` },
     answerCallbackQuery: vi.fn().mockResolvedValue(true),
     editMessageText: vi.fn().mockResolvedValue(true),
+    reply: vi.fn().mockResolvedValue(true),
   };
   return { ctx, done: handleDraftCallback(ctx as unknown as Context) };
 }
@@ -81,5 +91,67 @@ describe('WhatsApp draft approval', () => {
     await done;
     expect(setWhatsAppDraftStatus).toHaveBeenCalledWith(draft._id, 'unknown');
     expect(ctx.editMessageText.mock.calls[0]).toHaveLength(1);
+  });
+
+  describe('preparing a draft', () => {
+    const replacement = { ...draft, _id: new ObjectId(), text: 'New text' };
+
+    beforeEach(() => {
+      vi.mocked(getPendingWhatsAppDraft).mockResolvedValue(draft);
+      vi.mocked(createWhatsAppDraft).mockResolvedValue(replacement);
+    });
+    afterEach(() => expect(sendLinkedMessage).not.toHaveBeenCalled());
+
+    it('should show the approval without claiming the draft', async () => {
+      const { ctx, done } = tap('show');
+      await done;
+      expect(ctx.reply.mock.calls[0][0]).toContain('Running late');
+      expect(claimWhatsAppDraft).not.toHaveBeenCalled();
+    });
+
+    it('should replace the draft when rewriting, so old buttons cannot send the new text', async () => {
+      vi.mocked(rewriteMessage).mockResolvedValue('New text');
+      const { ctx, done } = tap('short');
+      await done;
+      expect(claimWhatsAppDraft).toHaveBeenCalledWith(id, 'cancelled');
+      expect(createWhatsAppDraft).toHaveBeenCalledWith({ recipient: draft.recipient, text: 'New text' });
+      expect(JSON.stringify(ctx.editMessageText.mock.calls[0])).toContain(`wm:send:${replacement._id.toHexString()}`);
+    });
+
+    it('should keep the draft when rewriting fails', async () => {
+      vi.mocked(rewriteMessage).mockRejectedValue(new Error('down'));
+      await tap('warm').done;
+      expect(claimWhatsAppDraft).not.toHaveBeenCalled();
+    });
+
+    it('should do nothing if the draft was sent while it was being rewritten', async () => {
+      vi.mocked(rewriteMessage).mockResolvedValue('New text');
+      vi.mocked(claimWhatsAppDraft).mockResolvedValue(null);
+      const { ctx, done } = tap('warm');
+      await done;
+      expect(createWhatsAppDraft).not.toHaveBeenCalled();
+      expect(ctx.editMessageText).not.toHaveBeenCalled();
+    });
+
+    it('should mute the contact and drop the draft', async () => {
+      await tap('mute').done;
+      expect(setWhatsAppContactMuted).toHaveBeenCalledWith(draft.recipient.chatId, true);
+      expect(claimWhatsAppDraft).toHaveBeenCalledWith(id, 'cancelled');
+    });
+
+    it('should use a reply to the edit prompt as the new text', async () => {
+      const { ctx, done } = tap('edit');
+      await done;
+      const prompt = ctx.reply.mock.calls[0][0];
+      const reply = vi.fn();
+      const message = { text: ' New text ', reply_to_message: { text: prompt, from: { id: 1 } } };
+      expect(await handleDraftEditReply({ from: { id: 7 }, chat: { id: 7 }, me: { id: 1 }, message, reply } as unknown as Context)).toEqual(true);
+      expect(createWhatsAppDraft).toHaveBeenCalledWith({ recipient: draft.recipient, text: 'New text' });
+      expect(reply.mock.calls[0][0]).toContain('New text');
+    });
+
+    it('should leave ordinary messages to the chatbot', async () => {
+      expect(await handleDraftEditReply({ from: { id: 7 }, chat: { id: 7 }, me: { id: 1 }, message: { text: 'hi' } } as unknown as Context)).toEqual(false);
+    });
   });
 });

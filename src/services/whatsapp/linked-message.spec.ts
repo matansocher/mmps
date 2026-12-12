@@ -25,4 +25,9 @@ describe('normalizeLinkedMessage', () => {
   it.each(['status@broadcast', 'feed@newsletter'])('excludes non-chat destinations: %s', (remoteJid) => {
     expect(normalizeLinkedMessage({ ...base, key: { ...base.key, remoteJid } }, new Map())).toBeUndefined();
   });
+  it('identifies the person in direct chats by phone number, and never in groups', () => {
+    const message = { ...base, key: { id: 'id', remoteJid: '456@lid', remoteJidAlt: '23@s.whatsapp.net' } };
+    expect(normalizeLinkedMessage(message, new Map())).toMatchObject({ chatId: '456@lid', contactId: '23@s.whatsapp.net' });
+    expect(normalizeLinkedMessage(base, new Map())).not.toHaveProperty('contactId');
+  });
 });

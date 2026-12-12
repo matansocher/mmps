@@ -1,6 +1,6 @@
 import { ObjectId } from 'mongodb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createWhatsAppDraft, getWhatsAppContact, searchWhatsAppContacts } from '@shared/whatsapp-outbox';
+import { createWhatsAppDraft, getWhatsAppContact, searchWhatsAppContacts, setWhatsAppContactMuted } from '@shared/whatsapp-outbox';
 import { whatsappTool } from './whatsapp.tool';
 
 vi.mock('@shared/whatsapp-outbox', async () => ({
@@ -8,6 +8,7 @@ vi.mock('@shared/whatsapp-outbox', async () => ({
   createWhatsAppDraft: vi.fn(),
   getWhatsAppContact: vi.fn(),
   searchWhatsAppContacts: vi.fn(),
+  setWhatsAppContactMuted: vi.fn(),
 }));
 
 const PHONE = '972501234567@s.whatsapp.net';
@@ -40,5 +41,11 @@ describe('whatsappTool', () => {
     vi.mocked(getWhatsAppContact).mockResolvedValue(null);
     expect((await run({ action: 'draft_message', ...input })).success).toEqual(false);
     expect(createWhatsAppDraft).not.toHaveBeenCalled();
+  });
+
+  it('should resume suggestions for a muted contact', async () => {
+    vi.mocked(getWhatsAppContact).mockResolvedValue({ _id: PHONE, savedName: 'Dana', muted: true, updatedAt: new Date() });
+    expect(await run({ action: 'resume_suggestions', contactId: PHONE })).toEqual({ success: true, name: 'Dana' });
+    expect(setWhatsAppContactMuted).toHaveBeenCalledWith(PHONE, false);
   });
 });

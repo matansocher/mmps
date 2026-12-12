@@ -76,6 +76,14 @@ export async function readBatch(day: string) {
   return result;
 }
 
+// Text of earlier days is already erased by the digest, so only today's chats can be read.
+export async function getTodayDirectMessages(now: Date): Promise<WhatsAppDigestMessage[]> {
+  return transcripts()
+    .find({ day: digestDay(now), done: false, chatId: { $not: /@g\.us$/ } })
+    .sort({ sentAt: 1, _id: 1 })
+    .toArray();
+}
+
 export async function markBatchDone(ids: string[]) {
-  await transcripts().updateMany({ _id: { $in: ids } }, { $set: { done: true }, $unset: { text: '', sender: '', chatName: '', chatId: '', messageId: '', fromOwner: '', sentAt: '' } });
+  await transcripts().updateMany({ _id: { $in: ids } }, { $set: { done: true }, $unset: { text: '', sender: '', chatName: '', chatId: '', contactId: '', messageId: '', fromOwner: '', sentAt: '' } });
 }

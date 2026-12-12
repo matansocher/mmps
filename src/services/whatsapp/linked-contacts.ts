@@ -4,7 +4,7 @@ import type { WhatsAppContactUpdate } from './types';
 type StoreContacts = (contacts: WhatsAppContactUpdate[]) => Promise<void>;
 
 // A person can be known by phone number and by LID. Prefer the phone number so each has one entry.
-function personId(...ids: (string | null | undefined)[]): string | undefined {
+export function personId(...ids: (string | null | undefined)[]): string | undefined {
   const id = ids.find((value) => isPnUser(value ?? undefined)) ?? ids.find((value) => isLidUser(value ?? undefined));
   return id ? jidNormalizedUser(id) : undefined;
 }

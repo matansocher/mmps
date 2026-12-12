@@ -34,6 +34,7 @@ import {
 } from './schedulers';
 import { LOOKBACK_MINUTES } from './schedulers/earthquake-monitor';
 import type { SecretaryMessageService } from './secretary';
+import { suggestEventMessages, suggestUnansweredReplies } from './whatsapp-suggestions';
 
 const logger = new Logger('chatbot:scheduler');
 
@@ -55,6 +56,8 @@ export class ChatbotSchedulerService {
         const { sendPendingWhatsAppDigests } = await import('./whatsapp');
         await sendPendingWhatsAppDigests(this.bot);
       });
+      createSchedule('0 8 * * *', async () => suggestEventMessages(this.bot, this.chatbotService));
+      createSchedule('0 19 * * *', async () => suggestUnansweredReplies(this.bot, this.chatbotService));
     }
     createSchedule(`00 23 * * *`, async () => dailySummary(this.bot, this.chatbotService));
 

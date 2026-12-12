@@ -19,7 +19,7 @@ describe('WhatsApp transcript persistence', () => {
       { _id: { $in: [key._id] } },
       {
         $set: { done: true },
-        $unset: { text: '', sender: '', chatName: '', chatId: '', messageId: '', fromOwner: '', sentAt: '' },
+        $unset: { text: '', sender: '', chatName: '', chatId: '', contactId: '', messageId: '', fromOwner: '', sentAt: '' },
       },
     );
   });

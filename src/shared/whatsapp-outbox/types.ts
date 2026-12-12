@@ -4,6 +4,7 @@ export type WhatsAppContact = {
   readonly _id: string; // WhatsApp JID of a person or a group
   readonly savedName?: string; // the owner's address book name, or the group subject
   readonly pushName?: string; // the name the person chose for themselves
+  readonly muted?: boolean; // never suggest messages to this contact
   readonly updatedAt: Date;
 };
 

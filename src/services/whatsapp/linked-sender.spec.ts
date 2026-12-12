@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getSentMessage, sendLinkedMessage, setActiveSocket, WhatsAppNotSentError } from './linked-sender';
+import { getSentMessage, listLinkedGroups, sendLinkedMessage, setActiveSocket, WhatsAppNotSentError } from './linked-sender';
 
 const CHAT = '972501234567@s.whatsapp.net';
 
@@ -7,6 +7,7 @@ function connect(overrides = {}) {
   const socket = {
     onWhatsApp: vi.fn().mockResolvedValue([{ jid: CHAT, exists: true }]),
     sendMessage: vi.fn().mockResolvedValue({ key: { id: 'm1' }, message: { conversation: 'hi' } }),
+    groupFetchAllParticipating: vi.fn().mockResolvedValue({}),
     ...overrides,
   };
   setActiveSocket(socket);
@@ -42,5 +43,15 @@ describe('sendLinkedMessage()', () => {
   it('should not claim a safe failure once sending has started', async () => {
     connect({ sendMessage: vi.fn().mockRejectedValue(new Error('closed')) });
     await expect(sendLinkedMessage(CHAT, 'hi')).rejects.not.toBeInstanceOf(WhatsAppNotSentError);
+  });
+});
+
+describe('listLinkedGroups()', () => {
+  afterEach(() => setActiveSocket(null));
+
+  it('should identify members by phone number and skip groups the owner cannot write in', async () => {
+    const group = { owner: undefined, participants: [{ id: '99@lid', phoneNumber: CHAT }, { id: '5@lid' }] };
+    connect({ groupFetchAllParticipating: vi.fn().mockResolvedValue({ a: { ...group, id: 'a@g.us', subject: 'Friends' }, b: { ...group, id: 'b@g.us', subject: 'News', announce: true } }) });
+    expect(await listLinkedGroups()).toEqual([{ chatId: 'a@g.us', name: 'Friends', memberIds: [CHAT, '5@lid'] }]);
   });
 });

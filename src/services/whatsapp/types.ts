@@ -1,5 +1,6 @@
 export type WhatsAppDigestMessage = {
   readonly chatId: string;
+  readonly contactId?: string; // the person's id in the contact list, direct chats only
   readonly chatName: string;
   readonly messageId: string;
   readonly sender: string;
