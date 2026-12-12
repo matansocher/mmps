@@ -5,9 +5,10 @@ import { MY_USER_ID } from '@core/config';
 import { listEvents } from '@services/google-calendar';
 import { getResponse } from '@services/openai';
 import { listLinkedGroups } from '@services/whatsapp/linked-sender';
-import { createWhatsAppDraft, findSavedPeople, getWhatsAppContact, setWhatsAppRepliesChecked, type WhatsAppContact } from '@shared/whatsapp-outbox';
+import { claimWhatsAppFollowUp, createWhatsAppDraft, findSavedPeople, getDueWhatsAppFollowUps, getWhatsAppContact, setWhatsAppRepliesChecked, type WhatsAppContact } from '@shared/whatsapp-outbox';
 import { getTodayDirectMessages } from '../whatsapp/digest.repository';
 import { pickGroup, suggestEventMessages } from './event-messages';
+import { suggestFollowUps } from './follow-ups';
 import { suggestReminderMessage } from './reminder-message';
 import { findWaitingChats, suggestUnansweredReplies } from './unanswered-replies';
 
@@ -15,11 +16,13 @@ vi.mock('@core/config', async (original) => ({ ...(await original<typeof import(
 vi.mock('@services/google-calendar', () => ({ listEvents: vi.fn() }));
 vi.mock('@services/openai', () => ({ getResponse: vi.fn() }));
 vi.mock('@services/whatsapp/linked-sender', () => ({ listLinkedGroups: vi.fn(), sendLinkedMessage: vi.fn(), WhatsAppNotSentError: class extends Error {} }));
-vi.mock('../whatsapp/digest.repository', () => ({ getTodayDirectMessages: vi.fn() }));
+vi.mock('../whatsapp/digest.repository', async (original) => ({ ...(await original<typeof import('../whatsapp/digest.repository')>()), getTodayDirectMessages: vi.fn() }));
 vi.mock('@shared/whatsapp-outbox', async () => ({
   ...(await vi.importActual<typeof import('@shared/whatsapp-outbox/utils')>('@shared/whatsapp-outbox/utils')),
+  claimWhatsAppFollowUp: vi.fn(),
   createWhatsAppDraft: vi.fn(),
   findSavedPeople: vi.fn(),
+  getDueWhatsAppFollowUps: vi.fn(),
   getWhatsAppContact: vi.fn(),
   setWhatsAppRepliesChecked: vi.fn(),
 }));
@@ -215,5 +218,44 @@ describe('unanswered messages', () => {
     const instructions = vi.mocked(getResponse).mock.calls.map(([options]) => options.instructions);
     expect(instructions).toHaveLength(3);
     for (const text of instructions) expect(text).toContain('Always write them in Hebrew');
+  });
+});
+
+describe('suggestFollowUps()', () => {
+  const evening = new Date('2026-12-15T20:00:00+02:00');
+  const [recipient] = person('Yossi');
+  const said = (chatId: string, text: string) => ({ chatId, chatName: 'x', sender: 'x', fromOwner: false, messageId: text, sentAt: evening, text });
+
+  beforeEach(() => {
+    vi.mocked(getDueWhatsAppFollowUps).mockResolvedValue([{ _id: new ObjectId(), recipient, event: 'ראיון עבודה', date: '2026-12-15', done: false, expiresAt: evening }]);
+    vi.mocked(getTodayDirectMessages).mockResolvedValue([said(recipient.chatId, 'mine'), said('other@s.whatsapp.net', 'private')]);
+    vi.mocked(claimWhatsAppFollowUp).mockResolvedValue(true);
+  });
+
+  it('should offer a draft on the day itself, reading only that chat', async () => {
+    answer({ alreadyDiscussed: false, text: 'איך היה?' });
+    await suggestFollowUps(bot, recorder, evening);
+    expect(getDueWhatsAppFollowUps).toHaveBeenCalledWith('2026-12-13', '2026-12-15');
+    expect(draftedTo()).toEqual(['Yossi']);
+    const { input } = vi.mocked(getResponse).mock.calls[0][0];
+    expect(input).toContain('mine');
+    expect(input).not.toContain('private');
+  });
+
+  it('should close it silently when they already talked about it', async () => {
+    answer({ alreadyDiscussed: true, text: '' });
+    await suggestFollowUps(bot, recorder, evening);
+    expect(claimWhatsAppFollowUp).toHaveBeenCalledOnce();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('should keep it for the next evening when the model fails, and skip muted contacts', async () => {
+    vi.mocked(getResponse).mockRejectedValue(new Error('down'));
+    await suggestFollowUps(bot, recorder, evening);
+    vi.mocked(getWhatsAppContact).mockResolvedValue({ ...contact('Yossi'), muted: true });
+    await suggestFollowUps(bot, recorder, evening);
+    expect(getResponse).toHaveBeenCalledOnce();
+    expect(claimWhatsAppFollowUp).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 });

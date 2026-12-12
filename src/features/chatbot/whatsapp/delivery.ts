@@ -6,7 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { DEFAULT_TIMEZONE, MY_USER_ID } from '@core/config';
 import { Logger } from '@core/utils';
 import { listEvents } from '@services/google-calendar';
-import { getWhatsAppContact } from '@shared/whatsapp-outbox';
+import { getWhatsAppContact, hasWhatsAppFollowUp } from '@shared/whatsapp-outbox';
 import { buildActionsKeyboard } from '../secretary/secretary-action.service';
 import { isFutureSuggestion, isSelectableSuggestion, suggestionLabel, WHATSAPP_ACTION_PREFIX } from './actions';
 import { type BriefingPage, buildBriefing, type CalendarEntry } from './briefing';
@@ -64,9 +64,15 @@ async function getCalendar(now: Date): Promise<CalendarEntry[]> {
   }
 }
 
-async function withoutMutedContacts(page: BriefingPage): Promise<BriefingPage> {
-  const messages = await Promise.all((page.messages ?? []).map(async (message) => ((await getWhatsAppContact(message.contactId))?.muted ? [] : [message])));
-  return { ...page, messages: messages.flat() };
+async function withoutMuted<T extends { readonly contactId: string }>(items: readonly T[] = []): Promise<T[]> {
+  return (await Promise.all(items.map(async (item) => ((await getWhatsAppContact(item.contactId))?.muted ? [] : [item])))).flat();
+}
+
+// Drops suggestions for muted contacts, and follow-ups the owner already asked for.
+async function withoutUnwanted(page: BriefingPage): Promise<BriefingPage> {
+  const [messages, candidates] = await Promise.all([withoutMuted(page.messages), withoutMuted(page.followUps)]);
+  const followUps = await Promise.all(candidates.map(async (item) => ((await hasWhatsAppFollowUp(item.contactId, item.date)) ? [] : [item])));
+  return { ...page, messages, followUps: followUps.flat() };
 }
 
 async function build(job: DigestJob) {
@@ -82,7 +88,7 @@ async function build(job: DigestJob) {
       return false;
     }
     const now = new Date();
-    const pages = await Promise.all((await buildBriefing(job._id, batch, now, undefined, await getCalendar(now))).map(withoutMutedContacts));
+    const pages = await Promise.all((await buildBriefing(job._id, batch, now, undefined, await getCalendar(now))).map(withoutUnwanted));
     if (!pages.length) throw new Error('Empty WhatsApp plan');
     const persisted = await jobs.updateOne(filter, { $set: { state: 'ready', ids: batch.map((m) => m._id), pages, page: 0 } });
     return persisted.modifiedCount > 0;
@@ -111,6 +117,7 @@ async function deliver(bot: Bot, job: DigestJob) {
       actions: current.actions.filter((action) => isSelectableSuggestion(action, new Date())),
       recaps: current.recaps,
       messages: current.messages ?? [],
+      followUps: current.followUps ?? [],
     };
     const saved = await digestViews().findOneAndUpdate({ _id: view._id }, { $setOnInsert: view }, { upsert: true, returnDocument: 'after' });
     if (!saved) throw new Error(`Failed to save the WhatsApp digest view of ${job._id}`);

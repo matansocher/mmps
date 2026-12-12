@@ -2,7 +2,7 @@ import { formatInTimeZone } from 'date-fns-tz';
 import { type Context, InlineKeyboard } from 'grammy';
 import { DEFAULT_TIMEZONE, MY_USER_ID } from '@core/config';
 import { Logger } from '@core/utils';
-import { createWhatsAppDraft, getWhatsAppContact, toRecipient } from '@shared/whatsapp-outbox';
+import { createWhatsAppDraft, getWhatsAppContact, saveWhatsAppFollowUp, toRecipient, type WhatsAppRecipient } from '@shared/whatsapp-outbox';
 import { executeWhatsAppAction, isFutureSuggestion, isSelectableSuggestion, suggestionLabel, WHATSAPP_ACTION_PREFIX } from './actions';
 import { type DigestView, digestViews } from './digest.repository';
 import { replyWithDraftApproval } from './draft-approval';
@@ -13,6 +13,17 @@ const forcePrompt = 'מתי לקבוע? השיבו להודעה הזו בתאר�
 const privateOwner = (ctx: Context) => ctx.chat?.type === 'private' && ctx.chat.id === MY_USER_ID && ctx.from?.id === MY_USER_ID;
 const available = (id: string) => ({ _id: id, expiresAt: { $gt: new Date() } });
 const button = (view: DigestView, mode: string, index: number) => `wd:${view._id}:${mode}:${index}`;
+
+async function getRecipient({ contactId, name }: { readonly contactId: string; readonly name: string }): Promise<WhatsAppRecipient> {
+  return toRecipient((await getWhatsAppContact(contactId)) ?? { _id: contactId, pushName: name });
+}
+
+// Marks a one-tap suggestion as done and redraws the first page, where these suggestions are shown.
+async function completeSuggestion(ctx: Context, view: DigestView, key: string) {
+  await digestViews().updateOne(available(view._id), { $set: { [`claimed.${key}`]: true } });
+  const screen = digestScreen({ ...view, claimed: { ...view.claimed, [key]: true } });
+  await ctx.editMessageText(screen.text, screen.options);
+}
 
 export function digestScreen(view: DigestView, mode: 'a' | 'r' = 'a', page = 0, now = new Date()) {
   const keyboard = new InlineKeyboard();
@@ -39,6 +50,11 @@ export function digestScreen(view: DigestView, mode: 'a' | 'r' = 'a', page = 0, 
     lines.push(`הודעות שכדאי לשלוח:\n${view.messages.map(({ name, about }) => `💬 ${name} · ${about}`).join('\n')}`);
     for (const [index, { name }] of view.messages.entries()) keyboard.text(`💬 הודעה ל${name.slice(0, 30)}`, button(view, 'm', index)).row();
   }
+  if (mode === 'a' && page === 0 && view.followUps?.length) {
+    const items = view.followUps.map(({ name, event, date }, index) => `${view.claimed?.[`f${index}`] ? '✅' : '🤞'} ${name} · ${event} · ${date}`);
+    lines.push(`לשאול אחר כך איך היה?\n${items.join('\n')}`);
+    for (const [index, { name }] of view.followUps.entries()) if (!view.claimed?.[`f${index}`]) keyboard.text(`🤞 להזכיר לי לשאול את ${name.slice(0, 30)}`, button(view, 'f', index)).row();
+  }
   if (page > 0) keyboard.text('הקודם', button(view, mode, page - 1));
   if (page + 1 < count) keyboard.text('הבא', button(view, mode, page + 1));
   keyboard.row();
@@ -47,7 +63,7 @@ export function digestScreen(view: DigestView, mode: 'a' | 'r' = 'a', page = 0, 
 }
 
 export async function handleDigestCallback(ctx: Context) {
-  const match = /^wd:([a-f0-9]{24}):([arpcm]):(\d+)(?::(\d{4}-\d\d-\d\dT\d\d:\d\d))?$/.exec(ctx.callbackQuery?.data ?? '');
+  const match = /^wd:([a-f0-9]{24}):([arpcmf]):(\d+)(?::(\d{4}-\d\d-\d\dT\d\d:\d\d))?$/.exec(ctx.callbackQuery?.data ?? '');
   const view = privateOwner(ctx) && match ? await digestViews().findOne(available(match[1])) : null;
   if (!match || !view) return ctx.answerCallbackQuery({ text: 'הסיכום אינו זמין.' });
   const [, , mode, raw, selected] = match;
@@ -61,8 +77,14 @@ export async function handleDigestCallback(ctx: Context) {
     const message = view.messages?.[index];
     if (!message) return ctx.answerCallbackQuery({ text: 'ההודעה אינה זמינה.' });
     await ctx.answerCallbackQuery();
-    const contact = (await getWhatsAppContact(message.contactId)) ?? { _id: message.contactId, pushName: message.name };
-    return replyWithDraftApproval(ctx, await createWhatsAppDraft({ recipient: toRecipient(contact), text: message.text }));
+    return replyWithDraftApproval(ctx, await createWhatsAppDraft({ recipient: await getRecipient(message), text: message.text }));
+  }
+  if (mode === 'f') {
+    const followUp = view.followUps?.[index];
+    if (!followUp || view.claimed?.[`f${index}`]) return ctx.answerCallbackQuery({ text: 'ההצעה אינה זמינה.' });
+    await saveWhatsAppFollowUp({ recipient: await getRecipient(followUp), event: followUp.event, date: followUp.date });
+    await ctx.answerCallbackQuery({ text: `אזכיר לך בערב של ${followUp.date}.` });
+    return completeSuggestion(ctx, view, `f${index}`);
   }
   const item = view.actions[index];
   const now = new Date();

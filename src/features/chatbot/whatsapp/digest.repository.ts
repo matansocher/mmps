@@ -32,6 +32,7 @@ export type DigestView = {
   readonly actions: BriefingPage['actions'];
   readonly recaps: string[];
   readonly messages?: BriefingPage['messages'];
+  readonly followUps?: BriefingPage['followUps'];
   readonly expiresAt: Date;
   readonly claimed?: Record<string, boolean>;
 };

@@ -28,3 +28,12 @@ export type WhatsAppDraft = {
   readonly createdAt: Date;
   readonly expiresAt: Date;
 };
+
+export type WhatsAppFollowUp = {
+  readonly _id: ObjectId;
+  readonly recipient: WhatsAppRecipient;
+  readonly event: string; // what the person has coming up
+  readonly date: string; // Format: "YYYY-MM-DD", the day it happens
+  readonly done: boolean;
+  readonly expiresAt: Date;
+};

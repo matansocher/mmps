@@ -3,6 +3,7 @@ import { ObjectId } from 'mongodb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEvent } from '@services/google-calendar';
 import { createReminder } from '@shared/reminders';
+import { saveWhatsAppFollowUp } from '@shared/whatsapp-outbox';
 import { digestScreen, handleDigestCallback, handleDigestTimeReply } from './digest-view';
 import type { DigestView } from './digest.repository';
 
@@ -11,6 +12,7 @@ vi.mock('@shared/whatsapp-outbox', async () => ({
   ...(await vi.importActual<typeof import('@shared/whatsapp-outbox/utils')>('@shared/whatsapp-outbox/utils')),
   createWhatsAppDraft: vi.fn(async (data) => ({ ...data, _id: new ObjectId() })),
   getWhatsAppContact: vi.fn(async () => null),
+  saveWhatsAppFollowUp: vi.fn(),
 }));
 vi.mock('./digest.repository', () => ({ digestViews: () => db }));
 vi.mock('@core/config', async (original) => ({ ...(await original()), MY_USER_ID: 123 }));
@@ -89,5 +91,19 @@ describe('WhatsApp digest interaction', () => {
     expect(JSON.stringify(ctx.reply.mock.calls[0][1])).toContain('wm:send:');
     await callback(ctx, `wd:${id}:m:7`);
     expect(ctx.reply).toHaveBeenCalledOnce();
+  });
+
+  it('saves a follow-up only when tapped, then shows it as done', async () => {
+    const followUps = [{ contactId: '5@s.whatsapp.net', name: 'Yossi', event: 'ראיון עבודה', date: '2099-12-08' }];
+    db.findOne.mockResolvedValue({ ...view, followUps });
+    expect(digestScreen({ ...view, followUps }).text).toContain('🤞 Yossi · ראיון עבודה · 2099-12-08');
+    expect(saveWhatsAppFollowUp).not.toHaveBeenCalled();
+    const ctx = makeCtx();
+    await callback(ctx, `wd:${id}:f:0`);
+    expect(saveWhatsAppFollowUp).toHaveBeenCalledExactlyOnceWith({ recipient: expect.objectContaining({ chatId: '5@s.whatsapp.net', name: 'Yossi' }), event: 'ראיון עבודה', date: '2099-12-08' });
+    expect(ctx.editMessageText.mock.calls[0][0]).toContain('✅ Yossi');
+    db.findOne.mockResolvedValue({ ...view, followUps, claimed: { f0: true } });
+    await callback(ctx, `wd:${id}:f:0`);
+    expect(saveWhatsAppFollowUp).toHaveBeenCalledOnce();
   });
 });
