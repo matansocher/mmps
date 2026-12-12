@@ -27,8 +27,11 @@ async function listen(auth: WhatsAppAuth, signal: AbortSignal, store: StoreMessa
       if (name) for (const id of [contact.id, contact.lid, contact.phoneNumber]) if (id) names.set(jidNormalizedUser(id), name);
     }
   };
-  const chats = (batch: { id?: string; name?: string; subject?: string }[]) => {
-    for (const chat of batch) if (chat.id && (chat.name || chat.subject)) names.set(chat.id, chat.name || chat.subject);
+  const chats = (batch: { id?: string | null; name?: string | null; subject?: string | null }[]) => {
+    for (const chat of batch) {
+      const name = chat.name || chat.subject;
+      if (chat.id && name) names.set(chat.id, name);
+    }
   };
   async function collect(batch: WAMessage[]) {
     for (const item of batch) {

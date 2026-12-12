@@ -43,7 +43,7 @@ describe('findLightRailStationsNearPlace()', () => {
     vi.mocked(searchPlaces).mockResolvedValue([{ placeId: 'p', name: 'Dizengoff Center', address: 'Dizengoff St 50', lat: 32.0754, lng: 34.7753, mapsUrl: '' }]);
     vi.mocked(getWalkingRoutes).mockResolvedValue(null);
     const result = await findLightRailStationsNearPlace(STATIONS, 'דיזנגוף סנטר');
-    expect(result.origin).toEqual({ lat: 32.0754, lon: 34.7753, label: 'Dizengoff Center, Dizengoff St 50' });
+    expect(result?.origin).toEqual({ lat: 32.0754, lon: 34.7753, label: 'Dizengoff Center, Dizengoff St 50' });
     expect(searchPlaces).toHaveBeenCalledWith('דיזנגוף סנטר', { maxResults: 1 });
   });
 

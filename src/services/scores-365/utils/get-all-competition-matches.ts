@@ -9,7 +9,7 @@ import { scores365Get } from './scores-365-get';
  * using the /games/fixtures endpoint which returns the full schedule.
  * Unlike getCompetitionMatches which uses /games/current (limited window) + gameTime filter.
  */
-export async function getAllCompetitionMatches(competitionId: number): Promise<CompetitionDetails> {
+export async function getAllCompetitionMatches(competitionId: number): Promise<CompetitionDetails | null> {
   const queryParams = {
     appTypeId: `${APP_TYPE_ID}`,
     competitions: competitionId.toString(),
@@ -20,7 +20,7 @@ export async function getAllCompetitionMatches(competitionId: number): Promise<C
   const result = await scores365Get(`${SCORES_365_API_URL}/games/fixtures?${new URLSearchParams(queryParams)}`);
   const matchesRes = result?.data?.games || [];
   if (!matchesRes?.length) {
-    return { competition: null, matches: [] };
+    return null;
   }
   const enrichedMatches = await Promise.all(matchesRes.map((matchRes: MatchDetails) => getMatchDetails(matchRes.id)));
   const competitionRes = result.data?.competitions[0];

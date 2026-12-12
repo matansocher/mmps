@@ -4,7 +4,7 @@ import type { FailedMessageStatus, FailedStatusDescription, IncomingMessage, Wha
 export function extractIncomingMessage(payload: WhatsAppWebhookPayload): IncomingMessage | null {
   const value = payload?.entry?.[0]?.changes?.[0]?.value;
   const message = value?.messages?.[0];
-  if (!message?.from) return null;
+  if (!value || !message?.from) return null;
   const sentAt = Number(message.timestamp) * 1000;
   const base = { from: message.from, id: message.id, ...(sentAt > 0 && { sentAt }) };
   const contextId = message.context?.id;
@@ -50,9 +50,9 @@ export function describePayload(payload: WhatsAppWebhookPayload): string {
 
 export function extractFailedStatuses(payload: WhatsAppWebhookPayload): FailedMessageStatus[] {
   const statuses = (payload?.entry ?? []).flatMap((entry) => entry.changes ?? []).flatMap((change) => change.value?.statuses ?? []);
-  return statuses
-    .filter((status) => status.status === 'failed' && status.id && status.recipient_id)
-    .map((status) => ({ messageId: status.id, recipient: status.recipient_id, errorCodes: (status.errors ?? []).map((error) => error.code).filter((code) => code !== undefined) }));
+  return statuses.flatMap(({ status, id, recipient_id: recipient, errors }) =>
+    status === 'failed' && id && recipient ? [{ messageId: id, recipient, errorCodes: (errors ?? []).map((error) => error.code).filter((code) => code !== undefined) }] : [],
+  );
 }
 
 // One line per failed delivery, e.g. "wamid.X to 972501234567: 131053 Media upload error - Sticker file too large"

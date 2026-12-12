@@ -1,7 +1,7 @@
 import { CHAT_MODEL, CHAT_MODEL_REASONING_EFFORT } from '../constants';
 import { provideOpenAiClient } from '../provide-openai-client';
 
-export async function analyzeImage(prompt: string, imageUrl: string): Promise<string> {
+export async function analyzeImage(prompt: string, imageUrl: string): Promise<string | null> {
   const client = provideOpenAiClient();
   const response = await client.chat.completions.create({
     model: CHAT_MODEL,

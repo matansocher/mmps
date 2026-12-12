@@ -10,6 +10,7 @@
 //      changes; used automatically when the strategies above fail.
 import https from 'node:https';
 import { env } from 'node:process';
+import { getErrorMessage } from '@core/utils';
 import { FETCH_TIMEOUT_MS, NITTER_INSTANCES, OP, PUBLIC_BEARER, USER_AGENT, USER_BY_SCREEN_NAME_FEATURES, USER_TWEETS_FEATURES } from './constants';
 import type { FetchLatestPostsOptions, LatestPostsResult, ScrapedTweet, ScrapedUser } from './types';
 
@@ -32,8 +33,9 @@ async function getGuestToken(force = false): Promise<string> {
   if (!res.ok) throw new Error(`guest/activate failed: HTTP ${res.status}`);
   const json: any = await res.json();
   if (!json.guest_token) throw new Error('guest/activate returned no token');
-  cachedGuestToken = json.guest_token;
-  return cachedGuestToken;
+  const guestToken: string = json.guest_token;
+  cachedGuestToken = guestToken;
+  return guestToken;
 }
 
 function getSessionCookies(): { authToken: string; ct0: string } | null {
@@ -190,7 +192,7 @@ async function fetchViaSession(username: string): Promise<{ user: ScrapedUser; t
 function httpsGetText(url: string, redirectsLeft = 3): Promise<string> {
   return new Promise((resolve, reject) => {
     const req = https.get(url, { headers: { 'User-Agent': USER_AGENT, Accept: 'application/rss+xml, application/xml, text/xml' }, timeout: FETCH_TIMEOUT_MS }, (res) => {
-      if ([301, 302, 307, 308].includes(res.statusCode) && res.headers.location && redirectsLeft > 0) {
+      if (res.statusCode && [301, 302, 307, 308].includes(res.statusCode) && res.headers.location && redirectsLeft > 0) {
         res.resume();
         resolve(httpsGetText(new URL(res.headers.location, url).href, redirectsLeft - 1));
         return;
@@ -269,7 +271,7 @@ async function fetchViaNitter(username: string): Promise<{ user: ScrapedUser; tw
       if (tweets.length === 0) throw new Error('parsed 0 tweets');
       return { user: { name, username }, tweets, source: `nitter (${new URL(instance).host})` };
     } catch (err) {
-      errors.push(`${new URL(instance).host}: ${err.message}`);
+      errors.push(`${new URL(instance).host}: ${getErrorMessage(err)}`);
     }
   }
   throw new Error(`all nitter instances failed — ${errors.join(' | ')}`);
@@ -297,7 +299,7 @@ export async function fetchLatestPosts(username: string, options: FetchLatestPos
         .slice(0, count);
       return { user, source: usedSource, tweets: filtered };
     } catch (err) {
-      errors.push(`${strategy.name}: ${err.message}`);
+      errors.push(`${strategy.name}: ${getErrorMessage(err)}`);
     }
   }
   throw new Error(errors.join(' || '));

@@ -95,17 +95,23 @@ export async function buildTimetable(readLines: GtfsLineReader, builtAt = Date.n
   // Order stations along the line using the longest trip, so lists read north to south.
   const sortedTrips = [...stopTimes.entries()].map(([tripId, list]) => [tripId, [...list].sort((a, b) => a.sequence - b.sequence)] as const);
   const longest = [...sortedTrips].sort(([, a], [, b]) => b.length - a.length)[0]?.[1] ?? [];
-  const orderedIds = [...new Set([...longest, ...sortedTrips.flatMap(([, list]) => list)].map(({ stopId }) => stopToStation.get(stopId)).filter(Boolean))];
-  const stations = orderedIds.map((id) => {
-    const station = stationsById.get(id);
-    return { ...station, nameEn: englishNames.get(station.nameHe) ?? station.nameHe };
+  const orderedIds = new Set([...longest, ...sortedTrips.flatMap(([, list]) => list)].map(({ stopId }) => stopToStation.get(stopId)));
+  const stations = [...orderedIds].flatMap((id) => {
+    const station = id && stationsById.get(id);
+    return station ? [{ ...station, nameEn: englishNames.get(station.nameHe) ?? station.nameHe }] : [];
   });
   const stationIndex = new Map(stations.map(({ id }, i) => [id, i]));
 
-  const trips: LightRailTrip[] = sortedTrips.map(([tripId, list]) => ({
-    serviceId: tripServices.get(tripId),
-    stops: list.map(({ stopId, departureSec }) => [stationIndex.get(stopToStation.get(stopId)), departureSec] as const),
-  }));
+  const trips: LightRailTrip[] = sortedTrips.flatMap(([tripId, list]) => {
+    const serviceId = tripServices.get(tripId);
+    if (serviceId === undefined) return [];
+    const stops = list.flatMap(({ stopId, departureSec }) => {
+      const stationId = stopToStation.get(stopId);
+      const index = stationId === undefined ? undefined : stationIndex.get(stationId);
+      return index === undefined ? [] : [[index, departureSec] as const];
+    });
+    return [{ serviceId, stops }];
+  });
 
   return { builtAt, stations, services, trips };
 }

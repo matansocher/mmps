@@ -9,7 +9,7 @@ const schema = z.object({ isEvent: z.boolean() });
 
 function mockRawResponse(status: string, texts: ReadonlyArray<string>) {
   const raw = { id: 'resp_1', status, output: [{ type: 'message', content: texts.map((text) => ({ type: 'output_text', text })) }] };
-  vi.mocked(provideOpenAiClient).mockReturnValue({ responses: { parse: async (params) => maybeParseResponse(raw as any, params) } } as any);
+  vi.mocked(provideOpenAiClient).mockReturnValue({ responses: { parse: async (params: Parameters<typeof maybeParseResponse>[1]) => maybeParseResponse(raw as any, params) } } as any);
 }
 
 describe('getResponse()', () => {

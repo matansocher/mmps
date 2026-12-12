@@ -143,7 +143,7 @@ async function fetchTrains(params: SearchTrainsParams): Promise<SearchTrainsResu
       upcoming
         .flatMap((travel) => travel.travelMessages ?? [])
         .map((msg) => msg.message?.trim())
-        .filter(Boolean),
+        .filter((message): message is string => !!message),
     ),
   ];
 

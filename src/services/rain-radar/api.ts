@@ -40,7 +40,7 @@ async function renderFrame(frame: RadarFrame, index: number, total: number, sour
   const [baseMap, radarImage, label] = await Promise.all([getBaseMap(view), fetchRadarImage(frame), createLabelOverlay(formatFrameLabel(frame.time), view)]);
   const radar = radarImage ? await createRadarOverlay(radarImage, RADAR_BOUNDS[source], view) : null;
   const marker = options.marker ? createMarkerOverlay(options.marker, view) : null;
-  const overlays = [radar, marker, label, total > 1 ? createProgressOverlay(index, total, view) : null].filter(Boolean);
+  const overlays = [radar, marker, label, total > 1 ? createProgressOverlay(index, total, view) : null].filter((overlay) => overlay !== null);
 
   return sharp(baseMap).composite(overlays).png().toBuffer();
 }
@@ -49,6 +49,7 @@ export async function generateRainRadarAnimation(options: RainRadarOptions = {})
   const view = options.view ?? DEFAULT_VIEW;
   const { source, frames } = selectRadarFrames(await fetchRadarMetadata(), options.minutes ?? DEFAULT_ANIMATION_MINUTES);
   const latest = frames.at(-1);
+  if (!latest) throw new Error('No radar frames available');
   logger.log(`Rendering ${frames.length} ${source} radar frames up to ${latest.time}`);
 
   const rendered: Buffer[] = [];
@@ -61,7 +62,7 @@ export async function generateRainRadarAnimation(options: RainRadarOptions = {})
     .gif({ delay, loop: 0 })
     .toBuffer();
 
-  return { gif, latestFrame: rendered.at(-1), source, latestTime: latest.time, latestStatus: latest.status, frameCount: frames.length };
+  return { gif, latestFrame: rendered[rendered.length - 1], source, latestTime: latest.time, latestStatus: latest.status, frameCount: frames.length };
 }
 
 export async function generateRainRadarImage(options: Omit<RainRadarOptions, 'minutes'> = {}): Promise<GeneratedRadarImage> {

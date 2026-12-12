@@ -125,7 +125,7 @@ export async function getTranscript(videoUrl: string, lang?: string): Promise<Yo
     return await pollTranscriptJob(data.jobId);
   }
 
-  const content = (data.content as any)?.map((c) => c.text).join(' ') || '';
+  const content = (typeof data.content === 'string' ? data.content : data.content?.map((c) => c.text).join(' ')) || '';
 
   return {
     content,

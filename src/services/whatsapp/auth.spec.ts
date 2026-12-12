@@ -10,7 +10,7 @@ const records = vi.hoisted(() => ({ updateOne: vi.fn(), findOneAndUpdate: vi.fn(
 vi.mock('@core/mongo', () => ({
   createMongoConnection: vi.fn(),
   getMongoCollection: () => records,
-  getMongoClient: () => ({ withSession: (run) => run({ withTransaction: (write) => write() }) }),
+  getMongoClient: () => ({ withSession: (run: (session: unknown) => unknown) => run({ withTransaction: (write: () => unknown) => write() }) }),
 }));
 vi.mock('baileys', async (load) => ({ ...(await load<typeof import('baileys')>()), makeWASocket: vi.fn() }));
 
@@ -51,18 +51,19 @@ describe('encrypted WhatsApp auth', () => {
     const auth = await acquireWhatsAppPairingAuth(lost);
     const secret = auth.state.creds.advSecretKey;
     await auth.saveCreds();
-    const first = records.updateOne.mock.lastCall[1].$set.data;
+    const first = records.updateOne.mock.lastCall?.[1].$set.data;
     await auth.saveCreds();
-    const second: string = records.updateOne.mock.lastCall[1].$set.data;
+    const second: string = records.updateOne.mock.lastCall?.[1].$set.data;
     expect(first).not.toEqual(second);
     expect(Buffer.from(second, 'base64').toString()).not.toContain(secret);
     await auth.release();
     records.findOneAndUpdate.mockResolvedValue({ _id: 'session', data: second });
     const restored = await loadReadyWhatsAppAuth(lost);
+    if (!restored) throw new Error('Expected a restored session');
     expect(restored.state.creds.advSecretKey).toEqual(secret);
     expect(Buffer.from(restored.state.creds.noiseKey.private)).toEqual(Buffer.from(auth.state.creds.noiseKey.private));
     await restored.invalidate();
-    expect(records.updateOne.mock.lastCall[1]).toMatchObject({ $unset: { data: '' }, $set: { ready: false } });
+    expect(records.updateOne.mock.lastCall?.[1]).toMatchObject({ $unset: { data: '' }, $set: { ready: false } });
     const damaged = Buffer.from(second, 'base64');
     damaged[13] ^= 1;
     records.findOneAndUpdate.mockResolvedValue({ _id: 'session', data: damaged.toString('base64') });
@@ -74,14 +75,15 @@ describe('encrypted WhatsApp auth', () => {
     try {
       const keyData = randomBytes(16);
       await auth.state.keys.set({ 'app-state-sync-key': { privateId: { keyData } } });
-      const { filter, update } = records.bulkWrite.mock.lastCall[0][0].updateOne;
+      const [[{ updateOne }]] = records.bulkWrite.mock.lastCall ?? [];
+      const { filter, update } = updateOne;
       expect(filter._id).not.toContain('privateId');
       records.find.mockReturnValue({ toArray: async () => [{ ...filter, ...update.$set }] });
       const values = await auth.state.keys.get('app-state-sync-key', ['privateId']);
       expect(values.privateId.keyData).toEqual(keyData);
       expect(values.privateId.constructor.name).toEqual('AppStateSyncKeyData');
       await auth.state.keys.set({ 'app-state-sync-key': { privateId: null } });
-      expect(records.bulkWrite.mock.lastCall[0]).toEqual([{ deleteOne: { filter } }]);
+      expect(records.bulkWrite.mock.lastCall?.[0]).toEqual([{ deleteOne: { filter } }]);
     } finally {
       await auth.release();
     }
@@ -168,18 +170,18 @@ describe('terminal pairing', () => {
     second.emit('connection.update', { connection: 'open' });
     const ready = () => records.updateOne.mock.calls.some(([, update]) => update.$set?.ready);
     expect(ready()).toEqual(false);
-    let finishWrite: () => void;
+    const pending: { finishWrite?: () => void } = {};
     records.updateOne.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
-          finishWrite = () => resolve({ matchedCount: 1 });
+          pending.finishWrite = () => resolve({ matchedCount: 1 });
         }),
     );
     second.emit('creds.update', {});
     second.emit('connection.update', { connection: 'close' });
-    await vi.waitFor(() => expect(finishWrite).toBeTypeOf('function'));
+    await vi.waitFor(() => expect(pending.finishWrite).toBeTypeOf('function'));
     expect(ready()).toEqual(false);
-    finishWrite();
+    pending.finishWrite?.();
     await pairing;
     expect(ready()).toEqual(true);
   });

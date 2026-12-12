@@ -2,7 +2,7 @@ import { chunk } from '@core/utils';
 import { CHAT_MODEL, CHAT_MODEL_REASONING_EFFORT } from '../constants';
 import { provideOpenAiClient } from '../provide-openai-client';
 
-export async function getChatCompletion(prompt: string, userText: string = ''): Promise<string> {
+export async function getChatCompletion(prompt: string, userText: string = ''): Promise<string | null> {
   const client = provideOpenAiClient();
   let userMessages;
   if (typeof userText === 'string') {
@@ -18,7 +18,7 @@ export async function getChatCompletion(prompt: string, userText: string = ''): 
         content: prompt,
       },
       ...userMessages.map((message) => ({
-        role: 'user',
+        role: 'user' as const,
         content: typeof message === 'string' ? message : JSON.stringify(message),
       })),
     ],

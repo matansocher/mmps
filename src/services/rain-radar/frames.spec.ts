@@ -43,8 +43,8 @@ describe('selectRadarFrames()', () => {
     expect(source).toEqual('IMSRadar');
     expect(frames).toHaveLength(13);
     expect(frames[0].time).toEqual('2026-03-26 13:45:00');
-    expect(frames.at(-1).time).toEqual('2026-03-26 14:45:00');
-    expect(frames.at(-1).url).toEqual('https://ims.gov.il/sites/default/files/ims_data/map_images/IMSRadar4GIS/IMSRadar4GIS_202603261445_0.png');
+    expect(frames.at(-1)?.time).toEqual('2026-03-26 14:45:00');
+    expect(frames.at(-1)?.url).toEqual('https://ims.gov.il/sites/default/files/ims_data/map_images/IMSRadar4GIS/IMSRadar4GIS_202603261445_0.png');
   });
 
   it('should keep the IMS radar when it reports no active clouds', () => {

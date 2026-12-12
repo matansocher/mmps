@@ -7,7 +7,7 @@ const TBA_RELEASE: GameReleaseInfo = { date: null, human: 'TBA', status: 'tba' }
 // A release_dates entry has a real, comparable day only when its `category` is the full-date format.
 // Fuzzy windows (month / year / quarter) still carry a `date` timestamp pointing at the start of the
 // period, which would wrongly read as "released" once that start day passes.
-function hasExactDay(entry: IgdbReleaseDateResponse): boolean {
+function hasExactDay(entry: IgdbReleaseDateResponse): entry is IgdbReleaseDateResponse & { readonly date: number } {
   return typeof entry.date === 'number' && (entry.category === undefined || entry.category === FULL_DATE_CATEGORY_ID);
 }
 

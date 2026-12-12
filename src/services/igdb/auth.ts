@@ -4,22 +4,23 @@ import type { TwitchTokenResponse } from './types';
 
 let cachedToken: { token: string; expiresAt: number } | null = null;
 
-export function validateIgdbCredentials(): void {
+export function validateIgdbCredentials(): { readonly clientId: string; readonly clientSecret: string } {
   if (!env.IGDB_CLIENT_ID || !env.IGDB_CLIENT_SECRET) {
     throw new Error('IGDB_CLIENT_ID and IGDB_CLIENT_SECRET are not configured. Register an app at https://dev.twitch.tv/console/apps');
   }
+  return { clientId: env.IGDB_CLIENT_ID, clientSecret: env.IGDB_CLIENT_SECRET };
 }
 
 export async function getAccessToken(): Promise<string> {
-  validateIgdbCredentials();
+  const { clientId, clientSecret } = validateIgdbCredentials();
 
   if (cachedToken && cachedToken.expiresAt > Date.now()) {
     return cachedToken.token;
   }
 
   const url = new URL(TWITCH_TOKEN_URL);
-  url.searchParams.set('client_id', env.IGDB_CLIENT_ID);
-  url.searchParams.set('client_secret', env.IGDB_CLIENT_SECRET);
+  url.searchParams.set('client_id', clientId);
+  url.searchParams.set('client_secret', clientSecret);
   url.searchParams.set('grant_type', 'client_credentials');
 
   const response = await fetch(url.toString(), { method: 'POST' });
@@ -39,7 +40,7 @@ export async function getAccessToken(): Promise<string> {
 
 export function getIgdbHeaders(token: string): Record<string, string> {
   return {
-    'Client-ID': env.IGDB_CLIENT_ID,
+    'Client-ID': validateIgdbCredentials().clientId,
     Authorization: `Bearer ${token}`,
     'Content-Type': 'text/plain',
   };

@@ -11,7 +11,7 @@ const CACHE_KEY = 'red-line';
 let current: LightRailTimetable | null = null;
 let inflight: Promise<LightRailTimetable> | null = null;
 
-function isFresh(timetable: LightRailTimetable | null): boolean {
+function isFresh(timetable: LightRailTimetable | null): timetable is LightRailTimetable {
   return !!timetable && Date.now() - timetable.builtAt < TIMETABLE_REFRESH_MS;
 }
 

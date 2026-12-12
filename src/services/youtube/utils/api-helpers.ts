@@ -6,14 +6,15 @@ const SUPADATA_API_BASE_URL = 'https://api.supadata.ai/v1';
 
 export function getSupadataHeaders(): Record<string, string> {
   return {
-    'x-api-key': env.SUPADATA_API_KEY,
+    'x-api-key': validateSupadataApiKey(),
   };
 }
 
-export function validateSupadataApiKey(): void {
+export function validateSupadataApiKey(): string {
   if (!env.SUPADATA_API_KEY) {
     throw new Error('SUPADATA_API_KEY is not configured. Sign up at https://supadata.ai');
   }
+  return env.SUPADATA_API_KEY;
 }
 
 export function getSupadataApiBaseUrl(): string {
