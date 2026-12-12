@@ -1,3 +1,4 @@
+export { ensureIdeaIndexes } from './idea.repository';
 export { ensureWhatsAppDigestIndexes, storeWhatsAppMessage } from './digest.repository';
 export { transcribeVoiceNote } from './voice-notes';
 export { sendPendingWhatsAppDigests } from './delivery';

@@ -7,6 +7,7 @@ import { CHAT_MODEL, CHAT_MODEL_REASONING_EFFORT } from '@services/openai/consta
 import type { WhatsAppDigestMessage } from '@services/whatsapp/types';
 import { recordModelUsage, UsageCallbackHandler } from '@shared/ai';
 import { isSelectableSuggestion, type Suggestion, suggestionSchema } from './actions';
+import type { DigestIdea } from './idea';
 import { MESSAGE_STYLE } from './message-style';
 
 // Conservative character budget for the configured long-context model, leaving room for Hebrew,
@@ -49,6 +50,7 @@ const MAX_MESSAGES = 4;
 const MAX_FOLLOW_UPS = 3;
 const MAX_FACTS = 3;
 const MAX_FACT_LENGTH = 100;
+export type DigestChat = { readonly contactId: string; readonly name: string; readonly summary: string };
 export type BriefingPage = {
   readonly text: string;
   readonly actions: (Suggestion & { readonly source?: string })[];
@@ -56,6 +58,7 @@ export type BriefingPage = {
   readonly messages?: DigestMessage[];
   readonly followUps?: DigestFollowUp[];
   readonly facts?: DigestFact[];
+  readonly idea?: DigestIdea;
 };
 
 // Slice by UTF-16 budget without cutting a surrogate pair or dropping the remainder.
@@ -164,7 +167,7 @@ export async function buildBriefing(
   generate = summarize,
   calendar: readonly CalendarEntry[] = [],
   knownFacts: ReadonlyMap<string, readonly string[]> = new Map(),
-): Promise<BriefingPage[]> {
+): Promise<(BriefingPage & { readonly chats: DigestChat[] })[]> {
   const seenActions = new Set<string>();
   const recaps: string[] = [];
   const actions: BriefingPage['actions'] = [];
@@ -172,6 +175,7 @@ export async function buildBriefing(
   // Aliases are numbered in this order by transcriptChunks.
   const contactIds = [...new Map(sorted.map(({ chatId, contactId }) => [chatId, contactId ?? chatId])).values()];
   const getContactId = (chat: string) => contactIds[Number(chat.slice('chat-'.length)) - 1];
+  const chats: DigestChat[] = [];
   const facts: DigestFact[] = [];
   const followUps = new Map<string, DigestFollowUp>();
   const suggestedMessages = new Map<string, DigestMessage>();
@@ -189,6 +193,7 @@ export async function buildBriefing(
       const hasMedia = /\[[^\]\n]+ not processed\]/i.test(transcript);
       for (const piece of pieces(`${name}${hasMedia ? ' · כולל מדיה שלא נותחה' : ''}\n${result.summary.trim()}`, BODY_LIMIT)) recaps.push(piece);
       const contactId = getContactId(chat);
+      if (contactId) chats.push({ contactId, name, summary: result.summary.trim() });
       if (contactId && result.message?.text.trim()) {
         suggestedMessages.set(chat, { contactId, name, about: result.message.about.trim().slice(0, 150), text: result.message.text.trim().slice(0, 1000) });
       }
@@ -211,6 +216,14 @@ export async function buildBriefing(
   }
   actions.sort((a, b) => (a.localStart ?? 'z').localeCompare(b.localStart ?? 'z'));
   return [
-    { text: '', actions, recaps, messages: [...suggestedMessages.values()].slice(0, MAX_MESSAGES), followUps: [...followUps.values()].slice(0, MAX_FOLLOW_UPS), facts: facts.slice(0, MAX_FACTS) },
+    {
+      text: '',
+      actions,
+      recaps,
+      messages: [...suggestedMessages.values()].slice(0, MAX_MESSAGES),
+      followUps: [...followUps.values()].slice(0, MAX_FOLLOW_UPS),
+      facts: facts.slice(0, MAX_FACTS),
+      chats,
+    },
   ];
 }

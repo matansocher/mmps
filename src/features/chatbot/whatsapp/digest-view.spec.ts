@@ -6,6 +6,8 @@ import { createReminder } from '@shared/reminders';
 import { savePersonFact, saveWhatsAppFollowUp } from '@shared/whatsapp-outbox';
 import { digestScreen, handleDigestCallback, handleDigestTimeReply } from './digest-view';
 import type { DigestView } from './digest.repository';
+import { runIdeaLookup } from './idea-lookup';
+import { saveDislikedIdea } from './idea.repository';
 
 const db = vi.hoisted(() => ({ findOne: vi.fn(), updateOne: vi.fn() }));
 vi.mock('@shared/whatsapp-outbox', async () => ({
@@ -15,6 +17,8 @@ vi.mock('@shared/whatsapp-outbox', async () => ({
   savePersonFact: vi.fn(),
   saveWhatsAppFollowUp: vi.fn(),
 }));
+vi.mock('./idea-lookup', () => ({ runIdeaLookup: vi.fn() }));
+vi.mock('./idea.repository', () => ({ saveDislikedIdea: vi.fn() }));
 vi.mock('./digest.repository', () => ({ digestViews: () => db }));
 vi.mock('@core/config', async (original) => ({ ...(await original()), MY_USER_ID: 123 }));
 vi.mock('@services/google-calendar', () => ({ createEvent: vi.fn() }));
@@ -31,6 +35,7 @@ const view: DigestView = {
   ],
   recaps: ['Docker video shared'],
 };
+const recorder = { recordProactiveMessage: vi.fn() };
 const makeCtx = (overrides = {}) => ({
   from: { id: 123 },
   chat: { id: 123, type: 'private' },
@@ -40,7 +45,7 @@ const makeCtx = (overrides = {}) => ({
   editMessageText: vi.fn(),
   ...overrides,
 });
-const callback = (ctx: ReturnType<typeof makeCtx>, data: string) => handleDigestCallback(Object.assign(ctx, { callbackQuery: { data } }) as unknown as Context);
+const callback = (ctx: ReturnType<typeof makeCtx>, data: string) => handleDigestCallback(Object.assign(ctx, { callbackQuery: { data } }) as unknown as Context, recorder);
 
 describe('WhatsApp digest interaction', () => {
   beforeEach(() => {
@@ -116,5 +121,56 @@ describe('WhatsApp digest interaction', () => {
     await callback(ctx, `wd:${id}:k:0`);
     expect(savePersonFact).toHaveBeenCalledExactlyOnceWith({ chatId: '5@s.whatsapp.net', name: 'Dana', fact: 'אלרגיה לאגוזים' });
     expect(ctx.editMessageText.mock.calls[0][0]).toContain('✅ Dana');
+  });
+
+  describe('idea', () => {
+    const idea = { contactId: '1@g.us', name: 'Friends', reason: 'לא מצאתם מועד', kind: 'lookup' as const, request: 'מה פתוח בחמישי?' };
+    beforeEach(() => db.findOne.mockResolvedValue({ ...view, idea }));
+
+    it('shows exactly what will be looked up, and runs it once when tapped', async () => {
+      expect(digestScreen({ ...view, idea }).text).toContain('🔎 מה פתוח בחמישי?');
+      vi.mocked(runIdeaLookup).mockResolvedValue('התשובה');
+      const ctx = makeCtx();
+      await callback(ctx, `wd:${id}:i:0`);
+      db.updateOne.mockResolvedValueOnce({ modifiedCount: 0 });
+      await callback(ctx, `wd:${id}:i:0`);
+      expect(runIdeaLookup).toHaveBeenCalledExactlyOnceWith(idea.request);
+      expect(ctx.reply).toHaveBeenCalledOnce();
+      expect(recorder.recordProactiveMessage).toHaveBeenCalledOnce();
+    });
+
+    it('can be retried after a failure', async () => {
+      vi.mocked(runIdeaLookup).mockRejectedValue(new Error('down'));
+      await callback(makeCtx(), `wd:${id}:i:0`);
+      expect(db.updateOne).toHaveBeenLastCalledWith(expect.anything(), { $unset: { 'claimed.i0': '' } });
+    });
+
+    it('only drafts a message idea, never sends it', async () => {
+      db.findOne.mockResolvedValue({ ...view, idea: { ...idea, kind: 'message', request: 'יום חמישי?' } });
+      const ctx = makeCtx();
+      await callback(ctx, `wd:${id}:i:0`);
+      expect(JSON.stringify(ctx.reply.mock.calls[0])).toContain('wm:send:');
+      expect(runIdeaLookup).not.toHaveBeenCalled();
+    });
+
+    it('remembers an idea that was not useful and hides it', async () => {
+      const ctx = makeCtx();
+      await callback(ctx, `wd:${id}:x:0`);
+      expect(saveDislikedIdea).toHaveBeenCalledWith(id, idea.reason);
+      expect(ctx.editMessageText.mock.calls[0][0]).not.toContain(idea.reason);
+    });
+  });
+
+  it('fits in one Telegram message even when every section is full', () => {
+    const contact = { contactId: 'x', name: 'n'.repeat(200) };
+    const full = {
+      ...view,
+      actions: Array(4).fill({ title: 't'.repeat(100), source: 's'.repeat(200), type: 'calendar', localStart: '2099-12-07T09:00', localEnd: '2099-12-07T10:00' }),
+      messages: Array(4).fill({ ...contact, about: 'a'.repeat(150), text: 'x' }),
+      followUps: Array(3).fill({ ...contact, event: 'e'.repeat(100), date: '2099-12-07' }),
+      facts: Array(3).fill({ ...contact, fact: 'f'.repeat(100) }),
+      idea: { ...contact, reason: 'r'.repeat(250), kind: 'lookup' as const, request: 'q'.repeat(300) },
+    };
+    expect(digestScreen(full).text.length).toBeLessThan(4096);
   });
 });

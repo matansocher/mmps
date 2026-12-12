@@ -12,6 +12,7 @@ import { isFutureSuggestion, isSelectableSuggestion, suggestionLabel, WHATSAPP_A
 import { type BriefingPage, buildBriefing, type CalendarEntry } from './briefing';
 import { digestScreen } from './digest-view';
 import { approvalActions, digestDay, type DigestJob, digestJobs, digestViews, getOrStartDigest, markBatchDone, readBatch, RETENTION_DAYS, shiftDay } from './digest.repository';
+import { findIdea } from './idea';
 
 const logger = new Logger('chatbot:whatsapp-digest');
 const BUILD_LEASE_MS = 15 * 60_000;
@@ -94,7 +95,17 @@ async function build(job: DigestJob) {
       return false;
     }
     const now = new Date();
-    const pages = await Promise.all((await buildBriefing(job._id, batch, now, undefined, await getCalendar(now), await getKnownFacts(batch))).map(withoutUnwanted));
+    const calendar = await getCalendar(now);
+    const briefing = await buildBriefing(job._id, batch, now, undefined, calendar, await getKnownFacts(batch));
+    const pages = await Promise.all(
+      briefing.map(async ({ chats, ...content }) => {
+        const page = await withoutUnwanted(content);
+        // One idea a night, so later parts of the same digest go without.
+        const idea = job.sentParts === 0 ? await findIdea(chats, page, calendar, now) : undefined;
+        const [allowed] = idea?.kind === 'message' ? await withoutMuted([idea]) : [idea];
+        return { ...page, ...(allowed && { idea: allowed }) };
+      }),
+    );
     if (!pages.length) throw new Error('Empty WhatsApp plan');
     const persisted = await jobs.updateOne(filter, { $set: { state: 'ready', ids: batch.map((m) => m._id), pages, page: 0 } });
     return persisted.modifiedCount > 0;
@@ -125,6 +136,7 @@ async function deliver(bot: Bot, job: DigestJob) {
       messages: current.messages ?? [],
       followUps: current.followUps ?? [],
       facts: current.facts ?? [],
+      ...(current.idea && { idea: current.idea }),
     };
     const saved = await digestViews().findOneAndUpdate({ _id: view._id }, { $setOnInsert: view }, { upsert: true, returnDocument: 'after' });
     if (!saved) throw new Error(`Failed to save the WhatsApp digest view of ${job._id}`);
