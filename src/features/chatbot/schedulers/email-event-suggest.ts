@@ -129,7 +129,7 @@ async function fetchEmails(ids: ReadonlyArray<string>): Promise<FullEmail[]> {
         }
       }),
     );
-    emails.push(...fetched.filter(Boolean));
+    emails.push(...fetched.filter((email) => email !== null));
   }
   return emails;
 }

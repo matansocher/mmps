@@ -91,8 +91,8 @@ describe('getStreakOfCorrectAnswers()', () => {
     gameId: 'jd73c',
     type: 'map',
     createdAt: new Date(),
-    selected: null,
-    correct: null,
+    selected: '',
+    correct: '',
   };
   it('should return 0 streaks for an empty list', () => {
     expect(getStreakOfCorrectAnswers([])).toEqual({ currentStreak: 0, longestStreak: 0 });

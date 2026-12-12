@@ -3,11 +3,11 @@ import { CompetitionDetails } from '@services/scores-365';
 import { generateCompetitionMatchesString, generateMatchResultsString, getSportsCompetitionMatches, getSportsCompetitions, getSportsCompetitionTable, getSportsMatchesSummary } from '@shared/sports';
 
 export class CoachService {
-  async getMatchesSummary(date: string): Promise<CompetitionDetails[]> {
+  async getMatchesSummary(date: string): Promise<CompetitionDetails[] | null> {
     return await getSportsMatchesSummary(date);
   }
 
-  async getMatchesSummaryMessage(date: string, competitionIds: number[] = []): Promise<string> {
+  async getMatchesSummaryMessage(date: string, competitionIds: number[] = []): Promise<string | null> {
     const summaryDetails = await this.getMatchesSummary(date);
     if (!summaryDetails) {
       return null;
@@ -17,7 +17,7 @@ export class CoachService {
 
   // Filters already-collected summary data to the user's leagues in memory, so the scheduler can
   // fetch every league once and then hand each user only the part they follow.
-  buildSummaryMessageFromDetails(summaryDetails: CompetitionDetails[], competitionIds: number[] = []): string {
+  buildSummaryMessageFromDetails(summaryDetails: CompetitionDetails[], competitionIds: number[] = []): string | null {
     if (!summaryDetails) {
       return null;
     }
@@ -25,7 +25,7 @@ export class CoachService {
     return generateMatchResultsString(filteredSummaryDetails);
   }
 
-  async getCompetitionTable(competitionId: number): Promise<Array<{ name: string; midValue: number; value: number }>> {
+  async getCompetitionTable(competitionId: number): Promise<Array<{ name: string; midValue?: number; value: number }> | null> {
     const competitionTableDetails = await getSportsCompetitionTable(competitionId);
     if (!competitionTableDetails) {
       return null;
@@ -34,7 +34,7 @@ export class CoachService {
     return competitionTableDetails.competitionTable.map(({ competitor, points, gamesPlayed }) => ({ name: competitor.name, midValue: gamesPlayed, value: points }));
   }
 
-  async getCompetitionTableMessage(competitionId: number): Promise<string> {
+  async getCompetitionTableMessage(competitionId: number): Promise<string | null> {
     const competitionTableDetails = await this.getCompetitionTable(competitionId);
     if (!competitionTableDetails) {
       return null;
@@ -42,11 +42,11 @@ export class CoachService {
     return getTableTemplate(competitionTableDetails);
   }
 
-  async getCompetitionMatches(competitionId: number): Promise<CompetitionDetails> {
+  async getCompetitionMatches(competitionId: number): Promise<CompetitionDetails | null> {
     return await getSportsCompetitionMatches(competitionId);
   }
 
-  async getCompetitionMatchesMessage(competitionId: number): Promise<string> {
+  async getCompetitionMatchesMessage(competitionId: number): Promise<string | null> {
     const competitionMatches = await this.getCompetitionMatches(competitionId);
     if (!competitionMatches) {
       return null;

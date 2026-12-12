@@ -1,5 +1,6 @@
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
+import { getErrorMessage } from '@core/utils';
 import { getMatchDetails, getMatchTrends, getPregameData } from '@services/scores-365';
 
 const schema = z.object({
@@ -30,7 +31,7 @@ async function runner({ matchId }: z.infer<typeof schema>) {
 
     return JSON.stringify(predictionData, null, 2);
   } catch (error) {
-    return `Error fetching match prediction data: ${error.message}`;
+    return `Error fetching match prediction data: ${getErrorMessage(error)}`;
   }
 }
 

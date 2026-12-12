@@ -226,10 +226,10 @@ describe('toHeadToHead()', () => {
       h2hGames: [game(99, 1, 2, 0, 0, 2), game(20, 1, 2, 2, 1), game(21, 2, 1, 3, 0), game(22, 2, 1, 1, 1), game(23, 2, 1, 0, 2)],
     };
     const result = toHeadToHead(h2h, 'en');
-    expect(result.record).toEqual({ homeWins: 2, draws: 1, awayWins: 1 });
-    expect(result.meetings.map((m) => m.id)).toEqual([20, 21, 22, 23]);
-    expect(result.homeRecent.map((g) => g.result)).toEqual(['W', 'D']);
-    expect(result.awayRecent.map((g) => g.result)).toEqual(['L']);
+    expect(result?.record).toEqual({ homeWins: 2, draws: 1, awayWins: 1 });
+    expect(result?.meetings.map((m) => m.id)).toEqual([20, 21, 22, 23]);
+    expect(result?.homeRecent.map((g) => g.result)).toEqual(['W', 'D']);
+    expect(result?.awayRecent.map((g) => g.result)).toEqual(['L']);
   });
 
   it('should build form oldest first from each team perspective', () => {
@@ -238,7 +238,7 @@ describe('toHeadToHead()', () => {
       homeCompetitor: { id: 1, name: 'T1', recentGames: [game(10, 1, 3, 2, 0), game(11, 4, 1, 1, 1)] },
       awayCompetitor: { id: 2, name: 'T2', recentGames: [game(12, 5, 2, 3, 1)] },
     };
-    expect(toDashboardForm(toHeadToHead(h2h, 'en'), 1, 2)).toEqual({
+    expect(toDashboardForm(toHeadToHead(h2h, 'en') ?? null, 1, 2)).toEqual({
       home: [
         { result: 'D', opponent: 'T4', score: '1-1' },
         { result: 'W', opponent: 'T3', score: '2-0' },

@@ -22,8 +22,8 @@ function getUnansweredToolCalls(model: ReturnType<typeof fakeModel>): string[] {
     const answeredIds = new Set(messages.filter(ToolMessage.isInstance).map((m) => m.tool_call_id));
     return messages
       .flatMap((m) => (AIMessage.isInstance(m) ? (m.tool_calls ?? []) : []))
-      .filter((call) => !answeredIds.has(call.id))
-      .map((call) => call.id);
+      .filter((call) => !call.id || !answeredIds.has(call.id))
+      .map((call) => call.id ?? 'missing id');
   });
 }
 
@@ -48,7 +48,7 @@ describe('createStructuredResponseMiddleware()', () => {
     const result = await agent.invoke({ messages: [new HumanMessage('football update')] }, { configurable: { thread_id: 't1' }, context: { responseSchema } } as never);
 
     expect((result as { structuredResponse?: unknown }).structuredResponse).toEqual({ hasMatches: true });
-    expect(result.messages.at(-1).text).toEqual('⚽ Arsenal beat Chelsea 2-1');
+    expect(result.messages.at(-1)?.text).toEqual('⚽ Arsenal beat Chelsea 2-1');
     expect(result.messages.some((m) => m.getType() === 'tool' && m.name === FINAL_REPLY_TOOL_NAME)).toEqual(false);
     expect(model.calls).toHaveLength(2);
   });
@@ -60,7 +60,7 @@ describe('createStructuredResponseMiddleware()', () => {
     const result = await agent.invoke({ messages: [new HumanMessage('hi')] }, { configurable: { thread_id: 't2' } });
 
     expect((result as { structuredResponse?: unknown }).structuredResponse).toBeUndefined();
-    expect(result.messages.at(-1).text).toEqual('hi there');
+    expect(result.messages.at(-1)?.text).toEqual('hi there');
   });
 
   it('identifies a graceful model-call limit exit before final_reply', async () => {

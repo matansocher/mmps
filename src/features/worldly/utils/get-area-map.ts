@@ -7,7 +7,7 @@ import { generateAreaMap, simplifyAreaName } from '.';
 import { Area } from './generate-area-map';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-function getLocalAreaMap(areaName: string): string {
+function getLocalAreaMap(areaName: string): string | undefined {
   try {
     fs.readFileSync(path.join(__dirname, `../assets/images/${simplifyAreaName(areaName)}.png`), 'utf8');
     return path.join(__dirname, `../assets/images/${simplifyAreaName(areaName)}.png`);
@@ -35,5 +35,8 @@ export function getAreaMap(allAreas: Area[], name: string, isState = false, cont
     return localAreaMap;
   }
   const canvas = generateAreaMap(allAreas, name, isState, contextAreas);
+  if (!canvas) {
+    throw new Error(`No map geometry for ${name}`);
+  }
   return saveAreaMapLocally(name, canvas);
 }

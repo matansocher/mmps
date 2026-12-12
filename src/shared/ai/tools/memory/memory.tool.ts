@@ -1,6 +1,7 @@
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { MY_USER_ID } from '@core/config';
+import { getErrorMessage } from '@core/utils';
 import { createMemory, deleteMemory, findMemoryByContent, getMemories, getMemoryById, updateMemory } from '@shared/memories';
 
 const schema = z.object({
@@ -35,13 +36,13 @@ async function runner({ action, content, query, memoryId }: z.infer<typeof schem
         if (!memoryId) return JSON.stringify({ success: false, error: 'memoryId is required for forget' });
         const memory = await getMemoryById(memoryId, chatId);
         const deleted = memory ? await deleteMemory(memoryId, chatId) : false;
-        return JSON.stringify(deleted ? { success: true, forgotten: memory.content } : { success: false, error: `Memory ${memoryId} not found` });
+        return JSON.stringify(memory && deleted ? { success: true, forgotten: memory.content } : { success: false, error: `Memory ${memoryId} not found` });
       }
       default:
         return JSON.stringify({ success: false, error: `Unknown action: ${action}` });
     }
   } catch (err) {
-    return JSON.stringify({ success: false, error: `Failed to ${action}: ${err.message}` });
+    return JSON.stringify({ success: false, error: `Failed to ${action}: ${getErrorMessage(err)}` });
   }
 }
 

@@ -16,7 +16,7 @@ export type MetacriticSearchResult = {
 };
 
 export type MetacriticPlatformScore = {
-  readonly platform: string;
+  readonly platform?: string;
   readonly criticScore: number | null;
   readonly reviewCount: number | null;
 };

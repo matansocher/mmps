@@ -1,4 +1,4 @@
-import { ObjectId } from 'mongodb';
+import { MongoBulkWriteError, ObjectId } from 'mongodb';
 import { getMongoCollection } from '@core/mongo';
 import { DB_NAME, EMAIL_EVENTS_COLLECTION } from './constants';
 import type { CreateEmailEventData, EmailEvent, EmailEventStatus } from './types';
@@ -26,16 +26,20 @@ export async function saveEmailEvents(data: ReadonlyArray<CreateEmailEventData>)
   const ids = new Map<string, string>();
   if (!data.length) return ids;
   const createdAt = new Date();
-  const docs = data.map((d) => ({ ...d, _id: new ObjectId(), createdAt }) as EmailEvent);
+  const docs = data.map((d) => ({ ...d, _id: new ObjectId(), createdAt }));
   try {
     await getCollection().insertMany(docs, { ordered: false });
     docs.forEach((doc) => ids.set(doc.emailId, doc._id.toHexString()));
   } catch (err) {
-    const failedIndexes = new Set<number>((err?.writeErrors ?? []).map((writeError: { index: number }) => writeError.index));
+    const failedIndexes = new Set(getWriteErrors(err).map((writeError) => writeError.index));
     if (!failedIndexes.size) throw err;
     docs.forEach((doc, index) => !failedIndexes.has(index) && ids.set(doc.emailId, doc._id.toHexString()));
   }
   return ids;
+}
+
+function getWriteErrors(err: unknown): readonly { readonly index: number }[] {
+  return err instanceof MongoBulkWriteError ? [err.writeErrors].flat() : [];
 }
 
 export async function getEmailEventById(id: string): Promise<EmailEvent | null> {

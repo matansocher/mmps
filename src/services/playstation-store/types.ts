@@ -29,8 +29,8 @@ export type ParsedPsStoreUrl = {
 export type PsStorePriceResponse = {
   readonly basePrice?: string;
   readonly discountedPrice?: string;
-  readonly basePriceValue?: number;
-  readonly discountedValue?: number;
+  readonly basePriceValue: number;
+  readonly discountedValue: number;
   readonly currencyCode?: string;
   readonly displayDiscountText?: string | null;
   readonly endTime?: string | number | null; // epoch milliseconds, as a string

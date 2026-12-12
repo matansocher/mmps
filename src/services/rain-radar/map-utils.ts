@@ -67,12 +67,13 @@ async function buildBaseMap(view: RadarView): Promise<Buffer> {
 // Map tiles are static, so the composed base map is cached for the lifetime of the process
 export async function getBaseMap(view: RadarView): Promise<Buffer> {
   const key = JSON.stringify(view);
-  if (!baseMapCache.has(key)) {
-    const promise = buildBaseMap(view);
-    baseMapCache.set(key, promise);
-    promise.catch(() => baseMapCache.delete(key));
-  }
-  return baseMapCache.get(key);
+  const cached = baseMapCache.get(key);
+  if (cached) return cached;
+
+  const promise = buildBaseMap(view);
+  baseMapCache.set(key, promise);
+  promise.catch(() => baseMapCache.delete(key));
+  return promise;
 }
 
 // Mirrors L.imageOverlay: the image is stretched linearly between its projected corners

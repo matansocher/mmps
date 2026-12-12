@@ -33,10 +33,12 @@ async function fetchLogo(kind: LogoKind, id: number, cacheKey: string): Promise<
 
 function getLogo(kind: LogoKind, id: number): Promise<Image | null> {
   const cacheKey = `${kind}:${id}`;
-  if (!logoCache.has(cacheKey)) {
-    logoCache.set(cacheKey, fetchLogo(kind, id, cacheKey));
-  }
-  return logoCache.get(cacheKey);
+  const cached = logoCache.get(cacheKey);
+  if (cached) return cached;
+
+  const logo = fetchLogo(kind, id, cacheKey);
+  logoCache.set(cacheKey, logo);
+  return logo;
 }
 
 // Missing or failed logos are simply absent from the result.

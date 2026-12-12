@@ -1,3 +1,4 @@
+import { getErrorMessage } from '@core/utils';
 import { getActiveSubscriptionsByChatId } from '@shared/spotify-follower';
 
 export async function handleListSubscriptions(chatId: number): Promise<string> {
@@ -20,6 +21,6 @@ export async function handleListSubscriptions(chatId: number): Promise<string> {
       subscriptions: subscriptionsList,
     });
   } catch (err) {
-    return JSON.stringify({ success: false, error: `Failed to list subscriptions: ${err.message}` });
+    return JSON.stringify({ success: false, error: `Failed to list subscriptions: ${getErrorMessage(err)}` });
   }
 }

@@ -15,14 +15,14 @@ async function igdbRequest<T>(endpoint: string, body: string): Promise<T> {
 
 function resolvePsStoreProductId(externalGames: readonly IgdbExternalGameResponse[] | undefined): string | null {
   const match = (externalGames ?? []).find((entry) => entry.category === PLAYSTATION_STORE_CATEGORY_ID && entry.uid);
-  return match ? match.uid : null;
+  return match?.uid ?? null;
 }
 
 // IGDB sometimes lists the PlayStation Store entry with a page url but no uid mapping. The url still
 // carries the concept/product id, so it is kept as a fallback resolved at add time.
 function resolvePsStoreUrl(externalGames: readonly IgdbExternalGameResponse[] | undefined): string | null {
   const match = (externalGames ?? []).find((entry) => entry.category === PLAYSTATION_STORE_CATEGORY_ID && entry.url);
-  return match ? match.url : null;
+  return match?.url ?? null;
 }
 
 function toIgdbGame(game: IgdbGameResponse): IgdbGame {
@@ -56,15 +56,19 @@ function roundRating(rating: number | undefined): number | null {
 
 function toIgdbRatedGame(game: IgdbRatedGameResponse): IgdbRatedGame {
   const companies = game.involved_companies ?? [];
-  const companyNames = (role: 'developer' | 'publisher') => companies.filter((entry) => entry[role] && entry.company?.name).map((entry) => entry.company.name);
+  const companyNames = (role: 'developer' | 'publisher') =>
+    companies
+      .filter((entry) => entry[role])
+      .map((entry) => entry.company?.name)
+      .filter((name): name is string => !!name);
   return {
     id: game.id,
     name: game.name,
     url: game.url ?? null,
     summary: game.summary ?? null,
     releaseDate: game.first_release_date ? new Date(game.first_release_date * 1000).toISOString().slice(0, 10) : null,
-    genres: (game.genres ?? []).map((genre) => genre.name).filter(Boolean),
-    platforms: (game.platforms ?? []).map((platform) => platform.name).filter(Boolean),
+    genres: (game.genres ?? []).map((genre) => genre.name).filter((name): name is string => !!name),
+    platforms: (game.platforms ?? []).map((platform) => platform.name).filter((name): name is string => !!name),
     developers: companyNames('developer'),
     publishers: companyNames('publisher'),
     criticRating: roundRating(game.aggregated_rating),

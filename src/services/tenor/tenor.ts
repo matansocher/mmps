@@ -6,7 +6,7 @@ const logger = new Logger('tenor');
 const TENOR_BASE_URL = 'https://g.tenor.com/v1/search';
 const API_KEY = 'LIVDSRZULELA';
 
-export async function searchMeme(search: string): Promise<string> {
+export async function searchMeme(search: string): Promise<string | null> {
   try {
     const limit = 50;
     const url = `${TENOR_BASE_URL}`;

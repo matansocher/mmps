@@ -96,7 +96,7 @@ describe('ChatbotController E2E', () => {
 
   it('prefixes the prompt with the replied-to message text', async () => {
     const update = buildTextMessageUpdate({ text: 'remind me about this tomorrow' });
-    (update.message as any).reply_to_message = { message_id: 1, date: 0, chat: update.message.chat, text: 'Dentist on Sunday at 10:00' };
+    (update.message as any).reply_to_message = { message_id: 1, date: 0, chat: update.message?.chat, text: 'Dentist on Sunday at 10:00' };
 
     await simulateUpdate(testBot, update);
 
@@ -170,7 +170,7 @@ describe('ChatbotController E2E', () => {
   it('prefixes the document prompt with the replied-to message text', async () => {
     prepareSummary.mockResolvedValue({ prompt: 'summarize', images: [] });
     const update = buildDocumentMessageUpdate({ filename: 'doc.pdf', mimeType: 'application/pdf', fileSize: 1000 });
-    (update.message as any).reply_to_message = { message_id: 1, date: 0, chat: update.message.chat, text: 'Compare it with last year' };
+    (update.message as any).reply_to_message = { message_id: 1, date: 0, chat: update.message?.chat, text: 'Compare it with last year' };
 
     await simulateUpdate(testBot, update);
 

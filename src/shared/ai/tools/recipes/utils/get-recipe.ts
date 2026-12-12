@@ -1,6 +1,6 @@
 import { generateRecipeString, getRecipe } from '@shared/cooker';
 
-export async function getRecipeItem(chatId: number, recipeId: string): Promise<string> {
+export async function getRecipeItem(chatId: number, recipeId?: string): Promise<string> {
   if (!recipeId) {
     return 'Error: recipeId is required when action is get_recipe';
   }

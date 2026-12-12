@@ -1,3 +1,4 @@
+import { getErrorMessage } from '@core/utils';
 import { buildPolymarketUrl } from '@services/polymarket';
 import { getActiveSubscriptionsByChatId } from '@shared/polymarket-follower';
 import { checkAndCleanExpiredSubscriptions } from './check-expired-subscriptions';
@@ -32,6 +33,6 @@ export async function handleListSubscriptions(chatId: number): Promise<string> {
       expiredSubscriptions,
     });
   } catch (err) {
-    return JSON.stringify({ success: false, error: `Failed to list subscriptions: ${err.message}` });
+    return JSON.stringify({ success: false, error: `Failed to list subscriptions: ${getErrorMessage(err)}` });
   }
 }

@@ -33,7 +33,7 @@ export function normalizeLinkedMessage(message: WAMessage, names: ReadonlyMap<st
   }
   if (!text.trim()) return;
   const chatName = names.get(chatId) || names.get(remoteJid) || (!group && !fromMe && message.pushName) || privateLabel(chatId, group ? 'Group' : 'Chat');
-  const sender = fromMe ? 'Me' : names.get(jidNormalizedUser(participant)) || message.pushName || (group ? privateLabel(participant || 'unknown', 'Participant') : chatName);
+  const sender = fromMe ? 'Me' : names.get(jidNormalizedUser(participant ?? undefined)) || message.pushName || (group ? privateLabel(participant || 'unknown', 'Participant') : chatName);
   const sentAt = new Date(Number(message.messageTimestamp) * 1000);
   if (!Number.isFinite(sentAt.getTime())) return;
   return { chatId, chatName, sender, messageId: id, fromOwner: Boolean(fromMe), sentAt, text };

@@ -40,6 +40,9 @@ type SchemaType = z.infer<typeof schema>;
 
 type EventFields = Pick<SchemaType, 'title' | 'description' | 'startDateTime' | 'endDateTime' | 'allDay' | 'recurrence' | 'location' | 'attendees'>;
 
+type TimedEventFields = EventFields & { readonly startDateTime: string };
+type NewEventFields = TimedEventFields & { readonly title: string };
+
 function toDate(value: string): string {
   return value.split('T')[0];
 }
@@ -51,7 +54,7 @@ function addOneHour(dateTime: string): string {
 }
 
 // clearOther nulls the opposite field so a patch can switch an event between timed and all-day
-function buildEventTimes({ startDateTime, endDateTime, allDay }: EventFields, clearOther = false): Pick<CalendarEvent, 'start' | 'end'> {
+function buildEventTimes({ startDateTime, endDateTime, allDay }: TimedEventFields, clearOther = false): Pick<CalendarEvent, 'start' | 'end'> {
   if (allDay) {
     const startDate = toDate(startDateTime);
     // Google's all-day end date is exclusive
@@ -66,7 +69,7 @@ function buildEventTimes({ startDateTime, endDateTime, allDay }: EventFields, cl
   };
 }
 
-async function createEventInternal(params: EventFields): Promise<any> {
+async function createEventInternal(params: NewEventFields): Promise<any> {
   const { title, description, location, recurrence, attendees } = params;
   const event: CalendarEvent = {
     summary: title,

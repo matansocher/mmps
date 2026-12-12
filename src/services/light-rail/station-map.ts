@@ -73,7 +73,7 @@ type MapFrame = { readonly zoom: number; readonly origin: Point; readonly width:
 
 // Picks the closest zoom whose padded bounding box fits the canvas limits; `origin` is the world pixel at the canvas top-left.
 export function fitMapFrame(stations: readonly LightRailStation[]): MapFrame {
-  for (let zoom = MAX_ZOOM; zoom > 0; zoom--) {
+  for (let zoom = MAX_ZOOM; ; zoom--) {
     const points = stations.map((station) => toWorld(station.lat, station.lon, zoom));
     const minX = Math.min(...points.map((p) => p.x));
     const minY = Math.min(...points.map((p) => p.y));

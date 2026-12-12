@@ -10,5 +10,7 @@ export async function createImage(prompt: string): Promise<Buffer> {
     n: 1,
     size: '1024x1024',
   });
-  return Buffer.from(response.data[0].b64_json, 'base64');
+  const image = response.data?.[0]?.b64_json;
+  if (!image) throw new Error('OpenAI returned no image data');
+  return Buffer.from(image, 'base64');
 }

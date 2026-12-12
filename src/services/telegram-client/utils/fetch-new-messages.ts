@@ -61,9 +61,9 @@ export async function fetchNewChannelMessages(channelId: string, minId: number):
       items.push({
         message: {
           id: id.toString(),
-          userId: (message.senderId ?? null)?.toString(),
+          userId: message.senderId?.toString(),
           channelId,
-          date: message.date ?? null,
+          date: message.date,
           text,
           isVoice,
         },

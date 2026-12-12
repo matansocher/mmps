@@ -43,7 +43,7 @@ describe('parseTagEdits()', () => {
 describe('createStepTimer()', () => {
   it('should list each step duration in order, then the total', async () => {
     const ticks = [0, 10, 25, 30, 100, 120];
-    const timer = createStepTimer(() => ticks.shift());
+    const timer = createStepTimer(() => ticks.shift() ?? NaN);
     await timer.time('search', async () => 'x');
     await timer.time('send', async () => 'y');
     expect(timer.summary()).toEqual('search=15ms send=70ms total=120ms');
@@ -51,13 +51,13 @@ describe('createStepTimer()', () => {
 
   it('should report the time elapsed since it was created', () => {
     const ticks = [100, 350];
-    const timer = createStepTimer(() => ticks.shift());
+    const timer = createStepTimer(() => ticks.shift() ?? NaN);
     expect(timer.elapsedMs()).toEqual(250);
   });
 
   it('should record a step that throws and rethrow', async () => {
     const ticks = [0, 0, 5, 9];
-    const timer = createStepTimer(() => ticks.shift());
+    const timer = createStepTimer(() => ticks.shift() ?? NaN);
     await expect(timer.time('upload', async () => Promise.reject(new Error('boom')))).rejects.toThrow('boom');
     expect(timer.summary()).toEqual('upload=5ms total=9ms');
   });

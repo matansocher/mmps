@@ -49,7 +49,7 @@ export async function earthquakeMonitor(bot: Bot): Promise<void> {
             place: quake.properties.place,
           });
         } catch (mapErr) {
-          logger.error(`Failed to generate map for earthquake ${quake.id}: ${mapErr.message}`);
+          logger.error(`Failed to generate map for earthquake ${quake.id}: ${getErrorMessage(mapErr)}`);
         }
 
         if (mapPath) {

@@ -1,5 +1,5 @@
 import { hydrate } from '@grammyjs/hydrate';
-import { Bot } from 'grammy';
+import { Bot, type Context, type MiddlewareFn } from 'grammy';
 import type { UserFromGetMe } from 'grammy/types';
 import type { TelegramBotConfig } from '@services/telegram';
 import { createMockTransport, type MockTransport } from './mock-transport';
@@ -30,7 +30,8 @@ function buildFakeBotInfo(botConfig: TelegramBotConfig): UserFromGetMe {
 
 export function createTestBot(botConfig: TelegramBotConfig): TestBot {
   const bot = new Bot(TEST_BOT_TOKEN, { botInfo: buildFakeBotInfo(botConfig) });
-  bot.use(hydrate());
+  // hydrate() types its context as already hydrated, see provide-telegram-bot.ts
+  bot.use(hydrate() as MiddlewareFn<Context>);
   const transport = createMockTransport(bot);
   return { bot, transport };
 }

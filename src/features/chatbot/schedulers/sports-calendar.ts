@@ -69,13 +69,23 @@ function isManagedEvent(event: CalendarEvent): boolean {
   return event.extendedProperties?.private?.[SOURCE_PROPERTY] === SPORTS_CALENDAR_SOURCE;
 }
 
+type SavedCalendarEvent = CalendarEvent & { readonly id: string };
+
+function isSavedEvent(event: CalendarEvent): event is SavedCalendarEvent {
+  return !!event.id;
+}
+
+function getTime({ dateTime }: CalendarEvent['start']): number | null {
+  return dateTime ? new Date(dateTime).getTime() : null;
+}
+
 function eventNeedsUpdate(existing: CalendarEvent, desired: CalendarEvent): boolean {
   return (
     existing.summary !== desired.summary ||
     existing.description !== desired.description ||
     existing.location !== desired.location ||
-    new Date(existing.start.dateTime).getTime() !== new Date(desired.start.dateTime).getTime() ||
-    new Date(existing.end.dateTime).getTime() !== new Date(desired.end.dateTime).getTime() ||
+    getTime(existing.start) !== getTime(desired.start) ||
+    getTime(existing.end) !== getTime(desired.end) ||
     existing.extendedProperties?.private?.[COMPETITION_ID_PROPERTY] !== desired.extendedProperties?.private?.[COMPETITION_ID_PROPERTY]
   );
 }
@@ -100,11 +110,11 @@ async function syncSportsCalendar(matches: SelectedSportsMatch[], existingEvents
   const added: SelectedSportsMatch[] = [];
   const updated: SelectedSportsMatch[] = [];
   const removed: CalendarEvent[] = [];
-  const eventsByMatchId = new Map<string, CalendarEvent>();
+  const eventsByMatchId = new Map<string, SavedCalendarEvent>();
 
   for (const event of existingEvents) {
     const matchId = event.extendedProperties?.private?.[MATCH_ID_PROPERTY];
-    if (!event.id) {
+    if (!isSavedEvent(event)) {
       continue;
     }
     if (!matchId) {

@@ -11,6 +11,9 @@ const MIN_FORECAST_DAYS = 2;
 export type WeatherChart =
   { readonly kind: 'upcoming'; readonly data: UpcomingWeatherChartData } | { readonly kind: 'hourly'; readonly data: HourlyChartData } | { readonly kind: 'daily'; readonly data: DailyForecastData };
 
+type RawUpcomingHour = { readonly time?: unknown; readonly temperature?: unknown; readonly chanceOfRain?: unknown };
+type RawForecastHour = { readonly time?: unknown; readonly temp?: unknown; readonly rainChance?: unknown };
+
 // Tool values are formatted strings like "23°C" or "40%".
 function toNumber(value: unknown): number | null {
   const parsed = typeof value === 'number' ? value : parseFloat(String(value ?? ''));
@@ -21,17 +24,24 @@ function toUpcomingChart(data: ToolResult['data']): UpcomingWeatherChartData | n
   if (!Array.isArray(data?.upcomingHours) || typeof data.location !== 'string') return null;
   const temperature = toNumber(data.temperature);
   if (temperature === null) return null;
-  const hours = data.upcomingHours
-    .map((entry) => ({ time: entry?.time, temperature: toNumber(entry?.temperature), chanceOfRain: toNumber(entry?.chanceOfRain) }))
-    .filter((entry) => typeof entry.time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(entry.time) && entry.temperature !== null);
+  const entries: readonly (RawUpcomingHour | null)[] = data.upcomingHours;
+  const hours = entries.flatMap((entry) => {
+    const time = entry?.time;
+    const hourTemperature = toNumber(entry?.temperature);
+    if (typeof time !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time) || hourTemperature === null) return [];
+    return { time, temperature: hourTemperature, chanceOfRain: toNumber(entry?.chanceOfRain) };
+  });
   return hours.length >= MIN_HOURLY_POINTS ? { location: data.location, displayLocation: data.displayLocation, temperature, condition: String(data.condition ?? ''), hours } : null;
 }
 
 function toHourlyChart(data: any): HourlyChartData | null {
   if (!Array.isArray(data?.hourlyForecast)) return null;
-  const hours = data.hourlyForecast
-    .map((entry) => ({ hour: toNumber(String(entry?.time ?? '').split(':')[0]), temperature: toNumber(entry?.temp), chanceOfRain: toNumber(entry?.rainChance) ?? 0 }))
-    .filter((point) => point.hour !== null && point.temperature !== null);
+  const entries: readonly (RawForecastHour | null)[] = data.hourlyForecast;
+  const hours = entries.flatMap((entry) => {
+    const hour = toNumber(String(entry?.time ?? '').split(':')[0]);
+    const temperature = toNumber(entry?.temp);
+    return hour === null || temperature === null ? [] : { hour, temperature, chanceOfRain: toNumber(entry?.rainChance) ?? 0 };
+  });
   return hours.length >= MIN_HOURLY_POINTS ? { location: data.location, date: data.date, hours } : null;
 }
 

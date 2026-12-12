@@ -105,7 +105,7 @@ export function toScopeResponse(stats: readonly PracticeQuestionStats[], now: Da
   const statsByQuestion = new Map(stats.filter((s) => QUESTIONS_BY_ID.has(s.questionId)).map((s) => [s.questionId, s]));
   const lessons = LEARNER_CATALOG.filter((b) => LESSON_IDS.has(b.id)).map((b) => {
     const questions = LEARNER_QUESTIONS.filter((q) => q.biteId === b.id);
-    const lessonStats = questions.map((q) => statsByQuestion.get(q.id)).filter(Boolean);
+    const lessonStats = questions.map((q) => statsByQuestion.get(q.id)).filter((s) => s !== undefined);
     return {
       id: b.id,
       guide: b.guide,

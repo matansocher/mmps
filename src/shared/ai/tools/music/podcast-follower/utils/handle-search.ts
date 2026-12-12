@@ -1,8 +1,9 @@
+import { getErrorMessage } from '@core/utils';
 import { getSpotifyAccessToken, searchShows } from '@services/spotify';
 
 const MARKET = 'IL';
 
-export async function handleSearch(query: string): Promise<string> {
+export async function handleSearch(query?: string): Promise<string> {
   if (!query) {
     return JSON.stringify({ success: false, error: 'query is required for search action' });
   }
@@ -28,6 +29,6 @@ export async function handleSearch(query: string): Promise<string> {
       shows: showsList,
     });
   } catch (err) {
-    return JSON.stringify({ success: false, error: `Failed to search: ${err.message}` });
+    return JSON.stringify({ success: false, error: `Failed to search: ${getErrorMessage(err)}` });
   }
 }

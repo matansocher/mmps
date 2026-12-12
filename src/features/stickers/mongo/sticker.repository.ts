@@ -26,7 +26,7 @@ export type CreateStickerData = Pick<Sticker, 'ownerPhone' | 'sha256' | 'mimeTyp
 
 export async function createSticker({ data, messageId, ...rest }: CreateStickerData): Promise<StickerSummary> {
   const now = new Date();
-  const summary: StickerSummary = {
+  const summary: Omit<StickerSummary, '_id'> = {
     ...rest,
     byteSize: data.length,
     tags: [],
@@ -91,7 +91,7 @@ export async function findStickersByIds(ids: ObjectId[]): Promise<StickerSummary
   const found = await getCollection()
     .find({ _id: { $in: ids } }, WITHOUT_DATA)
     .toArray();
-  return ids.map((id) => found.find((sticker) => sticker._id.equals(id))).filter(Boolean);
+  return ids.map((id) => found.find((sticker) => sticker._id.equals(id))).filter((sticker) => sticker !== undefined);
 }
 
 export async function getStickerData(id: ObjectId): Promise<Buffer | null> {

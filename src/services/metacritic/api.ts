@@ -29,7 +29,7 @@ async function metacriticRequest<T>(path: string, params: Record<string, string>
 }
 
 function toNames(items: readonly MetacriticNamedResponse[] | undefined): string[] {
-  return (items ?? []).map((item) => item.name).filter(Boolean);
+  return (items ?? []).map((item) => item.name).filter((name): name is string => !!name);
 }
 
 function toScore(summary: MetacriticScoreSummaryResponse | undefined, defaultMax: number): MetacriticScore {
@@ -79,7 +79,7 @@ export async function getGame(slug: string): Promise<MetacriticGame | null> {
   }
 
   const companies = item.production?.companies ?? [];
-  const companyNames = (typeName: string) => [...new Set(companies.filter((company) => company.typeName === typeName).map((company) => company.name))].filter(Boolean);
+  const companyNames = (typeName: string) => [...new Set(companies.filter((company) => company.typeName === typeName).map((company) => company.name))].filter((name): name is string => !!name);
   const userScore = userScoreResponse?.data?.item;
 
   return {

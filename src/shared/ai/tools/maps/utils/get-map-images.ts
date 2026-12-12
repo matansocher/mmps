@@ -19,17 +19,19 @@ export type MapImagesResult = {
 
 export async function getMapImages(placeName: string): Promise<MapImagesResult> {
   try {
+    const { GOOGLE_MAPS_API_KEY: mapsApiKey, IMGUR_CLIENT_ID: imgurClientId } = env;
+    if (!mapsApiKey || !imgurClientId) throw new Error('GOOGLE_MAPS_API_KEY and IMGUR_CLIENT_ID must be configured');
     const placeInfo = await findPlace(placeName);
     const sanitizedPlaceName = placeName.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();
 
     const mapLocation = placeInfo.useCoordinates && placeInfo.lat !== null && placeInfo.lng !== null ? { lat: placeInfo.lat, lng: placeInfo.lng } : placeInfo.name;
-    const mapUrl = getStaticMapUrl(mapLocation, env.GOOGLE_MAPS_API_KEY, { size: '1280x720', zoom: 16, scale: 1, label: 'A' });
+    const mapUrl = getStaticMapUrl(mapLocation, mapsApiKey, { size: '1280x720', zoom: 16, scale: 1, label: 'A' });
 
     let mapImageUrl: string | undefined;
     try {
       const mapImagePath = path.join(LOCAL_FILES_PATH, `map_${sanitizedPlaceName}_${new Date().getTime()}.png`);
       await downloadImage(mapUrl, mapImagePath);
-      mapImageUrl = await imgurUploadImage(env.IMGUR_CLIENT_ID, mapImagePath);
+      mapImageUrl = await imgurUploadImage(imgurClientId, mapImagePath);
       deleteFile(mapImagePath);
     } catch (err) {
       mapImageUrl = undefined;
@@ -42,6 +44,6 @@ export async function getMapImages(placeName: string): Promise<MapImagesResult> 
     return { success: true, placeName, placeInfo, mapImageUrl };
   } catch (err) {
     logger.error(`Error getting map images: ${getErrorMessage(err)}`);
-    return { success: false, placeName, error: err.message || 'Unknown error occurred' };
+    return { success: false, placeName, error: getErrorMessage(err) || 'Unknown error occurred' };
   }
 }

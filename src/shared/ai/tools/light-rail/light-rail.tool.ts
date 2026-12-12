@@ -44,7 +44,8 @@ const schema = z.object({
   limit: z.number().int().min(1).max(10).optional().describe('How many upcoming departures to return (default 5)'),
 });
 
-type StationResolution = { readonly station?: LightRailStation; readonly error?: Record<string, unknown> };
+type ResolutionError = { readonly error: Record<string, unknown> };
+type StationResolution = { readonly station: LightRailStation; readonly error?: undefined } | ResolutionError;
 
 function resolveStation(stations: readonly LightRailStation[], query: string, role: 'from' | 'to'): StationResolution {
   const matches = findLightRailStations(stations, query);
@@ -68,11 +69,11 @@ function buildGoogleMapsWalkingUrl(origin: GeoPoint, station: LightRailStation):
 }
 
 async function nearestStation(timetable: LightRailTimetable, { place, lat, lon }: z.infer<typeof schema>) {
-  const hasPoint = typeof lat === 'number' && typeof lon === 'number';
-  if (!hasPoint && !place?.trim()) {
+  const point = typeof lat === 'number' && typeof lon === 'number' ? { lat, lon } : undefined;
+  if (!point && !place?.trim()) {
     return { error: 'Provide a place or lat/lon for nearest_station' };
   }
-  const result = hasPoint ? await findLightRailStationsNearPoint(timetable.stations, { lat, lon }) : await findLightRailStationsNearPlace(timetable.stations, place);
+  const result = point ? await findLightRailStationsNearPoint(timetable.stations, point) : place && (await findLightRailStationsNearPlace(timetable.stations, place));
   if (!result) {
     return { error: `Could not find the place "${place}"` };
   }
@@ -105,9 +106,9 @@ function stationMap(timetable: LightRailTimetable) {
   };
 }
 
-type ResolvedTrip = { readonly origin?: LightRailStation; readonly destination?: LightRailStation; readonly error?: Record<string, unknown> };
+type ResolvedTrip = { readonly origin: LightRailStation; readonly destination?: LightRailStation; readonly error?: undefined };
 
-function resolveTrip(timetable: LightRailTimetable, { action, from, to }: z.infer<typeof schema>): ResolvedTrip {
+function resolveTrip(timetable: LightRailTimetable, { action, from, to }: z.infer<typeof schema>): ResolvedTrip | ResolutionError {
   if (!from || (!to && action === 'last_train')) {
     return { error: { error: `${action === 'last_train' ? 'Both from and to are' : 'from is'} required for ${action ?? 'departures'}` } };
   }
@@ -194,6 +195,9 @@ async function lastTrain(timetable: LightRailTimetable, input: z.infer<typeof sc
     return trip.error;
   }
   const { origin, destination } = trip;
+  if (!destination) {
+    return { error: 'Both from and to are required for last_train' };
+  }
 
   const nowLocal = toZonedTime(new Date(), DEFAULT_TIMEZONE);
   const serviceDate = input.date ?? getServiceDate(nowLocal);

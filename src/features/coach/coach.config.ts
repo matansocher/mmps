@@ -1,7 +1,7 @@
 import { MMPS_BASE_URL } from '@core/config';
 import type { TelegramBotConfig } from '@services/telegram';
 
-export const BOT_CONFIG: TelegramBotConfig = {
+export const BOT_CONFIG = {
   id: 'COACH',
   name: 'Coach Bot ⚽️',
   token: 'COACH_TELEGRAM_BOT_TOKEN',
@@ -13,7 +13,7 @@ export const BOT_CONFIG: TelegramBotConfig = {
     ACTIONS: { command: '/actions', description: '⚙️ פעולות ⚙️' },
   },
   keyboardOptions: ['היום', 'מחר', 'מחרתיים', 'אתמול'],
-};
+} satisfies TelegramBotConfig;
 
 export const ANALYTIC_EVENT_NAMES = {
   START: 'START',

@@ -2,6 +2,7 @@ import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { DEFAULT_TIMEZONE } from '@core/config';
 import { MY_USER_ID } from '@core/config';
+import { getErrorMessage } from '@core/utils';
 import { handleCompleteReminder, handleCreateReminder, handleDeleteReminder, handleEditReminder, handleListReminders, handleSnoozeReminder } from './utils';
 
 const schema = z.object({
@@ -39,7 +40,7 @@ async function runner({ action, message, dueDate, reminderId, snoozeMinutes = 60
         return JSON.stringify({ success: false, error: `Unknown action: ${action}` });
     }
   } catch (err) {
-    return JSON.stringify({ success: false, error: `Failed to ${action} reminder: ${err.message}` });
+    return JSON.stringify({ success: false, error: `Failed to ${action} reminder: ${getErrorMessage(err)}` });
   }
 }
 

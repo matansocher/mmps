@@ -1,6 +1,6 @@
 import type { TelegramBotConfig } from '@services/telegram';
 
-export const BOT_CONFIG: TelegramBotConfig = {
+export const BOT_CONFIG = {
   id: 'WOLT',
   name: 'Wolt Bot 🍔',
   token: 'WOLT_TELEGRAM_BOT_TOKEN',
@@ -11,7 +11,7 @@ export const BOT_CONFIG: TelegramBotConfig = {
     LIST: { command: '/list', description: '🩵 רשימת ההתראות הפתוחות 🩵' },
     CONTACT: { command: '/contact', description: '📬 צור קשר 📬' },
   },
-};
+} satisfies TelegramBotConfig;
 
 export const INLINE_KEYBOARD_SEPARATOR = ' - ';
 
@@ -80,7 +80,7 @@ export const CITIES_SLUGS_SUPPORTED = ['tel-aviv', 'hasharon', 'petah-tikva'];
 // tel-aviv - TLV - Herzliya area
 // yokneam - Yokneam - Tivon area
 
-export const HOUR_OF_DAY_TO_REFRESH_MAP = {
+export const HOUR_OF_DAY_TO_REFRESH_MAP: Readonly<Record<number, number>> = {
   0: SECONDS_BETWEEN_RESTAURANTS_REFRESH_OPTIONS.SLOW,
   1: SECONDS_BETWEEN_RESTAURANTS_REFRESH_OPTIONS.SLOW,
   2: SECONDS_BETWEEN_RESTAURANTS_REFRESH_OPTIONS.SLOW,

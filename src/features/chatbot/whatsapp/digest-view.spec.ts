@@ -53,9 +53,9 @@ describe('WhatsApp digest interaction', () => {
     const ctx = makeCtx();
     await callback(ctx, `wd:${id}:p:1`);
     const replyTo = (text: string, prompt: string) => handleDigestTimeReply(Object.assign(ctx, { message: { text, reply_to_message: { from: ctx.me, text: prompt } } }) as unknown as Context);
-    await replyTo('yesterday', ctx.reply.mock.lastCall[0]);
-    await replyTo('2099-12-07 17:00', ctx.reply.mock.lastCall[0]);
-    const [preview, options] = ctx.reply.mock.lastCall;
+    await replyTo('yesterday', ctx.reply.mock.lastCall?.[0]);
+    await replyTo('2099-12-07 17:00', ctx.reply.mock.lastCall?.[0]);
+    const [preview, options] = ctx.reply.mock.lastCall ?? [];
     expect(preview).toContain('2099-12-07 17:00');
     expect(createReminder).not.toHaveBeenCalled();
     const confirm = options.reply_markup.inline_keyboard[0][0].callback_data;

@@ -34,7 +34,7 @@ describe('trainer exercise repository', () => {
       const exercise = await getTodayExercise(123);
 
       expect(exercise).not.toBeNull();
-      expect(exercise.chatId).toBe(123);
+      expect(exercise?.chatId).toBe(123);
     });
 
     it('should return null if no exercise today', async () => {

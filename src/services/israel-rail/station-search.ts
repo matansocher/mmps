@@ -33,8 +33,9 @@ export function findStations(query: string): RailStation[] {
   }
 
   const aliasId = STATION_ALIASES[normalized];
-  if (aliasId) {
-    return [getStationById(aliasId)];
+  const aliased = aliasId ? getStationById(aliasId) : undefined;
+  if (aliased) {
+    return [aliased];
   }
 
   const exact = SEARCHABLE_STATIONS.find(({ names }) => names.includes(normalized));

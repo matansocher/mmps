@@ -57,6 +57,7 @@ function encrypt(key: Buffer, id: string, value: unknown): string {
 }
 
 function decrypt(key: Buffer, record: AuthRecord) {
+  if (!record.data) throw new Error(`WhatsApp auth record ${record._id} has no data`);
   const data = Buffer.from(record.data, 'base64');
   const decipher = createDecipheriv('aes-256-gcm', key, data.subarray(0, 12));
   decipher.setAAD(Buffer.from(record._id));
@@ -177,8 +178,10 @@ async function acquire(pairing: boolean, onLeaseLost: () => void) {
           check();
           const values: Record<string, SignalDataTypeMap[T]> = Object.create(null);
           for (const entry of found) {
+            const name = names.get(entry._id);
+            if (name === undefined) continue;
             const value = decrypt(key, entry);
-            values[names.get(entry._id)] = category === 'app-state-sync-key' ? proto.Message.AppStateSyncKeyData.fromObject(value) : value;
+            values[name] = category === 'app-state-sync-key' ? proto.Message.AppStateSyncKeyData.fromObject(value) : value;
           }
           return values;
         },

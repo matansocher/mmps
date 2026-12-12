@@ -1,5 +1,6 @@
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
+import { getErrorMessage } from '@core/utils';
 import { handleAdd, handleList, handleRemove, handleSuggest } from './utils';
 
 const schema = z.object({
@@ -22,7 +23,7 @@ async function runner({ action, name }: z.infer<typeof schema>): Promise<string>
         return JSON.stringify({ success: false, error: `Unknown action: ${action}` });
     }
   } catch (err) {
-    return JSON.stringify({ success: false, error: `Failed to ${action}: ${err.message}` });
+    return JSON.stringify({ success: false, error: `Failed to ${action}: ${getErrorMessage(err)}` });
   }
 }
 

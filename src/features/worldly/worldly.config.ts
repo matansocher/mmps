@@ -6,7 +6,7 @@ import { worldlyText } from './language';
 export const GLOBE_APP_PATH = '/earth';
 export const GLOBE_APP_URL = `${MMPS_BASE_URL}${GLOBE_APP_PATH}`;
 
-export const BOT_CONFIG: TelegramBotConfig = {
+export const BOT_CONFIG = {
   id: 'WORLDLY',
   name: 'Worldly Bot 🌍',
   token: 'WORLDLY_TELEGRAM_BOT_TOKEN',
@@ -22,7 +22,7 @@ export const BOT_CONFIG: TelegramBotConfig = {
     LOGIC: { command: '/logic', description: worldlyText().commands.LOGIC },
     ACTIONS: { command: '/actions', description: worldlyText().commands.ACTIONS },
   },
-};
+} satisfies TelegramBotConfig;
 
 export const ANALYTIC_EVENT_NAMES = {
   START: 'START',
@@ -63,7 +63,8 @@ export enum BOT_ACTIONS {
 export const INLINE_KEYBOARD_SEPARATOR = '|';
 
 export function getWorldlyCommands(language: WorldlyLanguage = 'en') {
-  return Object.entries(BOT_CONFIG.commands)
+  const commands: NonNullable<TelegramBotConfig['commands']> = BOT_CONFIG.commands;
+  return Object.entries(commands)
     .filter(([, config]) => !config.hide)
     .map(([key, config]) => ({ command: config.command.replace('/', ''), description: worldlyText(language).commands[key as keyof ReturnType<typeof worldlyText>['commands']] }));
 }

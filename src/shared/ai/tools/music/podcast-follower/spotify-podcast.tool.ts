@@ -1,6 +1,7 @@
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { MY_USER_ID } from '@core/config';
+import { getErrorMessage } from '@core/utils';
 import { handleListSubscriptions, handleSearch, handleSubscribe, handleUnsubscribe } from './utils';
 
 const chatId = MY_USER_ID;
@@ -30,7 +31,7 @@ async function runner({ action, query, showId }: z.infer<typeof schema>): Promis
         return JSON.stringify({ success: false, error: `Unknown action: ${action}` });
     }
   } catch (err) {
-    return JSON.stringify({ success: false, error: `Failed to ${action}: ${err.message}` });
+    return JSON.stringify({ success: false, error: `Failed to ${action}: ${getErrorMessage(err)}` });
   }
 }
 

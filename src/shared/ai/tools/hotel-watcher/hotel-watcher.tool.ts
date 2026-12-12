@@ -65,8 +65,8 @@ async function handleRemove({ url, hotelId, checkinDate, checkoutDate }: RemoveP
   if (url) {
     const parsed = parseBookingUrl(url);
     hotelId = parsed.hotelId;
-    checkinDate = parsed.checkinDate;
-    checkoutDate = parsed.checkoutDate;
+    checkinDate = parsed.checkinDate ?? undefined;
+    checkoutDate = parsed.checkoutDate ?? undefined;
   }
 
   if (!hotelId || !checkinDate || !checkoutDate) {

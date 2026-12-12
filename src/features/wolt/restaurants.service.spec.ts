@@ -54,15 +54,15 @@ describe('RestaurantsService', () => {
 
   it('should answer from a stale list and refresh in the background when allowed', async () => {
     vi.advanceTimersByTime(TOO_OLD_LIST_THRESHOLD_MS + 1);
-    let resolveRefresh: (value: Awaited<ReturnType<typeof getRestaurantsList>>) => void;
-    getList.mockReturnValueOnce(new Promise((resolve) => (resolveRefresh = resolve)));
+    const pending: { resolve?: (value: Awaited<ReturnType<typeof getRestaurantsList>>) => void } = {};
+    getList.mockReturnValueOnce(new Promise((resolve) => (pending.resolve = resolve)));
 
     const stale = await service.getRestaurants({ allowStale: true });
 
     expect(stale.map((r) => r.name).sort()).toEqual(['A', 'B']);
     expect(getList).toHaveBeenCalledTimes(2);
 
-    resolveRefresh({ restaurants: [restaurant('C', 'tel-aviv')], failedAreas: [] });
+    pending.resolve?.({ restaurants: [restaurant('C', 'tel-aviv')], failedAreas: [] });
     await vi.waitFor(async () => expect((await service.getRestaurants({ allowStale: true })).map((r) => r.name)).toEqual(['C']));
   });
 

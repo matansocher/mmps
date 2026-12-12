@@ -43,7 +43,7 @@ export function digestScreen(view: DigestView, mode: 'a' | 'r' = 'a', page = 0, 
 export async function handleDigestCallback(ctx: Context) {
   const match = /^wd:([a-f0-9]{24}):([arpc]):(\d+)(?::(\d{4}-\d\d-\d\dT\d\d:\d\d))?$/.exec(ctx.callbackQuery?.data ?? '');
   const view = privateOwner(ctx) && match ? await digestViews().findOne(available(match[1])) : null;
-  if (!view) return ctx.answerCallbackQuery({ text: 'הסיכום אינו זמין.' });
+  if (!match || !view) return ctx.answerCallbackQuery({ text: 'הסיכום אינו זמין.' });
   const [, , mode, raw, selected] = match;
   const index = Number(raw);
   if (mode === 'a' || mode === 'r') {
@@ -91,7 +91,7 @@ export async function handleDigestTimeReply(ctx: Context): Promise<boolean> {
     await ctx.reply('ההצעה אינה זמינה.');
     return true;
   }
-  const localStart = ctx.message.text?.trim().replace(' ', 'T');
+  const localStart = ctx.message?.text?.trim().replace(' ', 'T');
   if (!localStart || !isFutureSuggestion({ ...item, localStart }, now)) {
     await ctx.reply(`${forcePrompt}\nנדרש מועד עתידי. התאריך היום: ${formatInTimeZone(now, DEFAULT_TIMEZONE, 'yyyy-MM-dd')}.\n${item.title}\n#wd:${view._id}:${index}`, {
       reply_markup: { force_reply: true },

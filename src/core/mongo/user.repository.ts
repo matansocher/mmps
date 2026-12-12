@@ -28,7 +28,7 @@ export function createUserRepository(dbName: string) {
   async function getUserDetails(chatId: number): Promise<User | null> {
     try {
       const userCollection = getCollection();
-      return userCollection.findOne({ chatId });
+      return await userCollection.findOne({ chatId });
     } catch (err) {
       logger.error(`getUserDetails - err: ${getErrorMessage(err)}`);
       throw err;

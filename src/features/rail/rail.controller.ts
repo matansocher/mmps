@@ -257,7 +257,8 @@ export class RailController {
     const savedLanguage = await getUserLanguagePreference(chatId);
     const fallbackLanguage = savedLanguage ?? getUserLanguage(ctx.from?.language_code);
     if (await this.isRateLimited(ctx, fallbackLanguage)) return;
-    if (audio?.duration > RAIL_LIMITS.maxVoiceSeconds) {
+    if (!audio) return;
+    if (audio.duration !== undefined && audio.duration > RAIL_LIMITS.maxVoiceSeconds) {
       await ctx.reply(MESSAGES.voiceTooLong[fallbackLanguage]);
       return;
     }
@@ -290,17 +291,18 @@ export class RailController {
     const { chatId, messageId, location, userDetails } = getMessageData(ctx);
     const language = (await getUserLanguagePreference(chatId)) ?? getUserLanguage(ctx.from?.language_code);
     if (location?.lat == null || location?.lon == null) return;
+    const origin = { lat: location.lat, lon: location.lon };
     if (await this.isRateLimited(ctx, language)) return;
 
-    const question = `📍 ${location.lat},${location.lon}`;
+    const question = `📍 ${origin.lat},${origin.lon}`;
     const messageLoader = new MessageLoader(this.bot, chatId, messageId, { reactionEmoji: '⚡' });
     await messageLoader.handleMessageWithLoader(async () => {
       try {
-        const result = await this.railService.findNearestStations(location);
+        const result = await this.railService.findNearestStations(origin);
         const answer = formatNearestStationsMessage(result, language);
         const keyboard = buildNearestStationsKeyboard(result, language);
         await sendRichMessage(this.bot, chatId, answer, keyboard ? { reply_markup: keyboard } : {});
-        await this.railService.rememberLocation(chatId, location, answer);
+        await this.railService.rememberLocation(chatId, origin, answer);
         notifyConversation('LOCATION', question, answer, userDetails);
       } catch (err) {
         this.logger.error(`locationHandler failed: ${getErrorMessage(err)}`);

@@ -12,27 +12,29 @@ const RAPID_API_TIMEOUT_MS = 15_000;
 
 export function getRapidApiHeaders(): Record<string, string> {
   return {
-    'x-rapidapi-key': env.RAPIDAPI_TIKTOK_KEY,
+    'x-rapidapi-key': validateRapidApiKey(),
     'x-rapidapi-host': TIKTOK_API_HOST,
   };
 }
 
 export function getSupadataHeaders(): Record<string, string> {
   return {
-    'x-api-key': env.SUPADATA_API_KEY,
+    'x-api-key': validateSupadataApiKey(),
   };
 }
 
-export function validateRapidApiKey(): void {
+export function validateRapidApiKey(): string {
   if (!env.RAPIDAPI_TIKTOK_KEY) {
     throw new Error('RAPIDAPI_TIKTOK_KEY is not configured. Sign up at https://rapidapi.com');
   }
+  return env.RAPIDAPI_TIKTOK_KEY;
 }
 
-export function validateSupadataApiKey(): void {
+export function validateSupadataApiKey(): string {
   if (!env.SUPADATA_API_KEY) {
     throw new Error('SUPADATA_API_KEY is not configured. Sign up at https://supadata.ai');
   }
+  return env.SUPADATA_API_KEY;
 }
 
 export function getTikTokApiBaseUrl(): string {

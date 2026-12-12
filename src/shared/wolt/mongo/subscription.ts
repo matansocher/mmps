@@ -6,14 +6,13 @@ import { DB_NAME } from './constants';
 const getCollection = () => getMongoCollection<Subscription>(DB_NAME, 'Subscription');
 
 // throws on database errors - an empty list would tell the user they have no alerts
-export async function getActiveSubscriptions(chatId: number = null): Promise<Subscription[]> {
+export async function getActiveSubscriptions(chatId?: number): Promise<Subscription[]> {
   const subscriptionCollection = getCollection();
-  const filter = { isActive: true };
-  if (chatId) filter['chatId'] = chatId;
+  const filter = { isActive: true, ...(chatId && { chatId }) };
   return subscriptionCollection.find(filter).toArray();
 }
 
-export async function getSubscription(chatId: number, restaurant: string): Promise<Subscription> {
+export async function getSubscription(chatId: number, restaurant: string): Promise<Subscription | null> {
   const subscriptionCollection = getCollection();
   const filter = { chatId, restaurant, isActive: true };
   return subscriptionCollection.findOne(filter);
@@ -24,7 +23,7 @@ export async function getSubscriptionById(id: string): Promise<Subscription | nu
   return getCollection().findOne({ _id: new ObjectId(id) });
 }
 
-export async function addSubscription(chatId: number, restaurant: string, restaurantPhoto: string, restaurantId?: string, expiresAt?: Date) {
+export async function addSubscription(chatId: number, restaurant: string, restaurantPhoto: string | undefined, restaurantId?: string, expiresAt?: Date) {
   const subscriptionCollection = getCollection();
   const subscription = {
     chatId,

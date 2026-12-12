@@ -94,7 +94,7 @@ async function handleSearch(gameName?: string): Promise<string> {
 
 async function getMetacriticDetails(slug?: string, gameName?: string): Promise<MetacriticGame | null> {
   try {
-    const targetSlug = slug ?? (await searchGames(gameName, 1))[0]?.slug;
+    const targetSlug = slug ?? (gameName ? (await searchGames(gameName, 1))[0]?.slug : undefined);
     return targetSlug ? await getGame(targetSlug) : null;
   } catch (err) {
     logger.warn(`Metacritic details failed for "${slug ?? gameName}", falling back to IGDB: ${getErrorMessage(err)}`);
@@ -117,7 +117,8 @@ async function handleDetails(gameName?: string, slug?: string, igdbId?: number):
     return JSON.stringify({ success: true, source: 'metacritic', game: formatMetacriticGame(metacriticGame) });
   }
 
-  const [igdbGame] = await searchRatedGames(gameName ?? slug.replace(/-/g, ' '), 1);
+  const query = gameName ?? slug?.replace(/-/g, ' ');
+  const [igdbGame] = query ? await searchRatedGames(query, 1) : [];
   if (!igdbGame) {
     return JSON.stringify({ success: false, error: `No game found matching "${gameName ?? slug}".` });
   }

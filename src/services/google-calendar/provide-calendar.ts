@@ -14,6 +14,9 @@ function createAuth() {
     oauth.setCredentials({ refresh_token: GOOGLE_CALENDAR_REFRESH_TOKEN });
     return oauth;
   }
+  if (!env.GOOGLE_CALENDAR_PRIVATE_KEY) {
+    throw new Error('GOOGLE_CALENDAR_PRIVATE_KEY is not configured');
+  }
   return new google.auth.JWT({
     email: env.GOOGLE_CALENDAR_CLIENT_EMAIL,
     key: env.GOOGLE_CALENDAR_PRIVATE_KEY.replace(/\\n/g, '\n'),

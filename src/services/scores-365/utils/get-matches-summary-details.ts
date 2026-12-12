@@ -6,7 +6,7 @@ const logger = new Logger('Scores365');
 
 export async function getMatchesSummaryDetails(competitions: Competition[], dateString: string): Promise<CompetitionDetails[]> {
   if (!competitions?.length) {
-    return;
+    return [];
   }
   // One slow or failing competition shouldn't drop the whole summary; only fail if all of them do.
   const results = await Promise.allSettled(competitions.map((competition) => getMatchesForCompetition(competition, dateString)));

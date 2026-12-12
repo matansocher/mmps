@@ -14,8 +14,8 @@ export class MessageLoader {
   private readonly bot: Bot;
   private readonly chatId: number;
   private readonly messageId: number;
-  private readonly loaderMessage: string;
-  private readonly reactionEmoji: ReactionTypeEmoji['emoji'];
+  private readonly loaderMessage?: string;
+  private readonly reactionEmoji?: ReactionTypeEmoji['emoji'];
   private readonly loadingAction: string;
 
   private timeoutId?: ReturnType<typeof setTimeout>;

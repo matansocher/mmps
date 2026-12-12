@@ -84,6 +84,7 @@ export class WoltSchedulerService {
       const replyText = ['מצאתי מסעדה שנפתחה! 🍔🍕🍣', name, formatRestaurantDetails(restaurant), 'אפשר להזמין עכשיו! 📱'].filter(Boolean).join('\n');
 
       try {
+        if (!restaurantPhoto) throw new Error('The restaurant has no photo');
         await this.bot.api.sendPhoto(chatId, restaurantPhoto, { reply_markup: keyboard, caption: replyText });
       } catch (err) {
         if (isBotBlocked(err)) throw err;

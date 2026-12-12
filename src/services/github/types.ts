@@ -25,7 +25,7 @@ export type PullRequest = {
 
 export type IssueComment = {
   readonly id: number;
-  readonly body: string;
+  readonly body?: string;
   readonly createdAt: string;
   readonly url: string;
 };

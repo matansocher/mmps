@@ -1,5 +1,5 @@
 import { TelegramClient } from 'telegram';
-import type { EntityLike } from 'telegram/define';
+import type { Entity, EntityLike } from 'telegram/define';
 import { NewMessage, type NewMessageEvent } from 'telegram/events/index.js';
 import { getErrorMessage, Logger } from '@core/utils';
 import { EXCLUDED_CHANNELS } from '../constants';
@@ -15,7 +15,7 @@ type ListenerOptions = {
 
 export type TelegramMessage = {
   readonly id: string;
-  readonly userId: string;
+  readonly userId?: string;
   readonly channelId: string;
   readonly date: number;
   readonly text: string;
@@ -27,19 +27,18 @@ export type TelegramMessage = {
 
 export type ConversationDetails = {
   readonly id: string;
-  readonly createdDate: number;
-  readonly title: string;
-  readonly firstName: string;
-  readonly lastName: string;
-  readonly userName: string;
-  readonly photo?: string;
+  readonly createdDate: number | null;
+  readonly title: string | null;
+  readonly firstName: string | null;
+  readonly lastName: string | null;
+  readonly userName: string | null;
 };
 
 export type SenderDetails = {
   readonly id: string;
-  readonly firstName: string;
-  readonly lastName: string;
-  readonly userName: string;
+  readonly firstName: string | null;
+  readonly lastName: string | null;
+  readonly userName: string | null;
 };
 
 function extractMessageData(event: NewMessageEvent): TelegramMessage {
@@ -56,12 +55,23 @@ function extractMessageData(event: NewMessageEvent): TelegramMessage {
   }
 
   return {
-    id: (message.id ?? null).toString(),
-    userId: (message.senderId ?? null)?.toString(),
+    id: message.id.toString(),
+    userId: message.senderId?.toString(),
     channelId: peerId,
-    date: message.date ?? null,
-    text: message.text ?? null,
+    date: message.date,
+    text: message.text,
     isVoice: (message.media as any)?.voice ?? false,
+  };
+}
+
+function toConversationDetails(entity: Entity): ConversationDetails {
+  return {
+    id: entity.id.toString(),
+    createdDate: 'date' in entity ? entity.date : null,
+    title: 'title' in entity ? entity.title : null,
+    firstName: 'firstName' in entity ? (entity.firstName ?? null) : null,
+    lastName: 'lastName' in entity ? (entity.lastName ?? null) : null,
+    userName: 'username' in entity ? (entity.username ?? null) : null,
   };
 }
 
@@ -70,15 +80,7 @@ export async function getConversationDetails(telegramClient: TelegramClient, ent
     logger.error(`Failed to get conversation details for entity ${entityId}: ${getErrorMessage(err)}`);
     return null;
   });
-  return {
-    id: (entity?.id ?? null).toString(),
-    createdDate: entity?.date ?? null,
-    title: entity?.title ?? null,
-    firstName: entity?.firstName ?? null,
-    lastName: entity?.lastName ?? null,
-    userName: entity?.username ?? null,
-    photo: null,
-  };
+  return entity && toConversationDetails(entity);
 }
 
 async function getSenderDetails(telegramClient: TelegramClient, userId: string): Promise<SenderDetails | null> {
@@ -87,12 +89,8 @@ async function getSenderDetails(telegramClient: TelegramClient, userId: string):
     return null;
   });
   if (!user) return null;
-  return {
-    id: (user.id ?? null).toString(),
-    firstName: user.firstName ?? null,
-    lastName: user.lastName ?? null,
-    userName: user.username ?? null,
-  };
+  const { id, firstName, lastName, userName } = toConversationDetails(user);
+  return { id, firstName, lastName, userName };
 }
 
 type ListenCallback = (message: TelegramMessage, details: ConversationDetails, sender: SenderDetails | null) => void | Promise<void>;
@@ -119,7 +117,7 @@ export async function listen({ conversationsIds = [], includeOutgoing = false }:
 
         const channelId = messageData.channelId;
         const userId = messageData.userId;
-        if (conversationsIds.length && !conversationsIds.includes(channelId) && !conversationsIds.includes(userId)) {
+        if (conversationsIds.length && !conversationsIds.includes(channelId) && !(userId && conversationsIds.includes(userId))) {
           logger.debug(`Filtered out message: channelId=${channelId} userId=${userId} (not in conversationsIds)`);
           return;
         }
@@ -130,19 +128,8 @@ export async function listen({ conversationsIds = [], includeOutgoing = false }:
           logger.warn('No entityId found in message');
           return;
         }
-        const chatAny = chat as any;
-        const channelDetails = chat
-          ? {
-              id: chat.id.toString(),
-              createdDate: chatAny.date ?? null,
-              title: chatAny.title ?? null,
-              firstName: chatAny.firstName ?? null,
-              lastName: chatAny.lastName ?? null,
-              userName: chatAny.username ?? null,
-              photo: null,
-            }
-          : await getConversationDetails(telegramClient, entityId);
-        if (!channelDetails?.id || channelDetails.id === 'null') {
+        const channelDetails = chat ? toConversationDetails(chat) : await getConversationDetails(telegramClient, entityId);
+        if (!channelDetails?.id) {
           logger.warn(`No conversation details found for channelId: ${channelId}, userId: ${userId}`);
           return;
         }

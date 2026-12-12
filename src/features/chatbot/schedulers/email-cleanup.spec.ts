@@ -194,8 +194,8 @@ describe('emailCleanup()', () => {
     expect(sendShortenedMessage).not.toHaveBeenCalled();
   });
 
-  test.each([{ emails: [] }, { emails: undefined }])('should do nothing for an empty inbox $emails', async ({ emails }) => {
-    vi.mocked(fetchUserEmails).mockResolvedValue(emails);
+  test('should do nothing for an empty inbox', async () => {
+    vi.mocked(fetchUserEmails).mockResolvedValue([]);
 
     await emailCleanup(bot, chatbotService);
 

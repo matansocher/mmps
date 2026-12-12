@@ -1,6 +1,7 @@
+import { getErrorMessage } from '@core/utils';
 import { getActiveSubscriptionsByChatId, getSubscription, removeSubscription } from '@shared/spotify-follower';
 
-export async function handleUnsubscribe(chatId: number, showIdentifier: string): Promise<string> {
+export async function handleUnsubscribe(chatId: number, showIdentifier?: string): Promise<string> {
   if (!showIdentifier) {
     return JSON.stringify({ success: false, error: 'showId or podcast name is required for unsubscribe action' });
   }
@@ -27,6 +28,6 @@ export async function handleUnsubscribe(chatId: number, showIdentifier: string):
 
     return JSON.stringify({ success: true, message: `Successfully unsubscribed from "${subscription.showName}"` });
   } catch (err) {
-    return JSON.stringify({ success: false, error: `Failed to unsubscribe: ${err.message}` });
+    return JSON.stringify({ success: false, error: `Failed to unsubscribe: ${getErrorMessage(err)}` });
   }
 }

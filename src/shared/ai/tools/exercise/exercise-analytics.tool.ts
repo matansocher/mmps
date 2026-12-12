@@ -16,6 +16,7 @@ const logger = new Logger('ai:tool:exercise-analytics');
 async function createCelebrationImageUrl(prompt: string): Promise<string | undefined> {
   const imagePath = path.join(LOCAL_FILES_PATH, `exercise_record_${Date.now()}.png`);
   try {
+    if (!env.IMGUR_CLIENT_ID) throw new Error('IMGUR_CLIENT_ID is not configured');
     await fs.writeFile(imagePath, await createImage(prompt));
     return await imgurUploadImage(env.IMGUR_CLIENT_ID, imagePath);
   } catch (err) {
@@ -137,7 +138,7 @@ async function runner({ action }: z.infer<typeof schema>) {
         return JSON.stringify({ error: 'Invalid action' });
     }
   } catch (err) {
-    return JSON.stringify({ error: `Failed to generate analytics: ${err.message}` });
+    return JSON.stringify({ error: `Failed to generate analytics: ${getErrorMessage(err)}` });
   }
 }
 

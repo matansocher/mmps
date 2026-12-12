@@ -12,12 +12,13 @@ async function pairSocket(auth: WhatsAppAuth, signal: AbortSignal, phone?: strin
   let opened = false;
   let failed = false;
   let codeRequested = false;
-  let stop: () => void;
+  let onSocketCloseError: (err: unknown) => void = () => {};
+  const stop = () => {
+    void socket.end(undefined).catch((err) => onSocketCloseError(err));
+  };
   try {
     return await new Promise<'open' | 'restart'>((resolve, reject) => {
-      stop = () => {
-        void socket.end(undefined).catch(reject);
-      };
+      onSocketCloseError = reject;
       signal.addEventListener('abort', stop, { once: true });
       socket.ev.on('creds.update', () => {
         void auth.saveCreds().catch(() => {

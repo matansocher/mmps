@@ -16,7 +16,7 @@ export async function addExercise(chatId: number): Promise<InsertOneResult<Exerc
   return exerciseCollection.insertOne(exercise);
 }
 
-export async function getTodayExercise(chatId: number): Promise<Exercise> {
+export async function getTodayExercise(chatId: number): Promise<Exercise | null> {
   const exerciseCollection = getCollection();
   const now = new Date();
   const filter = { chatId, createdAt: { $gte: getStartOfDay(now), $lt: getStartOfDay(now, 1) } };

@@ -34,14 +34,16 @@ export function selectSportsCalendarMatches(matches: UpcomingMatch[], table: Com
       const awayStanding = standingsByTeam.get(match.awayTeam.id);
       if (
         match.competitionId === SPORTS_CALENDAR_COMPETITION_IDS.israeliPremierLeague &&
-        homeStanding?.position <= 2 &&
-        awayStanding?.position <= 2 &&
+        homeStanding &&
+        awayStanding &&
+        homeStanding.position <= 2 &&
+        awayStanding.position <= 2 &&
         Math.abs(homeStanding.points - awayStanding.points) <= 3 &&
         match.remainingHomeMatches <= 5 &&
         match.remainingAwayMatches <= 5
       ) {
         category = 'title-decider';
-      } else if (match.competitionId === SPORTS_CALENDAR_COMPETITION_IDS.israeliPremierLeague && homeStanding?.position <= 4 && awayStanding?.position <= 4) {
+      } else if (match.competitionId === SPORTS_CALENDAR_COMPETITION_IDS.israeliPremierLeague && homeStanding && awayStanding && homeStanding.position <= 4 && awayStanding.position <= 4) {
         category = 'israeli-top-four';
       } else {
         return [];

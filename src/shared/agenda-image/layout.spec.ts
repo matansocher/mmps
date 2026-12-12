@@ -74,6 +74,6 @@ describe('generateAgendaImage()', () => {
   test('should render a png', () => {
     const image = generateAgendaImage([timed('A', '2025-06-10T09:00:00+03:00', '2025-06-10T10:00:00+03:00')], { language: 'he' });
 
-    expect(image.subarray(1, 4).toString()).toEqual('PNG');
+    expect(image?.subarray(1, 4).toString()).toEqual('PNG');
   });
 });

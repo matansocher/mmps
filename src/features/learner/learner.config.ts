@@ -1,6 +1,6 @@
 import type { TelegramBotConfig } from '@services/telegram';
 
-export const BOT_CONFIG: TelegramBotConfig = {
+export const BOT_CONFIG = {
   id: 'LEARNER',
   name: 'Learner Bot 📚',
   token: 'LEARNER_TELEGRAM_BOT_TOKEN',
@@ -10,7 +10,7 @@ export const BOT_CONFIG: TelegramBotConfig = {
     APP: { command: '/app', description: '🚀 Open the app' },
     STOP: { command: '/stop', description: '🛑 Stop daily reminders' },
   },
-};
+} satisfies TelegramBotConfig;
 
 export const ANALYTIC_EVENT_NAMES = {
   START: 'START',

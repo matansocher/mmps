@@ -1,6 +1,7 @@
+import { getErrorMessage } from '@core/utils';
 import { getEventBySlug, getEventOutcomes } from '@services/polymarket';
 
-export async function handleEvent(slug: string): Promise<string> {
+export async function handleEvent(slug?: string): Promise<string> {
   if (!slug) {
     return JSON.stringify({ success: false, error: 'Slug is required for event action' });
   }
@@ -49,7 +50,7 @@ export async function handleEvent(slug: string): Promise<string> {
       markets: marketsList,
     });
   } catch (err) {
-    return JSON.stringify({ success: false, error: `Failed to fetch event: ${err.message}` });
+    return JSON.stringify({ success: false, error: `Failed to fetch event: ${getErrorMessage(err)}` });
   }
 }
 

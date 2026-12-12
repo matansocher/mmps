@@ -419,9 +419,11 @@ export class ChatbotController {
   private async photoHandler(ctx: Context): Promise<void> {
     if (this.denyIfNotOwner(ctx)) return;
     const { chatId, photo, text } = getMessageData(ctx);
+    const image = Array.isArray(photo) ? photo.at(-1) : photo;
+    if (!image) return;
 
     await this.runWithLoader(ctx, '👀', async () => {
-      const imageDataUrl = await this.withDownloadedFile(photo[photo.length - 1].file_id, fileToDataUrl);
+      const imageDataUrl = await this.withDownloadedFile(image.file_id, fileToDataUrl);
       const prompt = text?.trim() ? text : 'Please take a look at this image and respond helpfully.';
       await this.replyWithAgent(chatId, withReplyContext(prompt, getReplyContextText(ctx.message)), { images: [imageDataUrl] });
     });
@@ -430,6 +432,7 @@ export class ChatbotController {
   private async audioHandler(ctx: Context): Promise<void> {
     if (this.denyIfNotOwner(ctx)) return;
     const { chatId, audio } = getMessageData(ctx);
+    if (!audio) return;
 
     await this.runWithLoader(ctx, '🤔', async () => {
       const transcribedText = await this.withDownloadedFile(audio.file_id, getTranscriptFromAudio);

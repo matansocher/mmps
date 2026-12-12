@@ -41,6 +41,6 @@ describe('isPointInGeometry()', () => {
     { city: 'Beirut', lat: 33.89, lon: 35.5, expected: false },
   ])('should return $expected for $city against the Worldly Israel border', ({ lat, lon, expected }) => {
     const israel = countries.find(({ alpha2 }) => alpha2 === 'IL');
-    expect(isPointInGeometry(lat, lon, israel.geometry as CountryGeometry)).toEqual(expected);
+    expect(isPointInGeometry(lat, lon, israel?.geometry as CountryGeometry)).toEqual(expected);
   });
 });

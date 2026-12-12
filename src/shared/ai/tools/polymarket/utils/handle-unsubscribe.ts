@@ -1,8 +1,9 @@
+import { getErrorMessage } from '@core/utils';
 import { extractSlugFromUrl } from '@services/polymarket';
 import { getActiveSubscriptionsByChatId, getSubscriptionBySlug, removeSubscription } from '@shared/polymarket-follower';
 import { checkAndCleanExpiredSubscriptions } from './check-expired-subscriptions';
 
-export async function handleUnsubscribe(chatId: number, marketIdentifier: string): Promise<string> {
+export async function handleUnsubscribe(chatId: number, marketIdentifier?: string): Promise<string> {
   if (!marketIdentifier) {
     return JSON.stringify({ success: false, error: 'Market identifier (URL or slug) is required for unsubscribe action' });
   }
@@ -42,6 +43,6 @@ export async function handleUnsubscribe(chatId: number, marketIdentifier: string
       expiredSubscriptions,
     });
   } catch (err) {
-    return JSON.stringify({ success: false, error: `Failed to unsubscribe: ${err.message}` });
+    return JSON.stringify({ success: false, error: `Failed to unsubscribe: ${getErrorMessage(err)}` });
   }
 }

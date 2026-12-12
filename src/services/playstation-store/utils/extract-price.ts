@@ -138,11 +138,11 @@ export function extractDefaultProductId(caches: readonly PsStoreCache[]): string
 export function extractGameName(caches: readonly PsStoreCache[]): string | null {
   const concept = findEntry(caches, (entry) => entry.__typename === 'Concept' && typeof entry.name === 'string');
   if (concept) {
-    return concept.entry.name;
+    return concept.entry.name ?? null;
   }
 
   const product = findEntry(caches, (entry) => entry.__typename === 'Product' && typeof entry.name === 'string');
-  return product ? product.entry.name : null;
+  return product?.entry.name ?? null;
 }
 
 // Reads the name of one exact edition. A concept page names the franchise ("Call of Duty®"), which is
@@ -157,7 +157,7 @@ export function extractProductName(caches: readonly PsStoreCache[], productId: s
 export function extractConceptId(caches: readonly PsStoreCache[]): string | null {
   const byTypename = findEntry(caches, (entry) => entry.__typename === 'Concept' && typeof entry.id === 'string');
   if (byTypename) {
-    return byTypename.entry.id;
+    return byTypename.entry.id ?? null;
   }
 
   const byKey = findEntry(caches, (_entry, key) => key.startsWith(CONCEPT_REF_PREFIX));

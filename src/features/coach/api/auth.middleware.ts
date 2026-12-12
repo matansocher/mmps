@@ -13,8 +13,10 @@ export type CoachAuthUser = {
 
 const logger = new Logger('coach:api:auth');
 
-export function getCoachUser(req: Request): CoachAuthUser | undefined {
-  return (req as Request & { coachUser?: CoachAuthUser }).coachUser;
+export function getCoachUser(req: Request): CoachAuthUser {
+  const user = (req as Request & { coachUser?: CoachAuthUser }).coachUser;
+  if (!user) throw new Error('Coach user is missing, the route is not behind coachAuthMiddleware');
+  return user;
 }
 
 function assignCoachUser(req: Request, user: CoachAuthUser): void {

@@ -19,7 +19,7 @@ function restaurantsResponse(slug: string) {
 }
 
 function slugFromUrl(url: string): string {
-  return LAT_TO_SLUG[new URL(url).searchParams.get('lat')];
+  return LAT_TO_SLUG[`${new URL(url).searchParams.get('lat')}`];
 }
 
 describe('getRestaurantsList()', () => {

@@ -79,19 +79,19 @@ export type UpcomingMatch = {
 };
 
 export type CompetitionTableDetails = {
-  readonly competition: Competition & { icon: string };
+  readonly competition: Competition;
   readonly competitionTable: CompetitionTableRow[];
 };
 
 export type CompetitionTableZone = {
   readonly name: string;
-  readonly color: string;
+  readonly color?: string;
 };
 
 export type CompetitionTableRow = {
   readonly competitor: Competitor;
   readonly points: number;
-  readonly gamesPlayed: number;
+  readonly gamesPlayed?: number;
   readonly position?: number;
   readonly gamesWon?: number;
   readonly gamesDrawn?: number;

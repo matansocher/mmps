@@ -1,9 +1,10 @@
+import { getErrorMessage } from '@core/utils';
 import { getShow, getShowEpisodes, getSpotifyAccessToken } from '@services/spotify';
 import { createSubscription, getSubscription } from '@shared/spotify-follower';
 
 const MARKET = 'IL';
 
-export async function handleSubscribe(chatId: number, showId: string): Promise<string> {
+export async function handleSubscribe(chatId: number, showId?: string): Promise<string> {
   if (!showId) {
     return JSON.stringify({ success: false, error: 'showId is required for subscribe action. Use the search action first to find a show id.' });
   }
@@ -35,6 +36,6 @@ export async function handleSubscribe(chatId: number, showId: string): Promise<s
       show: { id: showId, name: show.name, publisher: show.publisher, latestEpisode: latestEpisode?.name ?? null },
     });
   } catch (err) {
-    return JSON.stringify({ success: false, error: `Failed to subscribe: ${err.message}` });
+    return JSON.stringify({ success: false, error: `Failed to subscribe: ${getErrorMessage(err)}` });
   }
 }

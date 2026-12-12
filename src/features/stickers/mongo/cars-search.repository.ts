@@ -13,5 +13,6 @@ export async function nextCarsSearchCount(phone: string): Promise<number> {
     { $inc: { count: 1 } },
     { upsert: true, returnDocument: 'after' },
   );
+  if (!updated) throw new Error(`Failed to count the cars search of ${phone}`);
   return updated.count;
 }

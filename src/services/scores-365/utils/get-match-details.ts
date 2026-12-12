@@ -6,7 +6,7 @@ import { scores365Get } from './scores-365-get';
 
 const logger = new Logger('Scores365');
 
-export async function getMatchDetails(matchId: number): Promise<MatchDetails> {
+export async function getMatchDetails(matchId: number): Promise<MatchDetails | null> {
   try {
     const queryParams = {
       appTypeId: `${APP_TYPE_ID}`,

@@ -6,7 +6,7 @@ export type WoltRestaurant = {
   readonly isOnline: boolean;
   readonly slug: string;
   readonly area: string;
-  readonly photo: string;
+  readonly photo?: string;
   readonly link: string;
   readonly tags?: ReadonlyArray<string>;
   readonly priceRange?: number; // 1-4
@@ -26,10 +26,10 @@ export type Subscription = {
   readonly chatId: number;
   readonly restaurant: string;
   readonly restaurantId?: string; // Wolt venue id - missing on subscriptions created before it was stored
-  readonly restaurantPhoto: string;
+  readonly restaurantPhoto?: string | null;
   readonly isActive: boolean;
   readonly isSuccess: boolean;
   readonly finishedAt: Date;
   readonly createdAt: Date;
-  readonly expiresAt?: Date; // missing on subscriptions created before extensions, which expire SUBSCRIPTION_EXPIRATION_HOURS after createdAt
+  readonly expiresAt?: Date | null; // missing or null on subscriptions created before extensions, which expire SUBSCRIPTION_EXPIRATION_HOURS after createdAt
 };

@@ -64,7 +64,7 @@ const EARLIER_FINISHED = makeGame(2, '2026-10-17T19:00:00+03:00', 4);
 const TOMORROW_SCHEDULED = makeGame(3, '2026-10-18T20:00:00+03:00', 2);
 const TODAY_LIVE = makeGame(4, '2026-10-18T00:30:00+03:00', 3);
 
-function mockGamesByDay(byDay: Record<string, ScoresGame[]>) {
+function mockGamesByDay(byDay: Readonly<Record<string, ScoresGame[] | undefined>>) {
   vi.mocked(getGamesByDate).mockImplementation(async ({ date }) => byDay[format(date, 'yyyy-MM-dd')] ?? []);
 }
 

@@ -13,7 +13,8 @@ export function findRailTripInterchanges(railStations: readonly RailStationWithL
         .sort((a, b) => a.straightLineMeters - b.straightLineMeters);
       return nearest ? { railStation, ...nearest } : undefined;
     })
-    .filter((candidate) => candidate && candidate.straightLineMeters <= maxMeters)
+    .filter((candidate) => candidate !== undefined)
+    .filter(({ straightLineMeters }) => straightLineMeters <= maxMeters)
     .map(({ railStation, lightRailStation, straightLineMeters }) => {
       const { meters, minutes } = estimateWalkingRoute(straightLineMeters);
       return { lightRailStation, railStation, straightLineMeters, walkingMeters: meters, walkingMinutes: minutes };

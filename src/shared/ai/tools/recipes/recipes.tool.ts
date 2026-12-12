@@ -1,5 +1,6 @@
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
+import { getErrorMessage } from '@core/utils';
 import { getRecipeItem, getRecipesList } from './utils';
 
 const schema = z.object({
@@ -20,7 +21,7 @@ async function runner({ action, recipeId, chatId }: z.infer<typeof schema>) {
 
     return 'Invalid action specified';
   } catch (error) {
-    return `Error fetching recipes: ${error.message}`;
+    return `Error fetching recipes: ${getErrorMessage(error)}`;
   }
 }
 

@@ -11,7 +11,7 @@ type SendMessageOptions = {
   readonly message: string;
 };
 
-export async function sendMessage({ name, number, message }: SendMessageOptions): Promise<{ peer: Peer; id: number }> {
+export async function sendMessage({ name, number, message }: SendMessageOptions): Promise<{ peer: Peer; id: number } | undefined> {
   try {
     const telegramClient = await provideTelegramClient();
     const result = await telegramClient.invoke(

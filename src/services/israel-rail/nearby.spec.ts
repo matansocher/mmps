@@ -55,7 +55,7 @@ describe('findRailStationsNearPlace()', () => {
     vi.mocked(searchPlaces).mockResolvedValue([{ name: 'Azrieli Mall', address: 'Derech Menachem Begin 132, Tel Aviv', lat: 32.0745, lng: 34.7925 }] as Awaited<ReturnType<typeof searchPlaces>>);
     vi.mocked(getWalkingRoutes).mockResolvedValue(null);
     const result = await findRailStationsNearPlace('קניון עזריאלי');
-    expect(result.origin).toEqual({ lat: 32.0745, lon: 34.7925, label: 'Azrieli Mall, Derech Menachem Begin 132, Tel Aviv' });
-    expect(result.stations[0].station.id).toEqual(4600);
+    expect(result?.origin).toEqual({ lat: 32.0745, lon: 34.7925, label: 'Azrieli Mall, Derech Menachem Begin 132, Tel Aviv' });
+    expect(result?.stations[0].station.id).toEqual(4600);
   });
 });

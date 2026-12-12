@@ -9,7 +9,7 @@ const logger = new Logger('github:list-workflow-runs');
 const DEFAULT_LIMIT = 5;
 const MAX_LIMIT = 20;
 
-type RunStatus = Parameters<ReturnType<typeof getOctokit>['actions']['listWorkflowRunsForRepo']>[0]['status'];
+type RunStatus = NonNullable<Parameters<ReturnType<typeof getOctokit>['actions']['listWorkflowRunsForRepo']>[0]>['status'];
 
 export async function listWorkflowRuns({ workflow, branch, status, limit }: ListWorkflowRunsInput = {}): Promise<GitHubServiceResponse<readonly WorkflowRun[]>> {
   try {

@@ -12,10 +12,11 @@ let healthCheckTimer: ReturnType<typeof setInterval>;
 
 export async function provideTelegramClient(): Promise<TelegramClient> {
   if (!client) {
-    const apiId = +env.TELEGRAM_API_ID;
-    const apiHash = env.TELEGRAM_API_HASH;
-    const stringSession = env.TELEGRAM_STRING_SESSION;
-    const newClient = new TelegramClient(new StringSession(stringSession), apiId, apiHash, {
+    const { TELEGRAM_API_ID: apiId, TELEGRAM_API_HASH: apiHash, TELEGRAM_STRING_SESSION: stringSession } = env;
+    if (!apiId || !apiHash || !stringSession) {
+      throw new Error('TELEGRAM_API_ID, TELEGRAM_API_HASH and TELEGRAM_STRING_SESSION must be configured');
+    }
+    const newClient = new TelegramClient(new StringSession(stringSession), +apiId, apiHash, {
       connectionRetries: 5,
       autoReconnect: true,
       floodSleepThreshold: 120,
@@ -23,13 +24,8 @@ export async function provideTelegramClient(): Promise<TelegramClient> {
     });
     newClient.setLogLevel(LogLevel.ERROR);
     try {
-      await newClient.start({
-        phoneNumber: null,
-        password: null,
-        phoneCode: null,
-        onError: (err) => logger.error(`${getErrorMessage(err)}`),
-      });
       await newClient.connect();
+      if (!(await newClient.checkAuthorization())) throw new Error('TELEGRAM_STRING_SESSION is not authorized');
     } catch (err) {
       logger.error(`Failed to connect telegram client: ${getErrorMessage(err)}`);
       // Reset so a later call can retry with a fresh client instead of reusing a broken one.

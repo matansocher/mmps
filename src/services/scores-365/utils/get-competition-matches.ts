@@ -4,7 +4,7 @@ import { APP_TYPE_ID, COUNTRY_ID, LANGUAGE_ID, SCORES_365_API_URL } from '../sco
 import { getMatchDetails } from '../utils';
 import { scores365Get } from './scores-365-get';
 
-export async function getCompetitionMatches(competitionId: number): Promise<CompetitionDetails> {
+export async function getCompetitionMatches(competitionId: number): Promise<CompetitionDetails | null> {
   const queryParams = {
     appTypeId: `${APP_TYPE_ID}`,
     competitions: competitionId.toString(),
@@ -15,7 +15,7 @@ export async function getCompetitionMatches(competitionId: number): Promise<Comp
   const result = await scores365Get(`${SCORES_365_API_URL}/games/current?${new URLSearchParams(queryParams)}`);
   const matchesRes = result?.data?.games || [];
   if (!matchesRes?.length) {
-    return { competition: null, matches: [] };
+    return null;
   }
   const enrichedMatches = await Promise.all(matchesRes.map((matchRes: MatchDetails) => getMatchDetails(matchRes.id)));
   const competitionRes = result.data?.competitions[0];

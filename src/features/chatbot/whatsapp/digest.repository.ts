@@ -16,7 +16,7 @@ export type DigestJob = {
   readonly _id: string;
   readonly expiresAt: Date;
   readonly state: 'idle' | 'building' | 'ready' | 'sending' | 'unknown' | 'accepted';
-  readonly token?: string;
+  readonly token?: string | null;
   readonly changedAt?: Date;
   readonly ids?: string[];
   readonly pages?: BriefingPage[];

@@ -44,9 +44,10 @@ export async function fetchUserEmails(q: string, maxResults: number): Promise<Em
       return [];
     }
 
-    const cleanedEmails = [];
+    const cleanedEmails: Email[] = [];
     for (const message of messages) {
       const details = await gmail.users.messages.get({ userId: 'me', id: message.id as string });
+      if (!details.data.id) continue;
 
       const subject = details.data.payload?.headers?.find((h) => h.name === 'Subject')?.value;
       const from = details.data.payload?.headers?.find((h) => h.name === 'From')?.value;

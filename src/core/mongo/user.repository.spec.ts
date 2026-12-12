@@ -1,4 +1,4 @@
-import type { Collection } from 'mongodb';
+import type { Collection, Document } from 'mongodb';
 import { Logger } from '@core/utils';
 import { getMongoCollection } from './mongo-connection';
 import { createUserRepository } from './user.repository';
@@ -23,7 +23,7 @@ describe('createUserRepository()', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(getMongoCollection).mockImplementation(<T>() => ({ findOne, updateOne, insertOne }) as unknown as Collection<T>);
+    vi.mocked(getMongoCollection).mockImplementation(<T extends Document>() => ({ findOne, updateOne, insertOne }) as unknown as Collection<T>);
   });
 
   it('should return created when inserting a new user', async () => {
@@ -61,5 +61,16 @@ describe('createUserRepository()', () => {
 
     await expect(saveUserDetails(userDetails)).rejects.toBe(error);
     expect(loggerError).toHaveBeenCalledWith('saveUserDetails - err: insert failed');
+  });
+
+  it('should log and propagate a failed user lookup', async () => {
+    const error = new Error('find failed');
+    const loggerError = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    findOne.mockRejectedValue(error);
+
+    const { getUserDetails } = createUserRepository('Test');
+
+    await expect(getUserDetails(userDetails.chatId)).rejects.toThrow(error);
+    expect(loggerError).toHaveBeenCalledWith('getUserDetails - err: find failed');
   });
 });

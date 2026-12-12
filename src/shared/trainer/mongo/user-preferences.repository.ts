@@ -5,7 +5,7 @@ import { DB_NAME } from './constants';
 
 const getCollection = () => getMongoCollection<UserPreferences>(DB_NAME, 'UserPreferences');
 
-export async function getUserPreference(chatId: number): Promise<UserPreferences> {
+export async function getUserPreference(chatId: number): Promise<UserPreferences | null> {
   const userPreferencesCollection = getCollection();
   const filter = { chatId };
   return userPreferencesCollection.findOne(filter);

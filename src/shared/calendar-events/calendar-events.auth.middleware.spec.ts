@@ -3,7 +3,7 @@ import { calendarEventsAuthMiddleware } from './calendar-events.auth.middleware'
 
 const SECRET = 'test-secret';
 
-function authenticate(headers: Record<string, string>) {
+function authenticate(headers: Record<string, string | undefined>) {
   const next = vi.fn();
   const json = vi.fn();
   const status = vi.fn(() => ({ json }));
@@ -31,7 +31,7 @@ describe('calendarEventsAuthMiddleware()', () => {
     expect(status).not.toHaveBeenCalled();
   });
 
-  test.each<{ case: string; headers: Record<string, string> }>([
+  test.each<{ case: string; headers: Record<string, string | undefined> }>([
     { case: 'no credentials', headers: {} },
     { case: 'an empty bearer token', headers: { authorization: 'Bearer ' } },
     { case: 'a wrong secret of the same length', headers: { authorization: 'Bearer test-secreX' } },

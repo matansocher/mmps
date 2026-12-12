@@ -11,7 +11,13 @@ export async function getDashboardPreferences(telegramUserId: number): Promise<D
 
 export async function saveDashboardPreferences(telegramUserId: number, update: DashboardPreferencesUpdate): Promise<DashboardPreferences> {
   const now = new Date();
-  return getCollection().findOneAndUpdate({ telegramUserId }, { $set: { ...update, updatedAt: now }, $setOnInsert: { telegramUserId, createdAt: now } }, { upsert: true, returnDocument: 'after' });
+  const saved = await getCollection().findOneAndUpdate(
+    { telegramUserId },
+    { $set: { ...update, updatedAt: now }, $setOnInsert: { telegramUserId, createdAt: now } },
+    { upsert: true, returnDocument: 'after' },
+  );
+  if (!saved) throw new Error(`Failed to save dashboard preferences for user ${telegramUserId}`);
+  return saved;
 }
 
 export async function getOrCreateDashboardAccessToken(telegramUserId: number, defaults: DashboardPreferencesUpdate): Promise<string> {

@@ -6,14 +6,18 @@ type GitHubPullRequestResponse = Awaited<ReturnType<Octokit['pulls']['list']>>['
 type GitHubCommentResponse = Awaited<ReturnType<Octokit['issues']['createComment']>>['data'];
 type LabelResponse = GitHubIssueResponse['labels'][0];
 
+function mapLabels(labels: readonly LabelResponse[]): string[] {
+  return labels.map((label) => (typeof label === 'string' ? label : label.name)).filter((name) => name !== undefined);
+}
+
 export function mapIssue(githubIssue: GitHubIssueResponse): Issue {
   return {
     id: githubIssue.id,
     number: githubIssue.number,
     title: githubIssue.title,
-    body: githubIssue.body,
+    body: githubIssue.body ?? null,
     state: githubIssue.state as 'open' | 'closed',
-    labels: githubIssue.labels.map((l: LabelResponse) => (typeof l === 'string' ? l : l.name)),
+    labels: mapLabels(githubIssue.labels),
     assignees: githubIssue.assignees || [],
     createdAt: githubIssue.created_at,
     updatedAt: githubIssue.updated_at,
@@ -26,9 +30,9 @@ export function mapPullRequest(githubPr: GitHubPullRequestResponse): PullRequest
     id: githubPr.id,
     number: githubPr.number,
     title: githubPr.title,
-    body: githubPr.body,
+    body: githubPr.body ?? null,
     state: githubPr.state === 'closed' && githubPr.merged_at ? 'merged' : (githubPr.state as 'open' | 'closed'),
-    labels: githubPr.labels.map((l: LabelResponse) => (typeof l === 'string' ? l : l.name)),
+    labels: mapLabels(githubPr.labels),
     createdAt: githubPr.created_at,
     updatedAt: githubPr.updated_at,
     url: githubPr.html_url,

@@ -44,8 +44,9 @@ function setup(main: FakeModel) {
 }
 
 function lastTurnUsage(): TurnUsage {
-  const { handler } = vi.mocked(recordModelUsage).mock.lastCall[0];
-  return handler.summary();
+  const lastCall = vi.mocked(recordModelUsage).mock.lastCall;
+  if (!lastCall) throw new Error('No model usage was recorded');
+  return lastCall[0].handler.summary();
 }
 
 describe('chatbot LLM call budget', () => {

@@ -20,7 +20,7 @@ export async function getWoltSummary(): Promise<string> {
   return `Top users in the last ${SUMMARY_DAYS} days:\n${topUsersText}\n\nTop restaurants in the last ${SUMMARY_DAYS} days:\n${topRestaurantsText}`;
 }
 
-function formatUserName(user: { readonly firstName?: string; readonly lastName?: string; readonly username?: string } | null): string {
+function formatUserName(user: { readonly firstName?: string; readonly lastName?: string | null; readonly username?: string | null } | null): string {
   const fullName = [user?.firstName, user?.lastName].filter(Boolean).join(' ');
   return [fullName, user?.username].filter(Boolean).join(' - ') || 'Unknown User';
 }

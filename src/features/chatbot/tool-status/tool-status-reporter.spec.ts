@@ -119,13 +119,13 @@ describe('ToolStatusReporter', () => {
   });
 
   test('should delete a status message that was still being sent on dispose', async () => {
-    let resolveSend: (value: { message_id: number }) => void;
-    api.sendMessage.mockReturnValue(new Promise((resolve) => (resolveSend = resolve)));
+    const pending: { resolve?: (value: { message_id: number }) => void } = {};
+    api.sendMessage.mockReturnValue(new Promise((resolve) => (pending.resolve = resolve)));
     startTool(reporter, 'r1', 'web_search');
     await vi.advanceTimersByTimeAsync(0);
 
     const disposing = reporter.dispose();
-    resolveSend({ message_id: MESSAGE_ID });
+    pending.resolve?.({ message_id: MESSAGE_ID });
     await disposing;
     expect(api.deleteMessage).toHaveBeenCalledWith(CHAT_ID, MESSAGE_ID);
   });
@@ -143,7 +143,7 @@ describe('ToolStatusReporter with an agent run', () => {
   test('should receive parallel tool events as per-turn callbacks', async () => {
     const api = createApi();
     const reporter = new ToolStatusReporter(api as unknown as ToolStatusApi, CHAT_ID);
-    const renders: string[] = [];
+    const renders: (string | undefined)[] = [];
     const record = (value: string) =>
       tool(
         async () => {
@@ -164,7 +164,7 @@ describe('ToolStatusReporter with an agent run', () => {
 
     await agent.invoke({ messages: [new HumanMessage('trains?')] }, { configurable: { thread_id: 't1' }, callbacks: [reporter] });
 
-    expect(renders.some((text) => text.includes('🔎 Searching the web') && text.includes('🚆 Checking trains'))).toEqual(true);
+    expect(renders.some((text) => text?.includes('🔎 Searching the web') && text?.includes('🚆 Checking trains'))).toEqual(true);
     expect(reporter.render()).toEqual('✍️ Writing the answer…');
     await reporter.dispose();
   });
