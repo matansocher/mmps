@@ -30,10 +30,10 @@ export async function spotifyPodcastUpdate(bot: Bot): Promise<void> {
 // Each show is sent and recorded on its own, and only recorded once delivered: a failed send is
 // retried on the next run, without repeating the shows that did get through.
 async function processSubscription(bot: Bot, chatId: number, subscription: Subscription, accessToken: string): Promise<void> {
-  const { showId, showName, lastEpisodeId } = subscription;
+  const { showId, showName } = subscription;
   try {
     const { episodes } = await getShowEpisodes(showId, EPISODES_LIMIT, MARKET, accessToken);
-    const newEpisodes = getNewEpisodes(episodes, lastEpisodeId);
+    const newEpisodes = getNewEpisodes(episodes, subscription);
     if (newEpisodes.length === 0) {
       return;
     }
@@ -45,17 +45,21 @@ async function processSubscription(bot: Bot, chatId: number, subscription: Subsc
   }
 }
 
-function getNewEpisodes(episodes: SpotifyEpisode[], lastEpisodeId: string | null): SpotifyEpisode[] {
+// Episodes come newest first, so everything above the last announced one is new.
+function getNewEpisodes(episodes: SpotifyEpisode[], { lastEpisodeId, lastEpisodeReleaseDate }: Subscription): SpotifyEpisode[] {
   if (!lastEpisodeId) {
     return episodes;
   }
 
-  const newEpisodes: SpotifyEpisode[] = [];
-  for (const episode of episodes) {
-    if (episode.id === lastEpisodeId) {
-      break;
-    }
-    newEpisodes.push(episode);
+  const lastSeenIndex = episodes.findIndex(({ id }) => id === lastEpisodeId);
+  if (lastSeenIndex !== -1) {
+    return episodes.slice(0, lastSeenIndex);
   }
-  return newEpisodes;
+
+  // The last announced episode was removed, re-uploaded under a new id, or pushed off the page.
+  // Only later release dates count as new, so a re-upload is not announced a second time.
+  if (lastEpisodeReleaseDate) {
+    return episodes.filter(({ release_date }) => release_date > lastEpisodeReleaseDate);
+  }
+  return episodes.slice(0, 1);
 }
