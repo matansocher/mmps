@@ -3,7 +3,7 @@ import { recordWhatsAppActivity } from '@shared/whatsapp-outbox';
 import { claimVoiceNote, markBatchDone, storeWhatsAppMessage } from './digest.repository';
 
 const db = vi.hoisted(() => ({ updateOne: vi.fn(), updateMany: vi.fn() }));
-vi.mock('@shared/whatsapp-outbox', () => ({ recordWhatsAppActivity: vi.fn() }));
+vi.mock('@shared/whatsapp-outbox', () => ({ MESSAGES_COLLECTION: 'messages', recordWhatsAppActivity: vi.fn() }));
 vi.mock('@core/mongo', () => ({ getMongoCollection: () => db }));
 
 describe('WhatsApp transcript persistence', () => {

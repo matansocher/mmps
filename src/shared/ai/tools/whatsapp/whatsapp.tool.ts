@@ -11,6 +11,7 @@ import {
   getWhatsAppContact,
   phoneToChatId,
   searchWhatsAppContacts,
+  searchWhatsAppMessages,
   setWhatsAppContactMuted,
   setWhatsAppVoiceTranscription,
   toRecipient,
@@ -21,16 +22,20 @@ import {
 const MAX_TEXT_LENGTH = 3500;
 const DEFAULT_CHATS = 10;
 const MAX_CHATS = 50;
+const MAX_MESSAGES = 50;
+const MAX_MESSAGE_LENGTH = 500;
 
 const formatTime = (date: Date) => formatInTimeZone(date, DEFAULT_TIMEZONE, 'yyyy-MM-dd HH:mm');
 
 const schema = z.object({
-  action: z.enum(['find_contact', 'recent_chats', 'draft_message', 'resume_suggestions', 'set_voice_transcription', 'list_facts', 'delete_fact']).describe('The action to perform'),
-  query: z.string().optional().describe('Full or partial name of a person or group (required for find_contact)'),
+  action: z.enum(['find_contact', 'recent_chats', 'search_messages', 'draft_message', 'resume_suggestions', 'set_voice_transcription', 'list_facts', 'delete_fact']).describe('The action to perform'),
+  query: z.string().optional().describe('Full or partial name of a person or group (required for find_contact), or text to find in messages (search_messages)'),
   contactId: z
     .string()
     .optional()
-    .describe('The contactId returned by find_contact (required for resume_suggestions and set_voice_transcription; draft_message needs this or phone; optional for list_facts)'),
+    .describe(
+      'The contactId returned by find_contact (required for resume_suggestions and set_voice_transcription; draft_message needs this or phone; optional for list_facts; search_messages needs this or query)',
+    ),
   kind: z.enum(['person', 'group']).optional().describe('Only people or only groups (recent_chats, default both)'),
   ownerWrote: z.boolean().optional().describe('Only chats the user wrote in, ordered by when they last wrote (recent_chats, default false)'),
   limit: z.number().int().min(1).max(MAX_CHATS).optional().describe(`How many chats to return (recent_chats, default ${DEFAULT_CHATS})`),
@@ -72,6 +77,18 @@ async function runner({ action, query, contactId, phone, kind, ownerWrote, limit
           };
         });
         return JSON.stringify({ success: true, chats });
+      }
+      case 'search_messages': {
+        const words = query?.trim();
+        if (!words && !contactId) return JSON.stringify({ success: false, error: 'query or contactId is required for search_messages' });
+        const found = await searchWhatsAppMessages({ query: words, contactId, limit: MAX_MESSAGES + 1 });
+        const messages = found.slice(0, MAX_MESSAGES).map(({ chatName, fromOwner, sender, sentAt, text: body }) => ({
+          chat: chatName,
+          from: fromOwner ? 'user' : sender,
+          time: formatTime(sentAt),
+          text: body.slice(0, MAX_MESSAGE_LENGTH),
+        }));
+        return JSON.stringify({ success: true, messages, ...(found.length > MAX_MESSAGES && { note: `Only the newest ${MAX_MESSAGES} matches are included.` }) });
       }
       case 'draft_message': {
         const body = text?.trim();
@@ -118,6 +135,7 @@ export const whatsappTool = tool(runner, {
 Actions:
 - find_contact: Search the user's WhatsApp contacts and groups by name.
 - recent_chats: List the user's most recent WhatsApp chats, newest first, with the time of the last message.
+- search_messages: Read today's messages, newest first: those containing query, those in one chat (contactId), or both.
 - draft_message: Prepare a message (contactId or phone, plus text). This does NOT send it: the user gets a separate message with the exact text and Send / Cancel buttons, and only their tap sends it.
 - resume_suggestions: Turn automatic message suggestions back on for a contact the user muted (suggestionsMuted in find_contact).
 - set_voice_transcription: Turn automatic transcription of voice notes on or off for one person or group. When on, the text of every voice note from either side is posted in that WhatsApp chat, where the other side sees it, without asking each time.
@@ -125,6 +143,8 @@ Actions:
 - delete_fact: Delete one saved fact.
 
 Rules:
+- search_messages covers today only, because message text is erased every night soon after midnight. If nothing is found, say you can only search today's messages. query matches exact text, so use one short word or word stem, and try another form or spelling before giving up. For a question about one chat, pass its contactId without query and read the messages.
+- Messages marked "[... not processed]" are media you can't read, so don't guess what they say.
 - For people the user talked to, call recent_chats with kind person and ownerWrote true, which leaves out businesses and spam that only wrote to them. The list starts when this feature was turned on, so if it is short or empty, say that earlier chats are not included.
 - When the user asks what you know about a friend, check list_facts. Only delete a fact the user asked to delete, and never put saved facts in a message unless the user asks.
 - Only turn voice transcription on when the user clearly asks for it and names the chat. Never turn it on for several chats at once. Say which chat it is now on for.

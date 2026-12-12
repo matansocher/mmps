@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { DEFAULT_TIMEZONE } from '@core/config';
 import { getMongoCollection } from '@core/mongo';
 import type { WhatsAppDigestMessage } from '@services/whatsapp/types';
-import { recordWhatsAppActivity } from '@shared/whatsapp-outbox';
+import { MESSAGES_COLLECTION, recordWhatsAppActivity } from '@shared/whatsapp-outbox';
 import { ACTIONS_COLLECTION, DB_NAME, type SecretaryAction } from '../secretary/mongo';
 import { TRANSCRIPTION_HEADER } from '../secretary/secretary.config';
 import type { BriefingPage } from './briefing';
@@ -26,7 +26,7 @@ export type DigestJob = {
   readonly sentParts: number;
   readonly telegramId?: number;
 };
-const transcripts = () => getMongoCollection<StoredMessage>(DB_NAME, 'WhatsAppTranscript');
+const transcripts = () => getMongoCollection<StoredMessage>(DB_NAME, MESSAGES_COLLECTION);
 export type DigestView = {
   readonly _id: string;
   readonly day: string;
