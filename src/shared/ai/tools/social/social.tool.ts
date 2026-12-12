@@ -209,7 +209,10 @@ async function runTwitter({ action, username, count, includeRetweets, includeRep
   if (action === 'user_info' || action === 'video_transcript') {
     return `the "${action}" action is not supported for twitter`;
   }
-  if (action !== 'list' && !cleanUsername) {
+  if (action === 'list') {
+    return twitterList();
+  }
+  if (!cleanUsername) {
     return `username is required for the "${action}" action`;
   }
   switch (action) {
@@ -219,8 +222,6 @@ async function runTwitter({ action, username, count, includeRetweets, includeRep
       return twitterSubscribe(cleanUsername);
     case 'unsubscribe':
       return twitterUnsubscribe(cleanUsername);
-    case 'list':
-      return twitterList();
   }
 }
 
@@ -234,7 +235,10 @@ async function runTiktok({ action, username, video, count }: SocialInput) {
     return `"${action}" needs a TikTok username, not a video link`;
   }
   const cleanUsername = username?.replace(TIKTOK_PROFILE_URL_REGEX, '$1').replace(/^@/, '');
-  if (action !== 'list' && !cleanUsername) {
+  if (action === 'list') {
+    return tiktokList();
+  }
+  if (!cleanUsername) {
     return `username is required for the "${action}" action`;
   }
   switch (action) {
@@ -246,8 +250,6 @@ async function runTiktok({ action, username, video, count }: SocialInput) {
       return tiktokSubscribe(cleanUsername);
     case 'unsubscribe':
       return tiktokUnsubscribe(cleanUsername);
-    case 'list':
-      return tiktokList();
   }
 }
 
@@ -255,7 +257,10 @@ async function runYoutube({ action, username, video, count }: SocialInput) {
   if (action === 'video_transcript') {
     return video ? youtubeVideoTranscript(video) : 'video is required for the "video_transcript" action';
   }
-  if (action !== 'list' && !username) {
+  if (action === 'list') {
+    return youtubeList();
+  }
+  if (!username) {
     return `username (channel) is required for the "${action}" action`;
   }
   switch (action) {
@@ -267,8 +272,6 @@ async function runYoutube({ action, username, video, count }: SocialInput) {
       return youtubeSubscribe(username);
     case 'unsubscribe':
       return youtubeUnsubscribe(username);
-    case 'list':
-      return youtubeList();
   }
 }
 
@@ -277,7 +280,10 @@ async function runTelegram({ action, username, count }: SocialInput) {
     return `the "${action}" action is not supported for telegram`;
   }
   const handle = username ? cleanChannelHandle(username) : undefined;
-  if (action !== 'list' && !handle) {
+  if (action === 'list') {
+    return telegramList();
+  }
+  if (!handle) {
     return `username (channel) is required for the "${action}" action`;
   }
   switch (action) {
@@ -287,8 +293,6 @@ async function runTelegram({ action, username, count }: SocialInput) {
       return telegramSubscribe(handle);
     case 'unsubscribe':
       return telegramUnsubscribe(handle);
-    case 'list':
-      return telegramList();
   }
 }
 

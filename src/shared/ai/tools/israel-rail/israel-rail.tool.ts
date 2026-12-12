@@ -78,7 +78,9 @@ type StationAccess = {
   readonly farFromStation: boolean;
   readonly otherNearbyStations: { readonly nameEn: string; readonly nameHe: string; readonly walkingMinutes: number }[];
 };
-type StationResolution = { readonly station?: RailStation; readonly access?: StationAccess; readonly error?: Record<string, unknown> };
+type ResolvedStation = { readonly station: RailStation; readonly access?: StationAccess; readonly error?: undefined };
+type ResolutionError = { readonly error: Record<string, unknown> };
+type StationResolution = ResolvedStation | ResolutionError;
 
 function resolveStation(query: string, role: Role): StationResolution {
   const matches = findStations(query);
@@ -163,9 +165,9 @@ function withoutStops<T extends TrainTravel>(travel: T): T {
   return { ...travel, legs: travel.legs.map((leg) => ({ ...leg, stops: [] })) };
 }
 
-type ResolvedTrip = { readonly origin?: StationResolution; readonly destination?: StationResolution; readonly error?: Record<string, unknown> };
+type ResolvedTrip = { readonly origin: ResolvedStation; readonly destination: ResolvedStation; readonly error?: undefined };
 
-async function resolveTrip({ from, to, fromPlace, toPlace }: z.infer<typeof schema>): Promise<ResolvedTrip> {
+async function resolveTrip({ from, to, fromPlace, toPlace }: z.infer<typeof schema>): Promise<ResolvedTrip | ResolutionError> {
   const [origin, destination] = await Promise.all([resolveEndpoint(from, fromPlace, 'from'), resolveEndpoint(to, toPlace, 'to')]);
   if (origin.error) {
     return { error: origin.error };

@@ -1,7 +1,7 @@
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { MY_USER_ID } from '@core/config';
-import { getLongestStreak, getStreak } from '@core/utils';
+import { getErrorMessage, getLongestStreak, getStreak } from '@core/utils';
 import { addExercise, getExercises, getTodayExercise } from '@shared/trainer';
 
 export function getLastWeekDates(): { lastSunday: Date; lastSaturday: Date } {
@@ -126,7 +126,7 @@ async function runner({ action, limit }: z.infer<typeof schema>) {
         return JSON.stringify({ error: 'Invalid action' });
     }
   } catch (err) {
-    return JSON.stringify({ error: `Failed to perform exercise action: ${err.message}` });
+    return JSON.stringify({ error: `Failed to perform exercise action: ${getErrorMessage(err)}` });
   }
 }
 

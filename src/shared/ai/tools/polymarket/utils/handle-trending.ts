@@ -1,3 +1,4 @@
+import { getErrorMessage } from '@core/utils';
 import { getTrendingMarkets } from '@services/polymarket';
 
 export async function handleTrending(): Promise<string> {
@@ -23,6 +24,6 @@ export async function handleTrending(): Promise<string> {
       markets: marketsList,
     });
   } catch (err) {
-    return JSON.stringify({ success: false, error: `Failed to fetch trending markets: ${err.message}` });
+    return JSON.stringify({ success: false, error: `Failed to fetch trending markets: ${getErrorMessage(err)}` });
   }
 }

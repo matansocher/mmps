@@ -1,6 +1,7 @@
+import { getErrorMessage } from '@core/utils';
 import { searchEventsByTag } from '@services/polymarket';
 
-export async function handleSearch(keyword: string): Promise<string> {
+export async function handleSearch(keyword?: string): Promise<string> {
   if (!keyword) {
     return JSON.stringify({ success: false, error: 'Keyword is required for search action' });
   }
@@ -30,6 +31,6 @@ export async function handleSearch(keyword: string): Promise<string> {
       events: eventsList,
     });
   } catch (err) {
-    return JSON.stringify({ success: false, error: `Failed to search: ${err.message}` });
+    return JSON.stringify({ success: false, error: `Failed to search: ${getErrorMessage(err)}` });
   }
 }

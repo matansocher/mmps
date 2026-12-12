@@ -1,5 +1,6 @@
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
+import { getErrorMessage } from '@core/utils';
 import { getCompetitions, getCompetitionTable, getMatchesSummaryDetails } from '@services/scores-365';
 
 const schema = z.object({
@@ -8,7 +9,7 @@ const schema = z.object({
 });
 
 // generate date range if endDate is provided
-const handleDates = (date: string, endDate: string): string[] => {
+const handleDates = (date: string, endDate?: string): string[] => {
   const dates: string[] = [];
   if (endDate) {
     const startDate = new Date(date);
@@ -50,7 +51,7 @@ async function runner({ date, endDate }: z.infer<typeof schema>) {
 
     const summaryDetails = allSummaryDetails;
 
-    const leagueTables = new Map<number, Array<{ name: string; position: number; points: number; gamesPlayed: number }>>();
+    const leagueTables = new Map<number, Array<{ name: string; position: number; points: number; gamesPlayed?: number }>>();
 
     // Fetch league tables for competitions that have them
     for (const competitionDetail of summaryDetails) {
@@ -143,7 +144,7 @@ async function runner({ date, endDate }: z.infer<typeof schema>) {
       2,
     );
   } catch (error) {
-    return `Error fetching matches: ${error.message}`;
+    return `Error fetching matches: ${getErrorMessage(error)}`;
   }
 }
 

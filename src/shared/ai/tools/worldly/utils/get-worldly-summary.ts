@@ -14,9 +14,12 @@ async function getUser(existingUsers: { chatId: number; user: string }[], chatId
   const cached = existingUsers.find((u) => u.chatId === chatId);
   if (cached) return { chatId, user: cached.user };
 
+  return { chatId, user: await getUserName(chatId) };
+}
+
+async function getUserName(chatId: number): Promise<string> {
   const user = await getUserDetails(chatId);
-  const userName = [user?.firstName, user?.lastName, user?.username].filter(Boolean).join(' ') || 'Unknown User';
-  return { chatId, user: userName };
+  return [user?.firstName, user?.lastName, user?.username].filter(Boolean).join(' ') || 'Unknown User';
 }
 
 function getMaxStreak<T extends { [key: string]: any }>(records: T[], key: string): T {
@@ -28,7 +31,7 @@ export async function getWorldlySummary(): Promise<string> {
 
   const topUsers: LightUser[] = await Promise.all(
     topChatIds.map(async ({ chatId, records }) => {
-      const { user } = await getUser([], chatId);
+      const user = await getUserName(chatId);
       const correctCount = records.filter((r) => r.selected === r.correct).length;
       return { chatId, user, correctCount, records };
     }),

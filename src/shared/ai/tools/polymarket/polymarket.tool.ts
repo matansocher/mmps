@@ -1,6 +1,7 @@
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { MY_USER_ID } from '@core/config';
+import { getErrorMessage } from '@core/utils';
 import { handleEvent, handleListSubscriptions, handleSearch, handleSubscribe, handleTrending, handleUnsubscribe } from './utils';
 
 const chatId = MY_USER_ID;
@@ -37,7 +38,7 @@ async function runner({ action, marketIdentifier, keyword, slug }: z.infer<typeo
         return JSON.stringify({ success: false, error: `Unknown action: ${action}` });
     }
   } catch (err) {
-    return JSON.stringify({ success: false, error: `Failed to ${action}: ${err.message}` });
+    return JSON.stringify({ success: false, error: `Failed to ${action}: ${getErrorMessage(err)}` });
   }
 }
 

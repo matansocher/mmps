@@ -59,6 +59,8 @@ async function tryFindPlaceAPI(placeName: string): Promise<PlaceInfo | null> {
 }
 
 async function tryGeocodingAPI(placeName: string): Promise<PlaceInfo | null> {
+  if (!env.GOOGLE_MAPS_API_KEY) return null;
+
   try {
     const geocodeResult = await geocodeAddress(placeName, env.GOOGLE_MAPS_API_KEY);
 

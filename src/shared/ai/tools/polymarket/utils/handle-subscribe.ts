@@ -1,9 +1,10 @@
+import { getErrorMessage } from '@core/utils';
 import { extractSlugFromUrl, getEventOutcomes, getMarketBySlug } from '@services/polymarket';
 import type { MultiOutcomeEventSummary } from '@services/polymarket';
 import { createSubscription, getSubscriptionBySlug } from '@shared/polymarket-follower';
 import { checkAndCleanExpiredSubscriptions } from './check-expired-subscriptions';
 
-export async function handleSubscribe(chatId: number, marketIdentifier: string): Promise<string> {
+export async function handleSubscribe(chatId: number, marketIdentifier?: string): Promise<string> {
   if (!marketIdentifier) {
     return JSON.stringify({ success: false, error: 'Market identifier (URL or slug) is required for subscribe action' });
   }
@@ -63,7 +64,7 @@ export async function handleSubscribe(chatId: number, marketIdentifier: string):
       expiredSubscriptions,
     });
   } catch (err) {
-    return JSON.stringify({ success: false, error: `Failed to subscribe: ${err.message}` });
+    return JSON.stringify({ success: false, error: `Failed to subscribe: ${getErrorMessage(err)}` });
   }
 }
 

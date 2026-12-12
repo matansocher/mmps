@@ -13,7 +13,7 @@ export type CompetitionTableToolRow = {
   readonly position: number;
   readonly team: string;
   readonly teamId?: number;
-  readonly played: number;
+  readonly played?: number;
   readonly won?: number;
   readonly drawn?: number;
   readonly lost?: number;

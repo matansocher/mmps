@@ -75,7 +75,7 @@ export async function getPlaceDetails(placeName: string): Promise<PlaceDetailsRe
     logger.error(`Error getting place details: ${getErrorMessage(err)}`);
     return {
       success: false,
-      error: err.message || 'Unknown error occurred',
+      error: getErrorMessage(err) || 'Unknown error occurred',
     };
   }
 }

@@ -92,7 +92,7 @@ async function handleUnfollow(gameName?: string, igdbId?: number): Promise<strin
   }
 
   const follows = await getActiveFollowsByChatId(chatId);
-  const target = igdbId ? follows.find((follow) => follow.igdbId === igdbId) : follows.find((follow) => follow.name.toLowerCase().includes(gameName.toLowerCase()));
+  const target = follows.find((follow) => (igdbId ? follow.igdbId === igdbId : !!gameName && follow.name.toLowerCase().includes(gameName.toLowerCase())));
   if (!target) {
     return JSON.stringify({ success: false, error: `You are not following a game matching "${gameName ?? igdbId}".` });
   }
