@@ -59,6 +59,29 @@ describe('calendar event repository', () => {
     });
 
     test.each([
+      { case: 'UTC text dated the day before', start: { dateTime: '2026-08-09T22:30:00Z' }, included: true },
+      { case: 'UTC text dated the same day, past midnight in Jerusalem', start: { dateTime: '2026-08-10T21:30:00Z' }, included: false },
+      { case: 'a Pacific evening that is already the next day in Jerusalem', start: { dateTime: '2026-08-09T20:00:00-07:00' }, included: true },
+      { case: 'a Tokyo morning that is still the previous day in Jerusalem', start: { dateTime: '2026-08-10T04:00:00+09:00' }, included: false },
+      { case: 'a Pacific/Kiritimati date one day ahead', start: { dateTime: '2026-08-11T08:00:00+14:00' }, included: true },
+      { case: 'no offset, in Jerusalem by default', start: { dateTime: '2026-08-10T00:30:00' }, included: true },
+      { case: 'no offset, in its own timezone', start: { dateTime: '2026-08-09T20:00:00', timeZone: 'America/Los_Angeles' }, included: true },
+      { case: 'exactly midnight', start: { dateTime: '2026-08-10T00:00:00+03:00' }, included: true },
+      { case: 'exactly the next midnight', start: { dateTime: '2026-08-11T00:00:00+03:00' }, included: false },
+    ])('getEventsForDate() should return included=$included for an event stored as $case', async ({ start, included }) => {
+      stored = [{ summary: 'event', start }];
+
+      expect((await getEventsForDate(new Date('2026-08-10T09:00:00Z'))).length).toEqual(included ? 1 : 0);
+    });
+
+    it('getEventsForDate() should list all-day events first and the rest by actual start time', async () => {
+      storeTimed('2026-08-10T07:00:00Z', '2026-08-10T09:00:00+03:00');
+      stored.push({ summary: 'all day', start: { date: '2026-08-10' } });
+
+      expect((await getEventsForDate(new Date('2026-08-10T09:00:00Z'))).map(({ summary }) => summary)).toEqual(['all day', '2026-08-10T09:00:00+03:00', '2026-08-10T07:00:00Z']);
+    });
+
+    test.each([
       { case: 'the nightly summary', now: '2026-08-10T20:00:00Z', expected: '2026-08-11' },
       { case: 'the nightly summary before clocks go forward', now: '2026-03-26T21:00:00Z', expected: '2026-03-27' },
       { case: 'the nightly summary before clocks go back', now: '2026-10-24T20:00:00Z', expected: '2026-10-25' },

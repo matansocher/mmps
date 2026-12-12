@@ -1,3 +1,5 @@
+import { toDate } from 'date-fns-tz';
+import { DEFAULT_TIMEZONE } from '@core/config';
 import { getMongoCollection } from '@core/mongo';
 import { getDateString, getStartOfDay } from '@core/utils';
 import type { CalendarEvent, CreateCalendarEventData, UpsertCalendarEventsResult } from '../types';
@@ -42,23 +44,31 @@ export async function upsertCalendarEvents(events: CreateCalendarEventData[]): P
   return { inserted, updated, total: events.length };
 }
 
+// An event time without an offset is local to the event's own timezone.
+function getStartTime({ start }: CalendarEvent): number {
+  return toDate(start.dateTime ?? '', { timeZone: start.timeZone ?? DEFAULT_TIMEZONE }).getTime();
+}
+
 export async function getEventsForDate(date: Date = new Date()): Promise<CalendarEvent[]> {
-  const collection = getCollection();
+  const dayStart = getStartOfDay(date).getTime();
+  const dayEnd = getStartOfDay(date, 1).getTime();
 
-  const dateStr = getDateString(date);
-  const nextDateStr = getDateString(getStartOfDay(date, 1));
-
-  return collection
-    .find({
-      $or: [
-        // Timed events: start.dateTime starts with the date string (e.g., "2026-01-20T...")
-        { 'start.dateTime': { $gte: `${dateStr}T00:00:00`, $lt: `${nextDateStr}T00:00:00` } },
-        // All-day events: start.date matches exactly
-        { 'start.date': dateStr },
-      ],
-    })
-    .sort({ 'start.dateTime': 1, 'start.date': 1 })
+  // Times are stored as text with any UTC offset, so the same instant can be written with the
+  // previous or the next date. Query a day wider on each side, then compare the actual instants.
+  const from = getDateString(getStartOfDay(date, -1));
+  const to = getDateString(getStartOfDay(date, 2));
+  const events = await getCollection()
+    .find({ $or: [{ 'start.dateTime': { $gte: `${from}T00:00:00`, $lt: `${to}T00:00:00` } }, { 'start.date': getDateString(date) }] })
     .toArray();
+
+  const allDayEvents = events.filter(({ start }) => !start.dateTime);
+  const timedEvents = events
+    .filter(({ start }) => start.dateTime)
+    .map((event) => ({ event, startTime: getStartTime(event) }))
+    .filter(({ startTime }) => startTime >= dayStart && startTime < dayEnd)
+    .sort((a, b) => a.startTime - b.startTime)
+    .map(({ event }) => event);
+  return [...allDayEvents, ...timedEvents];
 }
 
 export async function getTodayEvents(): Promise<CalendarEvent[]> {
