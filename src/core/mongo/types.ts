@@ -5,8 +5,8 @@ export type User = {
   readonly telegramUserId: number;
   readonly chatId: number;
   readonly firstName: string;
-  readonly lastName: string;
-  readonly username: string;
+  readonly lastName: string | null;
+  readonly username: string | null;
   readonly createdAt: Date;
 };
 

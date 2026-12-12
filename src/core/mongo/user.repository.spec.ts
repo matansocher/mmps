@@ -62,4 +62,15 @@ describe('createUserRepository()', () => {
     await expect(saveUserDetails(userDetails)).rejects.toBe(error);
     expect(loggerError).toHaveBeenCalledWith('saveUserDetails - err: insert failed');
   });
+
+  it('should log and propagate a failed user lookup', async () => {
+    const error = new Error('find failed');
+    const loggerError = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    findOne.mockRejectedValue(error);
+
+    const { getUserDetails } = createUserRepository('Test');
+
+    await expect(getUserDetails(userDetails.chatId)).rejects.toThrow(error);
+    expect(loggerError).toHaveBeenCalledWith('getUserDetails - err: find failed');
+  });
 });
