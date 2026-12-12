@@ -67,8 +67,13 @@ export function selectQuestion({ pool, stats, recentQuestionIds, now, random = M
   if (due.length > 0 && (fresh.length === 0 || random() < DUE_WEIGHT)) return pick(due, random);
   if (fresh.length > 0) return pick(fresh, random);
 
-  const stalest = [...candidates]
-    .sort((a, b) => statsById.get(a.id).dueAt.getTime() - statsById.get(b.id).dueAt.getTime())
-    .slice(0, STALE_POOL_SIZE);
+  const stalest = candidates
+    .flatMap((question) => {
+      const dueAt = statsById.get(question.id)?.dueAt;
+      return dueAt ? [{ question, dueAt }] : [];
+    })
+    .sort((a, b) => a.dueAt.getTime() - b.dueAt.getTime())
+    .slice(0, STALE_POOL_SIZE)
+    .map(({ question }) => question);
   return pick(stalest, random);
 }

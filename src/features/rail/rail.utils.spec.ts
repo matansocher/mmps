@@ -277,7 +277,7 @@ describe('getUserLanguage()', () => {
   });
 });
 
-const NEAREST: NearestStationsResult = {
+const NEAREST = {
   origin: { lat: 32.08, lon: 34.79 },
   rail: { station: { ...FROM, lat: 32.0838, lon: 34.7983 }, straightLineMeters: 900, walkingMeters: 1200, walkingMinutes: 15, walkingIsEstimate: false },
   lightRail: {
@@ -292,7 +292,7 @@ const NEAREST: NearestStationsResult = {
       },
     ],
   },
-};
+} satisfies NearestStationsResult;
 
 describe('formatNearestStationsMessage()', () => {
   test('should show both stations with walk times and light rail departures', () => {
@@ -321,7 +321,7 @@ describe('formatNearestStationsMessage()', () => {
 describe('buildNearestStationsKeyboard()', () => {
   test('should link walking directions to each station', () => {
     const keyboard = buildNearestStationsKeyboard(NEAREST, 'en');
-    expect(keyboard.inline_keyboard.flat().map(({ text, url }: { text: string; url?: string }) => ({ text, url }))).toEqual([
+    expect(keyboard?.inline_keyboard.flat().map(({ text, url }: { text: string; url?: string }) => ({ text, url }))).toEqual([
       { text: '🚶 Walk to the train', url: buildWalkingDirectionsUrl(NEAREST.origin, NEAREST.rail.station) },
       { text: '🚶 Walk to the light rail', url: buildWalkingDirectionsUrl(NEAREST.origin, NEAREST.lightRail.stop.station) },
     ]);

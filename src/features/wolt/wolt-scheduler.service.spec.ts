@@ -57,8 +57,8 @@ describe('WoltSchedulerService.cleanSubscription()', () => {
 
     const { reply_markup } = sendMessage.mock.calls[0][2];
     const buttons = reply_markup.inline_keyboard.flat();
-    expect(buttons.map((b) => b.callback_data)).toEqual(['extend - sub-1 - 1', 'extend - sub-1 - 4']);
-    expect(buttons.map((b) => b.text)).toEqual(['⏳ עוד שעה', '⏳ עוד 4 שעות']);
+    expect(buttons.map((b: { callback_data: string }) => b.callback_data)).toEqual(['extend - sub-1 - 1', 'extend - sub-1 - 4']);
+    expect(buttons.map((b: { text: string }) => b.text)).toEqual(['⏳ עוד שעה', '⏳ עוד 4 שעות']);
   });
 
   it('should contain a failed analytics user lookup', async () => {

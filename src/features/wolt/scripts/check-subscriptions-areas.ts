@@ -10,6 +10,7 @@ const logger = new Logger('wolt:script:check-subscriptions-areas');
 
 async function main() {
   config({ path: join(cwd(), '.env.serve') });
+  if (!env.MONGO_DB_URL) throw new Error('Missing MONGO_DB_URL in env');
   const client = new MongoClient(env.MONGO_DB_URL);
 
   try {

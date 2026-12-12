@@ -36,8 +36,8 @@ describe('bilingual question builder', () => {
       const expectedLabels = source.map((area) =>
         mode === 'capital'
           ? language === 'he'
-            ? countries.find((country) => country.name === area.name).hebrewCapital
-            : countries.find((country) => country.name === area.name).capital
+            ? countries.find((country) => country.name === area.name)?.hebrewCapital
+            : countries.find((country) => country.name === area.name)?.capital
           : language === 'he'
             ? area.hebrewName
             : area.name,

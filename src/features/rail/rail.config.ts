@@ -1,6 +1,6 @@
 import type { TelegramBotConfig } from '@services/telegram';
 
-export const BOT_CONFIG: TelegramBotConfig = {
+export const BOT_CONFIG = {
   id: 'RAIL',
   name: 'Rail 🚆',
   token: 'RAIL_TELEGRAM_BOT_TOKEN',
@@ -9,7 +9,7 @@ export const BOT_CONFIG: TelegramBotConfig = {
     ACTIONS: { command: '/actions', description: '⚙️ שפה ויצירת קשר' },
     PRIVACY: { command: '/privacy', description: '🔒 פרטיות' },
   },
-};
+} satisfies TelegramBotConfig;
 
 // Per-chat command menu, set when the user picks a language in /actions.
 export const COMMAND_DESCRIPTIONS = {

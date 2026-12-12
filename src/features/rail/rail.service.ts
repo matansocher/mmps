@@ -175,6 +175,7 @@ export class RailService {
   }
 
   async getTrainMap({ fromStationId, toStationId, date, time, language, trainNumber }: RailSearchRequest): Promise<RailTrainMapResult | null> {
+    if (trainNumber === undefined) return null;
     const line = await getTrainLine({ fromStationId, toStationId, date, hour: time, trainNumber });
     if (!line?.stops.length) return null;
     const now = new Date();

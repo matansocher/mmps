@@ -68,6 +68,7 @@ const WORLD_EXTENT = { lon0: -170, lon1: 190, lat0: -58, lat1: 80 };
 const US_EXTENT = { lon0: -170, lon1: -64, lat0: 17, lat1: 70 };
 
 function getPolygons(area: Area): Polygon[] {
+  if (!area.geometry) return [];
   return (area.geometry.type === 'Polygon' ? [area.geometry.coordinates] : area.geometry.coordinates) as Polygon[];
 }
 
@@ -87,9 +88,9 @@ function inverseMercatorY(y: number): number {
 // Unwrap a ring around a reference longitude so areas crossing ±180 (Fiji, Russia) stay contiguous
 function unwrapRing(ring: Ring, refLon: number): Ring {
   const out: Ring = [];
-  let prev: number = null;
+  let prev: number | null = null;
   for (const [lon, lat] of ring) {
-    const offset = prev === null ? normalizeLon(lon - refLon) : prev + normalizeLon(lon - refLon - prev);
+    const offset: number = prev === null ? normalizeLon(lon - refLon) : prev + normalizeLon(lon - refLon - prev);
     out.push([offset, lat]);
     prev = offset;
   }
@@ -385,7 +386,7 @@ function drawScaleBar(ctx: CanvasRenderingContext2D, projection: Projection): vo
 }
 
 // contextAreas are drawn underneath as backdrop (e.g. countries around US states)
-export function generateAreaMap(allAreas: Area[], areaName: string, isState = false, contextAreas: Area[] = []): Canvas {
+export function generateAreaMap(allAreas: Area[], areaName: string, isState = false, contextAreas: Area[] = []): Canvas | undefined {
   const area = allAreas.find((c) => simplifyAreaName(c.name) === simplifyAreaName(areaName));
   if (!area?.geometry) {
     return undefined;

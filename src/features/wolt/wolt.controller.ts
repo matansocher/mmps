@@ -303,7 +303,7 @@ export class WoltController {
 
     const restaurants = await restaurantsService.getRestaurants({ allowStale: true });
     const restaurantsById = new Map(restaurants.map((r) => [r.id, r]));
-    const matchedRestaurants = restaurantIds.map((id) => restaurantsById.get(id)).filter(Boolean);
+    const matchedRestaurants = restaurantIds.map((id) => restaurantsById.get(id)).filter((restaurant) => restaurant !== undefined);
     const keyboard = buildResultsPageKeyboard(matchedRestaurants, searchId, page);
 
     // the results message may have been deleted by the user while the bot was busy

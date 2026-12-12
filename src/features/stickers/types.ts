@@ -17,7 +17,7 @@ export type Sticker = {
   readonly updatedAt: Date;
 };
 
-export type StickerSummary = Omit<Sticker, 'data'>;
+export type StickerSummary = Omit<Sticker, '_id' | 'data'> & { readonly _id: ObjectId };
 
 // One document per text search, for usage dashboards and for paging results with the "עוד" button.
 export type SearchEvent = {

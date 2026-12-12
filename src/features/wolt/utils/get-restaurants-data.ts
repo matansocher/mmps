@@ -20,6 +20,39 @@ type WoltCity = {
   readonly areaSlug: string;
 };
 
+type WoltApiCity = {
+  readonly slug: string;
+  readonly country_code_alpha2?: string;
+  readonly location: { readonly coordinates: readonly [number, number] }; // Format: [lon, lat]
+};
+
+type WoltApiItem = {
+  readonly title?: string;
+  readonly image?: { readonly url?: string };
+  readonly venue?: {
+    readonly id?: string;
+    readonly online: boolean;
+    readonly slug: string;
+    readonly tags?: unknown;
+    readonly price_range?: unknown;
+    readonly rating?: { readonly score?: unknown };
+    readonly estimate?: unknown;
+    readonly estimate_range?: unknown;
+    readonly short_description?: unknown;
+  };
+};
+
+type WoltApiRestaurantsPage = {
+  readonly sections?: readonly ({ readonly items?: readonly (WoltApiItem | null)[] } | null)[];
+};
+
+type WoltVenueItem = {
+  readonly id: string;
+  readonly name: string;
+  readonly photo?: string;
+  readonly venue: NonNullable<WoltApiItem['venue']>;
+};
+
 // Heroku dyno IPs are shared and rate-limited by Wolt's edge, causing immediate 429s on the heavy
 // restaurants-list endpoint. When WOLT_RELAY_URL is set, route that fetch through a relay (e.g. a free
 // Google Apps Script web app) running on a cleaner egress IP. Falls back to a direct request when unset.
@@ -33,12 +66,19 @@ function buildRestaurantsUrl(lat: number, lon: number): string {
 }
 
 // venues are looked up across all sections rather than at a fixed index, and malformed items are skipped instead of failing the whole city
-function getVenueItems(data: any): any[] {
+function getVenueItems(data: WoltApiRestaurantsPage | null): WoltVenueItem[] {
   const sections = Array.isArray(data?.sections) ? data.sections : [];
-  const items = sections.flatMap((section) => (Array.isArray(section?.items) ? section.items : [])).filter((item) => item?.venue?.id && item.title);
   // the same venue can appear in more than one section
-  const seenIds = new Set<string>();
-  return items.filter((item) => !seenIds.has(item.venue.id) && seenIds.add(item.venue.id));
+  const itemsById = new Map<string, WoltVenueItem>();
+  for (const section of sections) {
+    for (const item of Array.isArray(section?.items) ? section.items : []) {
+      const id = item?.venue?.id;
+      if (id && item.title && !itemsById.has(id)) {
+        itemsById.set(id, { id, name: item.title, photo: item.image?.url, venue: item.venue });
+      }
+    }
+  }
+  return [...itemsById.values()];
 }
 
 async function fetchCityRestaurants(city: WoltCity): Promise<WoltRestaurant[]> {
@@ -46,16 +86,15 @@ async function fetchCityRestaurants(city: WoltCity): Promise<WoltRestaurant[]> {
   // Apps Script follows a 302 to a googleusercontent download URL, so the relay needs more than the
   // global 30s axios default to finish a multi-megabyte response.
   const timeout = env.WOLT_RELAY_URL ? RELAY_REQUEST_TIMEOUT_MS : undefined;
-  const { data } = await axios.get(url, { timeout });
+  const { data } = await axios.get<WoltApiRestaurantsPage | null>(url, { timeout });
   const items = getVenueItems(data);
   // an error page or a changed layout - failing keeps the city's previous restaurants instead of wiping them
   if (!items.length) {
     throw new Error(`No restaurants found in the response for ${city.areaSlug}`);
   }
 
-  return items.map((item) => {
-    const { venue, title: name, image } = item;
-    const { id, online: isOnline, slug, tags, price_range: priceRange, rating, estimate, estimate_range: estimateRange, short_description: shortDescription } = venue;
+  return items.map(({ id, name, photo, venue }) => {
+    const { online: isOnline, slug, tags, price_range: priceRange, rating, estimate, estimate_range: estimateRange, short_description: shortDescription } = venue;
     const link = RESTAURANT_LINK_BASE_URL.replace('{area}', city.areaSlug).replace('{slug}', slug);
     return {
       id,
@@ -63,7 +102,7 @@ async function fetchCityRestaurants(city: WoltCity): Promise<WoltRestaurant[]> {
       isOnline,
       slug,
       area: city.areaSlug,
-      photo: image?.url,
+      photo,
       link,
       tags: Array.isArray(tags) ? tags : undefined,
       priceRange: typeof priceRange === 'number' ? priceRange : undefined,
@@ -71,7 +110,7 @@ async function fetchCityRestaurants(city: WoltCity): Promise<WoltRestaurant[]> {
       estimateMinutes: typeof estimate === 'number' ? estimate : undefined,
       estimateRange: typeof estimateRange === 'string' && estimateRange ? estimateRange : undefined,
       shortDescription: typeof shortDescription === 'string' ? shortDescription : undefined,
-    } as WoltRestaurant;
+    };
   });
 }
 
@@ -139,8 +178,8 @@ export async function getRestaurantsList(): Promise<RestaurantsListResult> {
   }
 }
 
-export async function getAllCities() {
-  const result = await axios.get(CITIES_BASE_URL);
+export async function getAllCities(): Promise<WoltApiCity[]> {
+  const result = await axios.get<{ readonly results?: WoltApiCity[] } | null>(CITIES_BASE_URL);
   return result?.data?.results || [];
 }
 

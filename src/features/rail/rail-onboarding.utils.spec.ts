@@ -2,7 +2,7 @@ import type { InlineKeyboard } from 'grammy';
 import { buildFeaturesKeyboard, buildLanguageKeyboard, buildOnboardingCallbackData, buildTryItKeyboard, parseOnboardingCallbackData } from './rail-onboarding.utils';
 import type { OnboardingCallback } from './rail-onboarding.utils';
 
-function getCallbackData(keyboard: InlineKeyboard): string[][] {
+function getCallbackData(keyboard: InlineKeyboard): (string | undefined)[][] {
   return keyboard.inline_keyboard.map((row) => row.map((button) => ('callback_data' in button ? button.callback_data : undefined)));
 }
 

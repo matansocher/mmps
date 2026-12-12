@@ -2,8 +2,11 @@ import * as fs from 'fs';
 import { promises as pfs } from 'fs';
 import * as path from 'path';
 
-const countries = JSON.parse(fs.readFileSync(path.join(__dirname, 'countries.json'), 'utf8'));
-const geojson = JSON.parse(fs.readFileSync(path.join(__dirname, 'geo.json'), 'utf8'));
+type CountryEntry = { readonly alpha3?: number; readonly geometry?: unknown };
+type GeoFeature = { readonly geometry: unknown; readonly properties: { readonly iso_n3: string } };
+
+const countries: CountryEntry[] = JSON.parse(fs.readFileSync(path.join(__dirname, 'countries.json'), 'utf8'));
+const geojson: { readonly features: readonly GeoFeature[] } = JSON.parse(fs.readFileSync(path.join(__dirname, 'geo.json'), 'utf8'));
 
 const countriesToHandle = countries.filter((c) => !c.geometry);
 

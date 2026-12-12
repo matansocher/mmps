@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import { type Bot, InputFile } from 'grammy';
+import { getErrorMessage } from '@core/utils';
 import { notify } from '@services/notifier';
 import { BLOCKED_ERROR, buildInlineKeyboard } from '@services/telegram';
 import { getAllCountries, getAllStates, getUserDetails, updateSubscription } from '@shared/worldly';
@@ -22,7 +23,7 @@ export class WorldlyService {
       const descriptor = await buildQuestion('random', chatId);
       await this.sendQuestion(chatId, descriptor);
     } catch (err) {
-      if (err.message.includes(BLOCKED_ERROR)) {
+      if (getErrorMessage(err).includes(BLOCKED_ERROR)) {
         const userDetails = await getUserDetails(chatId);
         notify(BOT_CONFIG, { action: ANALYTIC_EVENT_NAMES.ERROR, userDetails, error: BLOCKED_ERROR });
         await updateSubscription(chatId, { isActive: false });

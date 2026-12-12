@@ -43,7 +43,7 @@ export class WorldlyController {
     this.bot.command(CAPITAL.command.replace('/', ''), (ctx) => this.capitalHandler(ctx));
     this.bot.command(GLOBE.command.replace('/', ''), (ctx) => this.globeHandler(ctx));
     this.bot.command(LOGIC.command.replace('/', ''), (ctx) => this.logicHandler(ctx));
-    this.bot.command(ACTIONS.command.replace('/', ''), (ctx) => this.actionsHandler(ctx));
+    this.bot.command(ACTIONS.command.replace('/', ''), (ctx) => this.actionsHandler(ctx, getMessageData(ctx).chatId));
     this.bot.on('callback_query:data', (ctx) => this.callbackQueryHandler(ctx));
     this.bot.catch((err) => this.logger.error(`${getErrorMessage(err)}`));
   }
@@ -54,8 +54,7 @@ export class WorldlyController {
     notify(BOT_CONFIG, { action: ANALYTIC_EVENT_NAMES.START }, userDetails);
   }
 
-  private async actionsHandler(ctx: Context): Promise<void> {
-    const { chatId } = getMessageData(ctx);
+  private async actionsHandler(ctx: Context, chatId: number): Promise<void> {
     const text = worldlyText(await getUserLanguage(chatId));
     const subscription = await getSubscription(chatId);
     const keyboard = buildInlineKeyboard([
@@ -184,10 +183,10 @@ export class WorldlyController {
           await setUserLanguage(chatId, selectedName);
           await this.bot.api.setMyCommands(getWorldlyCommands(selectedName), { scope: { type: 'chat', chat_id: chatId } }).catch(() => {});
           await ctx.reply(worldlyText(selectedName).languageSaved);
-          await this.actionsHandler(ctx);
+          await this.actionsHandler(ctx, chatId);
           break;
         case BOT_ACTIONS.ACTIONS:
-          await this.actionsHandler(ctx);
+          await this.actionsHandler(ctx, chatId);
           break;
         case BOT_ACTIONS.START:
           await this.userStart(ctx, chatId, userDetails);
@@ -300,6 +299,7 @@ export class WorldlyController {
     const text = worldlyText(language);
     await ctx.editMessageReplyMarkup({ reply_markup: undefined }).catch(() => {});
     const correctCountry = await getCountryByName(correctName);
+    if (!correctCountry) throw new Error(`Country ${correctName} not found`);
     const replyText = `${selectedName !== correctName ? text.incorrect : text.correct} ${correctCountry.emoji} ${areaName(correctCountry, language)} ${correctCountry.emoji}`;
     await ctx.editMessageCaption({ caption: replyText }).catch(() => {});
     await ctx.react(selectedName !== correctName ? '👎' : '👍').catch(() => {});
@@ -311,6 +311,7 @@ export class WorldlyController {
     const text = worldlyText(language);
     await ctx.editMessageReplyMarkup({ reply_markup: undefined }).catch(() => {});
     const correctState = await getStateByName(correctName);
+    if (!correctState) throw new Error(`State ${correctName} not found`);
     const replyText = `${selectedName !== correctName ? text.incorrect : text.correct} ${areaName(correctState, language)}`;
     await ctx.editMessageCaption({ caption: replyText }).catch(() => {});
     await ctx.react(selectedName !== correctName ? '👎' : '👍').catch(() => {});
@@ -322,6 +323,7 @@ export class WorldlyController {
     const text = worldlyText(language);
     await ctx.editMessageReplyMarkup({ reply_markup: undefined }).catch(() => {});
     const correctCountry = await getCountryByName(correctName);
+    if (!correctCountry) throw new Error(`Country ${correctName} not found`);
     const replyText = `${selectedName !== correctName ? text.incorrect : text.correct} ${correctCountry.emoji} ${areaName(correctCountry, language)} ${correctCountry.emoji}`;
     await ctx.editMessageText(replyText).catch(() => {});
     await ctx.react(selectedName !== correctName ? '👎' : '👍').catch(() => {});
@@ -333,6 +335,7 @@ export class WorldlyController {
     const text = worldlyText(language);
     await ctx.editMessageReplyMarkup({ reply_markup: undefined }).catch(() => {});
     const correctCountry = await getCountryByCapital(correctName);
+    if (!correctCountry) throw new Error(`Country with capital ${correctName} not found`);
     const replyText = `${selectedName !== correctName ? text.incorrect : text.correct} ${text.capitalOf(`${correctCountry.emoji} ${areaName(correctCountry, language)} ${correctCountry.emoji}`, capitalName(correctCountry, language))}`;
     await ctx.editMessageText(replyText).catch(() => {});
     await ctx.react(selectedName !== correctName ? '👎' : '👍').catch(() => {});

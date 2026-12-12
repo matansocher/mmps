@@ -61,7 +61,8 @@ const cleanPoints = (points: readonly string[] | undefined) =>
     .slice(0, MAX_POINTS);
 
 export function finalizeGrade(raw: RawGrade, referenceAnswer: string): PracticeGrade {
-  const score = Math.max(0, Math.min(100, Math.round(Number.isFinite(raw.score) ? raw.score : 0)));
+  const rawScore = raw.score !== undefined && Number.isFinite(raw.score) ? raw.score : 0;
+  const score = Math.max(0, Math.min(100, Math.round(rawScore)));
   return {
     score,
     verdict: verdictForScore(score),
