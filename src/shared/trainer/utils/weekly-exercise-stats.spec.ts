@@ -55,4 +55,30 @@ describe('getWeeklyExerciseStats()', () => {
 
     expect(await getWeeklyExerciseStats(1)).toMatchObject({ exerciseCount: 0, exercisedWeekdays: [], currentStreak: 0, longestStreak: 0 });
   });
+
+  describe.each(['UTC', 'Asia/Jerusalem', 'America/New_York'])('with the server in %s', (timeZone) => {
+    beforeEach(() => {
+      vi.stubEnv('TZ', timeZone);
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it('should run the week from Sunday 00:00 to Saturday 23:59 in Jerusalem', async () => {
+      mockExercises('2026-08-15T20:59:00.000Z', '2026-08-08T21:00:00.000Z', '2026-08-08T20:59:00.000Z');
+
+      const { weekStart, weekEnd, exerciseCount, exercisedWeekdays } = await getWeeklyExerciseStats(1);
+
+      expect([weekStart.toISOString(), weekEnd.toISOString()]).toEqual(['2026-08-08T21:00:00.000Z', '2026-08-15T20:59:59.999Z']);
+      expect({ exerciseCount, exercisedWeekdays }).toEqual({ exerciseCount: 2, exercisedWeekdays: [0, 6] });
+    });
+
+    it('should start the new week at midnight in Jerusalem', async () => {
+      vi.setSystemTime(new Date('2026-08-15T21:30:00.000Z'));
+      mockExercises('2026-08-15T21:15:00.000Z', '2026-08-15T19:00:00.000Z');
+
+      expect((await getWeeklyExerciseStats(1)).exerciseCount).toEqual(1);
+    });
+  });
 });

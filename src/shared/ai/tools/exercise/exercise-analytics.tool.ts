@@ -4,12 +4,12 @@ import { env } from 'node:process';
 import * as path from 'path';
 import { z } from 'zod';
 import { DAYS_OF_WEEK, LOCAL_FILES_PATH, MY_USER_ID } from '@core/config';
-import { deleteFile, getErrorMessage, getLongestStreak, getStars, getStreak, Logger } from '@core/utils';
+import { deleteFile, getDateString, getErrorMessage, getLongestStreak, getStars, getStreak, Logger } from '@core/utils';
 import { imgurUploadImage } from '@services/imgur';
 import { createImage } from '@services/openai';
 import { searchMeme } from '@services/tenor';
-import { getExercises, getWeeklyExerciseStats } from '@shared/trainer';
-import { BROKEN_RECORD_IMAGE_PROMPT, getLastWeekDates } from './utils';
+import { getExercises, getWeekday, getWeeklyExerciseStats, getWeekRange } from '@shared/trainer';
+import { BROKEN_RECORD_IMAGE_PROMPT } from './utils';
 
 const logger = new Logger('ai:tool:exercise-analytics');
 
@@ -46,8 +46,8 @@ async function runner({ action }: z.infer<typeof schema>) {
             currentStreak: stats.currentStreak,
             longestStreak: stats.longestStreak,
             dateRange: {
-              from: stats.weekStart.toISOString().split('T')[0],
-              to: stats.weekEnd.toISOString().split('T')[0],
+              from: getDateString(stats.weekStart),
+              to: getDateString(stats.weekEnd),
             },
           },
           message: 'Weekly summary generated successfully',
@@ -68,13 +68,11 @@ async function runner({ action }: z.infer<typeof schema>) {
         const currentStreak = getStreak(exercisesDates);
         const longestStreak = getLongestStreak(exercisesDates);
 
-        const { lastSunday, lastSaturday } = getLastWeekDates();
-        const lastWeekExercises = exercisesDates.filter((exerciseDate) => {
-          return exerciseDate.getTime() > lastSunday.getTime() && exerciseDate.getTime() < lastSaturday.getTime();
-        });
+        const { weekStart, weekEnd } = getWeekRange();
+        const thisWeekExercises = exercisesDates.filter((date) => date >= weekStart && date <= weekEnd);
 
-        const exercisesDays = lastWeekExercises.map((exerciseDate) => DAYS_OF_WEEK[exerciseDate.getDay()]);
-        const weekStars = getStars(lastWeekExercises.length);
+        const exercisesDays = thisWeekExercises.map((date) => DAYS_OF_WEEK[getWeekday(date)]);
+        const weekStars = getStars(thisWeekExercises.length);
 
         return JSON.stringify({
           hasExercises: true,
@@ -83,7 +81,7 @@ async function runner({ action }: z.infer<typeof schema>) {
             currentStreak,
             longestStreak,
             thisWeek: {
-              count: lastWeekExercises.length,
+              count: thisWeekExercises.length,
               days: exercisesDays,
               rating: weekStars,
             },
@@ -109,9 +107,7 @@ async function runner({ action }: z.infer<typeof schema>) {
         const exercises = await getExercises(chatId);
         const exercisesDates = exercises.map((exercise) => exercise.createdAt);
 
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const currentStreak = getStreak([...exercisesDates, today]);
+        const currentStreak = getStreak([...exercisesDates, new Date()]);
         const previousLongestStreak = getLongestStreak(exercisesDates.slice(1)); // Exclude today's exercise
 
         const brokeRecord = currentStreak > 1 && currentStreak > previousLongestStreak;
