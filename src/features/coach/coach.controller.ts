@@ -12,6 +12,7 @@ import { CoachService } from './coach.service';
 import { getDateFromUserInput } from './utils';
 
 const loaderMessage = '⚽️ אני אוסף את כל התוצאות, שניה אחת...';
+const NO_COMPETITIONS_TEXT = 'לא הצלחתי להביא את רשימת הליגות כרגע 😔';
 
 const getKeyboardOptions = () => {
   return {
@@ -52,6 +53,10 @@ export class CoachController {
 
   private async tablesHandler(ctx: Context): Promise<void> {
     const competitions = await this.coachService.getCompetitions();
+    if (!competitions) {
+      await ctx.reply(NO_COMPETITIONS_TEXT);
+      return;
+    }
     const competitionsWithTables = competitions.filter((competition) => competition.hasTable);
     const keyboard = buildInlineKeyboard(
       competitionsWithTables.map((competition) => {
@@ -65,6 +70,10 @@ export class CoachController {
 
   private async matchesHandler(ctx: Context): Promise<void> {
     const competitions = await this.coachService.getCompetitions();
+    if (!competitions) {
+      await ctx.reply(NO_COMPETITIONS_TEXT);
+      return;
+    }
     const keyboard = buildInlineKeyboard(
       competitions.map((competition) => {
         const { id, name, icon } = competition;
@@ -108,7 +117,7 @@ export class CoachController {
     await messageLoaderService.handleMessageWithLoader(async () => {
       const date = getDateFromUserInput(text);
       const subscription = await getSubscription(chatId);
-      const resultText = await this.coachService.getMatchesSummaryMessage(date, subscription.customLeagues);
+      const resultText = await this.coachService.getMatchesSummaryMessage(date, subscription?.customLeagues);
       if (!resultText) {
         await ctx.reply(`וואלה לא מצאתי אף משחק בתאריך הזה 😔`, { ...getKeyboardOptions() });
         return;
@@ -218,6 +227,10 @@ export class CoachController {
 
   private async tableHandler(ctx: Context, competitionId: number): Promise<void> {
     const resultText = await this.coachService.getCompetitionTableMessage(competitionId);
+    if (!resultText) {
+      await ctx.reply('לא מצאתי טבלה לליגה הזאת 😔', { ...getKeyboardOptions() });
+      return;
+    }
     await ctx.reply(resultText, { parse_mode: 'Markdown', ...getKeyboardOptions() });
   }
 
@@ -232,6 +245,10 @@ export class CoachController {
 
   private async customLeaguesHandler(ctx: Context, chatId: number): Promise<void> {
     const [subscription, competitions] = await Promise.all([getSubscription(chatId), this.coachService.getCompetitions()]);
+    if (!competitions) {
+      await ctx.reply(NO_COMPETITIONS_TEXT);
+      return;
+    }
     const userCustomLeagues = subscription?.customLeagues || [];
 
     const keyboard = buildInlineKeyboard(

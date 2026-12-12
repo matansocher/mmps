@@ -211,12 +211,15 @@ export function toPlayerDetail(athlete: ScoresAthleteDetails, lang: DashboardLan
     ...(athlete.contractUntil ? { contractUntil: athlete.contractUntil } : {}),
     ...(athlete.shortBio ? { bio: athlete.shortBio } : {}),
     details: (athlete.playerDetails ?? []).filter((d) => d.title && d.value).map(({ title, value }) => ({ title, value })),
-    seasonStats: (athlete.highlightStats ?? [])
-      .filter((h) => h.stats?.length)
-      .map((h) => ({ competitionName: getCompetitionName(h.competitionId, lang, h.name), stats: h.stats.map(({ name, value }) => ({ name, value })) })),
+    seasonStats: (athlete.highlightStats ?? []).flatMap(({ competitionId, name: competitionName, stats }) =>
+      stats?.length ? [{ competitionName: getCompetitionName(competitionId, lang, competitionName), stats: stats.map(({ name, value }) => ({ name, value })) }] : [],
+    ),
     recentGames: (athlete.lastMatches?.games ?? []).slice(0, 10).map(({ game, relatedCompetitor, athleteStats }) => ({
       ...toGameSummary(game, lang, relatedCompetitor),
-      stats: (athleteStats ?? []).filter((s) => ATHLETE_GAME_STAT_NAMES[lang][s.type] && s.value && s.value !== '-').map((s) => ({ name: ATHLETE_GAME_STAT_NAMES[lang][s.type], value: s.value })),
+      stats: (athleteStats ?? []).flatMap(({ type, value }) => {
+        const name = type === undefined ? undefined : ATHLETE_GAME_STAT_NAMES[lang][type];
+        return name && value && value !== '-' ? [{ name, value }] : [];
+      }),
     })),
   };
 }
@@ -258,7 +261,7 @@ export function toStandingsTables(standings: ScoresStandings | null): { tables: 
     .sort(([a], [b]) => a - b)
     .map(([group, rows]) => ({ ...(groupNames.get(group) ? { name: groupNames.get(group) } : {}), rows: rows.sort((a, b) => a.position - b.position) }));
   const usedZones = new Set(standings.rows.map((r) => r.destinationNum));
-  const zones = (standings.destinations ?? []).filter((d) => d.color && usedZones.has(d.num)).map((d) => ({ name: d.name, color: d.color }));
+  const zones = (standings.destinations ?? []).flatMap(({ num, name, color }) => (color && usedZones.has(num) ? [{ name, color }] : []));
   return { tables, zones };
 }
 
@@ -290,7 +293,7 @@ export function toMatchdays(results: readonly ScoresGame[], fixtures: readonly S
   const sameStage = games.filter((g) => g.stageNum === reference.stageNum && g.seasonNum === reference.seasonNum);
 
   const rounds = new Map<number, ScoresGame[]>();
-  for (const game of sameStage) rounds.set(game.roundNum, [...(rounds.get(game.roundNum) ?? []), game]);
+  for (const game of sameStage) if (game.roundNum != null) rounds.set(game.roundNum, [...(rounds.get(game.roundNum) ?? []), game]);
   const ordered: RoundGames[] = [...rounds.entries()].map(([roundNum, list]) => ({ roundNum, games: list })).sort((a, b) => a.roundNum - b.roundNum);
 
   const isPlayed = (round: RoundGames) => round.games.every((g) => !['scheduled', 'live'].includes(classifyGameStatus(g.statusGroup)));
@@ -326,10 +329,10 @@ export function toKnockoutStages(brackets: readonly ScoresBracket[]): KnockoutSt
     for (const stage of bracket.stages ?? []) {
       // Stages with standings are group phases, already covered by the tables.
       if (stage.hasStandings || !stage.groups?.length) continue;
-      const matchups = stage.groups
-        .filter((g) => g.participants?.length)
-        .map((group) => ({
-          teams: group.participants.map((p) => ({ id: p.competitorId, name: p.name, isQualified: !!p.isQualified })),
+      const matchups = stage.groups.flatMap(({ participants, ...group }) => {
+        if (!participants?.length) return [];
+        return {
+          teams: participants.map((p) => ({ id: p.competitorId, name: p.name, isQualified: !!p.isQualified })),
           ...(group.score?.length === 2 && group.score.every((n) => n >= 0) ? { aggregate: [group.score[0], group.score[1]] as const } : {}),
           legs: (group.games ?? []).map(({ gameId, game }) => {
             const status = classifyGameStatus(game?.statusGroup ?? 2);
@@ -339,10 +342,11 @@ export function toKnockoutStages(brackets: readonly ScoresBracket[]): KnockoutSt
               ...(game?.startTime ? { startTime: game.startTime } : {}),
               status,
               ...(game?.homeCompetitor?.id ? { homeId: game.homeCompetitor.id } : {}),
-              ...(hasScore ? { homeScore: game.homeCompetitor.score, awayScore: game.awayCompetitor?.score } : {}),
+              ...(hasScore ? { homeScore: game?.homeCompetitor?.score, awayScore: game?.awayCompetitor?.score } : {}),
             };
           }),
-        }));
+        };
+      });
       if (matchups.length) stages.push({ name: stage.name, matchups });
     }
   }
@@ -351,11 +355,10 @@ export function toKnockoutStages(brackets: readonly ScoresBracket[]): KnockoutSt
 
 function toFormEntries(games: readonly GameSummary[], teamId: number): DashboardFormEntry[] {
   return games
-    .filter((g) => g.result)
-    .map((g) => {
-      const isHome = g.home.id === teamId;
-      const [own, opponent] = isHome ? [g.home, g.away] : [g.away, g.home];
-      return { result: g.result, opponent: opponent.shortName || opponent.name, score: `${own.score}-${opponent.score}` };
+    .flatMap(({ result, home, away }) => {
+      if (!result) return [];
+      const [own, opponent] = home.id === teamId ? [home, away] : [away, home];
+      return { result, opponent: opponent.shortName || opponent.name, score: `${own.score}-${opponent.score}` };
     })
     .reverse();
 }

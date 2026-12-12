@@ -1,7 +1,7 @@
 import type { Bot } from 'grammy';
 import cron from 'node-cron';
 import { DEFAULT_TIMEZONE } from '@core/config';
-import { getDateString } from '@core/utils';
+import { getDateString, getErrorMessage } from '@core/utils';
 import { notify } from '@services/notifier';
 import { BLOCKED_ERROR, sendShortenedMessage } from '@services/telegram';
 import { getActiveSubscriptions, getUserDetails, updateSubscription } from '@shared/coach';
@@ -58,7 +58,7 @@ export class CoachBotSchedulerService {
           await sendShortenedMessage(this.bot, chatId, replyText, { parse_mode: 'Markdown' });
         } catch (err) {
           const userDetails = await getUserDetails(chatId);
-          if (err.message.includes(BLOCKED_ERROR)) {
+          if (getErrorMessage(err).includes(BLOCKED_ERROR)) {
             await updateSubscription(chatId, { isActive: false });
             notify(BOT_CONFIG, { action: ANALYTIC_EVENT_NAMES.ERROR, userDetails, error: BLOCKED_ERROR });
           } else {

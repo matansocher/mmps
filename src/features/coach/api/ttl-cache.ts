@@ -41,7 +41,8 @@ export class TtlCache<T> {
       for (const [k, entry] of this.entries) {
         if (entry.expiresAt <= now) this.entries.delete(k);
       }
-      if (this.entries.size >= MAX_CACHE_ENTRIES) this.entries.delete(this.entries.keys().next().value);
+      const oldestKey = this.entries.keys().next().value;
+      if (this.entries.size >= MAX_CACHE_ENTRIES && oldestKey !== undefined) this.entries.delete(oldestKey);
     }
     this.entries.set(key, { value, expiresAt: Date.now() + ttlMs });
   }
