@@ -19,7 +19,7 @@ export const personSchema = z.object({
     ),
 });
 
-export const MESSAGE_STYLE = `Write messages as the owner would on WhatsApp: first person, short, warm and casual, no signature. Never invent facts, plans, times or answers. In Hebrew, avoid forms that assume the gender of the owner or the recipient.`;
+export const MESSAGE_STYLE = `Write messages as the owner would on WhatsApp: first person, short, warm and casual, no signature. Always write them in Hebrew, whatever the language of the input; names and places may stay as written. Never invent facts, plans, times or answers. Avoid forms that assume the gender of the owner or the recipient.`;
 
 export async function findPerson({ names }: z.infer<typeof personSchema>): Promise<WhatsAppRecipient[]> {
   return (await findSavedPeople(names)).slice(0, MAX_MATCHES_PER_PERSON).map(toRecipient);

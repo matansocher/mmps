@@ -179,4 +179,17 @@ describe('unanswered messages', () => {
     await suggestUnansweredReplies(bot, recorder, evening);
     expect(getResponse).not.toHaveBeenCalled();
   });
+
+  it('should ask for Hebrew in every kind of suggestion', async () => {
+    vi.mocked(getTodayDirectMessages).mockResolvedValue([message('17:00', false, incoming)]);
+    vi.mocked(getWhatsAppContact).mockResolvedValue(contact('Dana'));
+    vi.mocked(listEvents).mockResolvedValue([{ summary: 'Dinner', start: { dateTime: '2026-12-14T20:00:00+02:00' }, end: {} }]);
+    answer({ waiting: [], events: [], people: [], text: null });
+    await suggestUnansweredReplies(bot, recorder, evening);
+    await suggestEventMessages(bot, recorder, NOW);
+    await suggestReminderMessage(bot, recorder, { chatId: MY_USER_ID, message: 'Call Dana' });
+    const instructions = vi.mocked(getResponse).mock.calls.map(([options]) => options.instructions);
+    expect(instructions).toHaveLength(3);
+    for (const text of instructions) expect(text).toContain('Always write them in Hebrew');
+  });
 });
