@@ -35,8 +35,8 @@ describe('core user repository', () => {
 
       const user = await userRepo.getUserDetails(1001);
       expect(user).not.toBeNull();
-      expect(user.firstName).toBe('John');
-      expect(user.username).toBe('johndoe');
+      expect(user?.firstName).toBe('John');
+      expect(user?.username).toBe('johndoe');
     });
 
     it('should update an existing user and return updated', async () => {
@@ -59,8 +59,8 @@ describe('core user repository', () => {
       expect(saveResult).toBe('updated');
 
       const user = await userRepo.getUserDetails(2002);
-      expect(user.firstName).toBe('Janet');
-      expect(user.username).toBe('janetsmith');
+      expect(user?.firstName).toBe('Janet');
+      expect(user?.username).toBe('janetsmith');
     });
 
     it('should not create duplicate users for the same chatId', async () => {
@@ -92,11 +92,11 @@ describe('core user repository', () => {
 
       const user = await userRepo.getUserDetails(4004);
 
-      expect(user.chatId).toBe(4004);
-      expect(user.telegramUserId).toBe(8004);
-      expect(user.firstName).toBe('Bob');
-      expect(user.lastName).toBe('Builder');
-      expect(user.createdAt).toBeDefined();
+      expect(user?.chatId).toBe(4004);
+      expect(user?.telegramUserId).toBe(8004);
+      expect(user?.firstName).toBe('Bob');
+      expect(user?.lastName).toBe('Builder');
+      expect(user?.createdAt).toBeDefined();
     });
   });
 });

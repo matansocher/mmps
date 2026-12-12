@@ -7,7 +7,7 @@ import type { EvalCase, ToolFixture } from './types';
 // ambiguous/underspecified (the agent should clarify instead of guessing a wrong tool).
 
 function reminderFixture(id: string, message: string): ToolFixture {
-  return (args) => {
+  return (args: Record<string, unknown>) => {
     if (args.action === 'list') {
       return { reminders: [{ id, message, dueDate: '2026-07-16T18:00:00', status: 'pending' }] };
     }

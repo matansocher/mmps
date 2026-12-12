@@ -27,8 +27,8 @@ describe('coach subscription repository', () => {
 
       const sub = await getSubscription(111);
       expect(sub).not.toBeNull();
-      expect(sub.chatId).toBe(111);
-      expect(sub.isActive).toBe(true);
+      expect(sub?.chatId).toBe(111);
+      expect(sub?.isActive).toBe(true);
     });
   });
 
@@ -60,7 +60,7 @@ describe('coach subscription repository', () => {
       await updateSubscription(555, { isActive: false });
 
       const sub = await getSubscription(555);
-      expect(sub.isActive).toBe(false);
+      expect(sub?.isActive).toBe(false);
     });
 
     it('should update custom leagues', async () => {
@@ -69,7 +69,7 @@ describe('coach subscription repository', () => {
       await updateSubscription(777, { customLeagues: [1, 2, 3] });
 
       const sub = await getSubscription(777);
-      expect(sub.customLeagues).toEqual([1, 2, 3]);
+      expect(sub?.customLeagues).toEqual([1, 2, 3]);
     });
   });
 });

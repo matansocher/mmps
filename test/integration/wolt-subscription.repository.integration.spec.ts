@@ -5,6 +5,12 @@ import { clearCollection, startMongoContainer, stopMongoContainer } from './help
 const DB_NAME = 'Wolt';
 const COLLECTION_NAME = 'Subscription';
 
+async function subscribe(...args: Parameters<typeof addSubscription>) {
+  const result = await addSubscription(...args);
+  if (!result) throw new Error('The subscription was not created');
+  return result.insertedId;
+}
+
 describe('wolt subscription repository', () => {
   beforeAll(async () => {
     await startMongoContainer(DB_NAME);
@@ -23,12 +29,12 @@ describe('wolt subscription repository', () => {
     it('should create an active subscription', async () => {
       const result = await addSubscription(100, 'Pizza Place', 'https://photo.jpg');
 
-      expect(result.acknowledged).toBe(true);
+      expect(result?.acknowledged).toBe(true);
 
       const sub = await getSubscription(100, 'Pizza Place');
       expect(sub).not.toBeNull();
-      expect(sub.isActive).toBe(true);
-      expect(sub.restaurantPhoto).toBe('https://photo.jpg');
+      expect(sub?.isActive).toBe(true);
+      expect(sub?.restaurantPhoto).toBe('https://photo.jpg');
     });
 
     it('should not create a second active subscription for the same venue', async () => {
@@ -48,7 +54,7 @@ describe('wolt subscription repository', () => {
     });
 
     it('should allow subscribing again after the previous subscription was archived', async () => {
-      const { insertedId } = await addSubscription(100, 'Pizza Place', 'a.jpg', 'venue-1');
+      const insertedId = await subscribe(100, 'Pizza Place', 'a.jpg', 'venue-1');
       await archiveSubscription(insertedId, true);
 
       await addSubscription(100, 'Pizza Place', 'b.jpg', 'venue-1');
@@ -78,7 +84,7 @@ describe('wolt subscription repository', () => {
     });
 
     it('should not return archived subscriptions', async () => {
-      const { insertedId } = await addSubscription(100, 'Restaurant A', 'a.jpg');
+      const insertedId = await subscribe(100, 'Restaurant A', 'a.jpg');
       await archiveSubscription(insertedId, true);
 
       const active = await getActiveSubscriptions(100);
@@ -105,7 +111,7 @@ describe('wolt subscription repository', () => {
 
   describe('archiveSubscription', () => {
     it('should set isActive to false and record success status', async () => {
-      const { insertedId } = await addSubscription(300, 'Sushi Bar', 'sushi.jpg');
+      const insertedId = await subscribe(300, 'Sushi Bar', 'sushi.jpg');
 
       expect(await archiveSubscription(insertedId, true)).toBe(true);
 
@@ -114,7 +120,7 @@ describe('wolt subscription repository', () => {
     });
 
     it('should only archive that record, not a replacement with the same name', async () => {
-      const { insertedId: oldId } = await addSubscription(300, 'Burger Joint', 'burger.jpg', 'venue-1');
+      const oldId = await subscribe(300, 'Burger Joint', 'burger.jpg', 'venue-1');
       await archiveSubscription(oldId, false);
       await addSubscription(300, 'Burger Joint', 'burger.jpg', 'venue-1');
 

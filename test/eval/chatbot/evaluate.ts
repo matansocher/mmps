@@ -80,7 +80,7 @@ export function evaluateRun(expectation: ToolExpectation, run: RunResult): RunVe
     return { routingCorrect, argApplicable: false, argCorrect: true, workflowApplicable, workflowCorrect, overTriggered: triggered };
   }
 
-  const singleExpectation: ToolCallExpectation = expectation;
+  const singleExpectation: ToolCallExpectation = { ...expectation, tool: expectation.tool };
   const sequence = expectation.sequence;
   const argApplicable = expectation.action !== undefined || expectation.args !== undefined || !!sequence?.some((step) => step.action !== undefined || step.args !== undefined);
   const toolMatches = calls.filter((call) => callMatchesTool(singleExpectation, call));
