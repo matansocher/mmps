@@ -5,6 +5,7 @@ export type WhatsAppContact = {
   readonly savedName?: string; // the owner's address book name, or the group subject
   readonly pushName?: string; // the name the person chose for themselves
   readonly muted?: boolean; // never suggest messages to this contact
+  readonly transcribeVoice?: boolean; // post transcriptions of voice notes in this chat
   readonly repliesCheckedUntil?: Date; // newest message already considered for a reply suggestion
   readonly updatedAt: Date;
 };

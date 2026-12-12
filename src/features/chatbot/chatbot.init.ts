@@ -71,11 +71,11 @@ export async function initChatbot(app: Express): Promise<void> {
   warmLightRailTimetable();
 
   if (env.WHATSAPP_DIGEST_ENABLED === 'true') {
-    const { ensureWhatsAppDigestIndexes, storeWhatsAppMessage } = await import('./whatsapp');
+    const { ensureWhatsAppDigestIndexes, storeWhatsAppMessage, transcribeVoiceNote } = await import('./whatsapp');
     const { ensureWhatsAppDraftIndexes, saveWhatsAppContacts } = await import('@shared/whatsapp-outbox');
     const { startLinkedCollector } = await import('@services/whatsapp/linked-collector');
     await Promise.all([ensureWhatsAppDigestIndexes(), ensureWhatsAppDraftIndexes()]);
-    stopCollector = startLinkedCollector(storeWhatsAppMessage, saveWhatsAppContacts, async (text) => {
+    stopCollector = startLinkedCollector(storeWhatsAppMessage, saveWhatsAppContacts, transcribeVoiceNote, async (text) => {
       await bot.api.sendMessage(MY_USER_ID, text);
     });
     new Logger('chatbot:whatsapp').log('Personal WhatsApp digest enabled; checking for a linked session.');

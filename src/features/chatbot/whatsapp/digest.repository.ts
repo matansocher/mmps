@@ -4,6 +4,7 @@ import { DEFAULT_TIMEZONE } from '@core/config';
 import { getMongoCollection } from '@core/mongo';
 import type { WhatsAppDigestMessage } from '@services/whatsapp/types';
 import { ACTIONS_COLLECTION, DB_NAME, type SecretaryAction } from '../secretary/mongo';
+import { TRANSCRIPTION_HEADER } from '../secretary/secretary.config';
 import type { BriefingPage } from './briefing';
 
 export const RETENTION_DAYS = 7;
@@ -11,7 +12,7 @@ export const digestDay = (date: Date) => formatInTimeZone(date, DEFAULT_TIMEZONE
 export const shiftDay = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 const expiry = (day: string) => fromZonedTime(`${shiftDay(day, RETENTION_DAYS + 1)}T00:00:00`, DEFAULT_TIMEZONE);
 
-type StoredMessage = WhatsAppDigestMessage & { readonly _id: string; readonly day: string; readonly done: boolean; readonly expiresAt: Date };
+type StoredMessage = WhatsAppDigestMessage & { readonly _id: string; readonly day: string; readonly done: boolean; readonly expiresAt: Date; readonly voiceClaimed?: boolean };
 export type DigestJob = {
   readonly _id: string;
   readonly expiresAt: Date;
@@ -30,6 +31,7 @@ export type DigestView = {
   readonly day: string;
   readonly actions: BriefingPage['actions'];
   readonly recaps: string[];
+  readonly messages?: BriefingPage['messages'];
   readonly expiresAt: Date;
   readonly claimed?: Record<string, boolean>;
 };
@@ -47,12 +49,27 @@ export async function ensureWhatsAppDigestIndexes(): Promise<void> {
   ]);
 }
 
-export async function storeWhatsAppMessage(message: WhatsAppDigestMessage): Promise<void> {
-  const day = digestDay(message.sentAt);
-  const _id = createHash('sha256')
-    .update(JSON.stringify([message.chatId, message.messageId, message.fromOwner]))
+const transcriptId = ({ chatId, messageId, fromOwner }: WhatsAppDigestMessage) =>
+  createHash('sha256')
+    .update(JSON.stringify([chatId, messageId, fromOwner]))
     .digest('hex');
+
+export async function storeWhatsAppMessage(message: WhatsAppDigestMessage): Promise<void> {
+  // The bot's own transcription is already stored with the voice note, and must not count as the owner's answer.
+  if (message.fromOwner && message.text.startsWith(`${TRANSCRIPTION_HEADER}\n`)) return;
+  const day = digestDay(message.sentAt);
+  const _id = transcriptId(message);
   await transcripts().updateOne({ _id }, { $setOnInsert: { ...message, day, done: false, expiresAt: expiry(day) } }, { upsert: true });
+}
+
+// WhatsApp can deliver a message more than once, so only the first claim transcribes it.
+export async function claimVoiceNote(message: WhatsAppDigestMessage): Promise<boolean> {
+  const { modifiedCount } = await transcripts().updateOne({ _id: transcriptId(message), done: false, voiceClaimed: { $exists: false } }, { $set: { voiceClaimed: true } });
+  return modifiedCount > 0;
+}
+
+export async function saveVoiceTranscript(message: WhatsAppDigestMessage, transcript: string): Promise<void> {
+  await transcripts().updateOne({ _id: transcriptId(message), done: false }, { $set: { text: `[Voice note] ${transcript}` } });
 }
 
 export async function getOrStartDigest(day: string) {

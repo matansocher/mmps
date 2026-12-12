@@ -9,6 +9,13 @@ export type WhatsAppDigestMessage = {
   readonly text: string;
 };
 
+export type WhatsAppVoiceNote = {
+  readonly message: WhatsAppDigestMessage;
+  readonly seconds: number;
+  readonly ephemeralExpiration?: number; // set in chats with disappearing messages
+  readonly download: () => Promise<Buffer>;
+};
+
 export type WhatsAppContactUpdate = {
   readonly id: string; // WhatsApp JID of a person or a group
   readonly savedName?: string;

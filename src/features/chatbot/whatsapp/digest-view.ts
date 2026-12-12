@@ -2,8 +2,10 @@ import { formatInTimeZone } from 'date-fns-tz';
 import { type Context, InlineKeyboard } from 'grammy';
 import { DEFAULT_TIMEZONE, MY_USER_ID } from '@core/config';
 import { Logger } from '@core/utils';
+import { createWhatsAppDraft, getWhatsAppContact, toRecipient } from '@shared/whatsapp-outbox';
 import { executeWhatsAppAction, isFutureSuggestion, isSelectableSuggestion, suggestionLabel, WHATSAPP_ACTION_PREFIX } from './actions';
 import { type DigestView, digestViews } from './digest.repository';
+import { replyWithDraftApproval } from './draft-approval';
 
 const PER_PAGE = 4;
 const logger = new Logger('chatbot:whatsapp-view');
@@ -33,6 +35,10 @@ export function digestScreen(view: DigestView, mode: 'a' | 'r' = 'a', page = 0, 
       if (!status && isSelectableSuggestion(action, now)) keyboard.text(`${index + 1} · ${exact ? `יצירת ${label}` : 'בחירת מועד…'}`, button(view, exact ? 'c' : 'p', index)).row();
     }
   }
+  if (mode === 'a' && page === 0 && view.messages?.length) {
+    lines.push(`הודעות שכדאי לשלוח:\n${view.messages.map(({ name, about }) => `💬 ${name} · ${about}`).join('\n')}`);
+    for (const [index, { name }] of view.messages.entries()) keyboard.text(`💬 הודעה ל${name.slice(0, 30)}`, button(view, 'm', index)).row();
+  }
   if (page > 0) keyboard.text('הקודם', button(view, mode, page - 1));
   if (page + 1 < count) keyboard.text('הבא', button(view, mode, page + 1));
   keyboard.row();
@@ -41,7 +47,7 @@ export function digestScreen(view: DigestView, mode: 'a' | 'r' = 'a', page = 0, 
 }
 
 export async function handleDigestCallback(ctx: Context) {
-  const match = /^wd:([a-f0-9]{24}):([arpc]):(\d+)(?::(\d{4}-\d\d-\d\dT\d\d:\d\d))?$/.exec(ctx.callbackQuery?.data ?? '');
+  const match = /^wd:([a-f0-9]{24}):([arpcm]):(\d+)(?::(\d{4}-\d\d-\d\dT\d\d:\d\d))?$/.exec(ctx.callbackQuery?.data ?? '');
   const view = privateOwner(ctx) && match ? await digestViews().findOne(available(match[1])) : null;
   if (!match || !view) return ctx.answerCallbackQuery({ text: 'הסיכום אינו זמין.' });
   const [, , mode, raw, selected] = match;
@@ -50,6 +56,13 @@ export async function handleDigestCallback(ctx: Context) {
     const screen = digestScreen(view, mode, index);
     await ctx.answerCallbackQuery();
     return ctx.editMessageText(screen.text, screen.options);
+  }
+  if (mode === 'm') {
+    const message = view.messages?.[index];
+    if (!message) return ctx.answerCallbackQuery({ text: 'ההודעה אינה זמינה.' });
+    await ctx.answerCallbackQuery();
+    const contact = (await getWhatsAppContact(message.contactId)) ?? { _id: message.contactId, pushName: message.name };
+    return replyWithDraftApproval(ctx, await createWhatsAppDraft({ recipient: toRecipient(contact), text: message.text }));
   }
   const item = view.actions[index];
   const now = new Date();

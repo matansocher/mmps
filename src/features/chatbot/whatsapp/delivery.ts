@@ -1,16 +1,22 @@
+import { addDays } from 'date-fns';
+import { formatInTimeZone } from 'date-fns-tz';
 import { type Bot, GrammyError } from 'grammy';
 import { ObjectId } from 'mongodb';
 import { createHash, randomUUID } from 'node:crypto';
-import { MY_USER_ID } from '@core/config';
+import { DEFAULT_TIMEZONE, MY_USER_ID } from '@core/config';
 import { Logger } from '@core/utils';
+import { listEvents } from '@services/google-calendar';
+import { getWhatsAppContact } from '@shared/whatsapp-outbox';
 import { buildActionsKeyboard } from '../secretary/secretary-action.service';
 import { isFutureSuggestion, isSelectableSuggestion, suggestionLabel, WHATSAPP_ACTION_PREFIX } from './actions';
-import { buildBriefing } from './briefing';
+import { type BriefingPage, buildBriefing, type CalendarEntry } from './briefing';
 import { digestScreen } from './digest-view';
 import { approvalActions, digestDay, type DigestJob, digestJobs, digestViews, getOrStartDigest, markBatchDone, readBatch, RETENTION_DAYS, shiftDay } from './digest.repository';
 
 const logger = new Logger('chatbot:whatsapp-digest');
 const BUILD_LEASE_MS = 15 * 60_000;
+const CALENDAR_DAYS = 60;
+const MAX_CALENDAR_EVENTS = 100;
 
 function getChangedAt({ _id, changedAt }: DigestJob): Date {
   if (!changedAt) throw new Error(`WhatsApp digest ${_id} has no change time`);
@@ -42,6 +48,27 @@ function approvals(job: DigestJob) {
   });
 }
 
+// The digest is still useful without the calendar; the worst case is suggesting an event that already exists.
+async function getCalendar(now: Date): Promise<CalendarEntry[]> {
+  try {
+    const events = await listEvents({ timeMin: now.toISOString(), timeMax: addDays(now, CALENDAR_DAYS).toISOString(), maxResults: MAX_CALENDAR_EVENTS });
+    return (events ?? [])
+      .filter(({ status }) => status !== 'cancelled')
+      .map(({ summary, start }) => ({
+        title: (summary ?? '').slice(0, 100),
+        start: start.dateTime ? formatInTimeZone(start.dateTime, DEFAULT_TIMEZONE, 'yyyy-MM-dd HH:mm') : (start.date ?? ''),
+      }));
+  } catch {
+    logger.warn('Calendar unavailable; the WhatsApp digest may suggest events that already exist.');
+    return [];
+  }
+}
+
+async function withoutMutedContacts(page: BriefingPage): Promise<BriefingPage> {
+  const messages = await Promise.all((page.messages ?? []).map(async (message) => ((await getWhatsAppContact(message.contactId))?.muted ? [] : [message])));
+  return { ...page, messages: messages.flat() };
+}
+
 async function build(job: DigestJob) {
   const token = randomUUID();
   const jobs = digestJobs();
@@ -54,7 +81,8 @@ async function build(job: DigestJob) {
       await jobs.updateOne(filter, { $set: { state: 'idle' } });
       return false;
     }
-    const pages = await buildBriefing(job._id, batch);
+    const now = new Date();
+    const pages = await Promise.all((await buildBriefing(job._id, batch, now, undefined, await getCalendar(now))).map(withoutMutedContacts));
     if (!pages.length) throw new Error('Empty WhatsApp plan');
     const persisted = await jobs.updateOne(filter, { $set: { state: 'ready', ids: batch.map((m) => m._id), pages, page: 0 } });
     return persisted.modifiedCount > 0;
@@ -82,6 +110,7 @@ async function deliver(bot: Bot, job: DigestJob) {
       expiresAt: job.expiresAt,
       actions: current.actions.filter((action) => isSelectableSuggestion(action, new Date())),
       recaps: current.recaps,
+      messages: current.messages ?? [],
     };
     const saved = await digestViews().findOneAndUpdate({ _id: view._id }, { $setOnInsert: view }, { upsert: true, returnDocument: 'after' });
     if (!saved) throw new Error(`Failed to save the WhatsApp digest view of ${job._id}`);

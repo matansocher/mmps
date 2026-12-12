@@ -65,6 +65,10 @@ async function sendDraft(ctx: Context, draft: WhatsAppDraft): Promise<void> {
   await ctx.editMessageText(draftText(draft, '✅ Sent on WhatsApp'));
 }
 
+export async function replyWithDraftApproval(ctx: Context, draft: WhatsAppDraft): Promise<void> {
+  await ctx.reply(approvalText(draft), draftOptions(draft));
+}
+
 // A new text gets a new draft, so buttons under an older text can never send the newer one.
 async function replaceDraft(id: string, text: string): Promise<WhatsAppDraft | null> {
   const previous = await claimWhatsAppDraft(id, 'cancelled');
@@ -97,7 +101,7 @@ async function handlePreparation(ctx: Context, action: string, id: string): Prom
   if (style) {
     await rewriteDraft(ctx, id, draft.text, style);
   } else if (action === 'show') {
-    await ctx.reply(approvalText(draft), draftOptions(draft));
+    await replyWithDraftApproval(ctx, draft);
   } else if (action === 'edit') {
     await ctx.reply(`${EDIT_PROMPT}\n\n${draft.text}\n\n#wm:${id}`, { reply_markup: { force_reply: true }, link_preview_options: { is_disabled: true } });
   } else {

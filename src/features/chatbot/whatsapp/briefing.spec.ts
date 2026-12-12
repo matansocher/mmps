@@ -22,6 +22,7 @@ describe('WhatsApp briefing', () => {
         chat,
         summary: `סיכום ${name}`,
         actions: name === 'Family' ? [future, { ...future, localStart: '2026-06-01T12:00' }] : [],
+        message: null,
       })),
     }));
     const pages = await buildBriefing(
@@ -47,7 +48,7 @@ describe('WhatsApp briefing', () => {
   it('keeps unscheduled follow-ups and date-only commitments without manufacturing a time', async () => {
     const dates = [null, '2026-06-02', '2026-06-01', '2026-02-31', 'not a date'];
     const [page] = await buildBriefing('2026-06-01', [row({})], now, async () => ({
-      conversations: [{ chat: 'chat-1', summary: 'Discussed plans', actions: dates.map((localStart) => ({ title: 'Follow up', type: 'reminder', localStart, localEnd: null })) }],
+      conversations: [{ chat: 'chat-1', summary: 'Discussed plans', actions: dates.map((localStart) => ({ title: 'Follow up', type: 'reminder', localStart, localEnd: null })), message: null }],
     }));
     expect(page.actions.map((action) => action.localStart)).toEqual(['2026-06-02', null]);
   });
@@ -60,9 +61,20 @@ describe('WhatsApp briefing', () => {
     expect(parts.length).toBeGreaterThan(1);
     expect(parts.map((p) => p.transcript.split('): ')[1].trimEnd()).join('')).toBe(body);
     const summary = 'אבג🙂'.repeat(2000);
-    const pages = await buildBriefing('2026-06-01', [row({})], now, async () => ({ conversations: [{ chat: 'chat-1', summary, actions: [] }] }));
+    const pages = await buildBriefing('2026-06-01', [row({})], now, async () => ({ conversations: [{ chat: 'chat-1', summary, actions: [], message: null }] }));
     expect(pages).toHaveLength(1);
     expect(pages[0].recaps?.every((p) => p.length < 4000)).toBe(true);
     expect(pages[0].recaps?.join('')).toBe(`Alice\n${summary}`);
+  });
+
+  it('ties a suggested message to the right person and passes the calendar to the model', async () => {
+    const calendar = [{ title: 'Dentist', start: '2026-06-03 10:00' }];
+    const generate = vi.fn(async (_day: string, chats: readonly TranscriptPart[]) => ({
+      conversations: chats.map(({ chat, name }) => ({ chat, summary: 'x', actions: [], message: name === 'Bob' ? { about: 'הבטחת לשלוח', text: ' הנה הקובץ ' } : null })),
+    }));
+    const rows = [row({}), row({ chatId: '9@lid', contactId: '5@s.whatsapp.net', chatName: 'Bob' })];
+    const [page] = await buildBriefing('2026-06-01', rows, now, generate, calendar);
+    expect(page.messages).toEqual([{ contactId: '5@s.whatsapp.net', name: 'Bob', about: 'הבטחת לשלוח', text: 'הנה הקובץ' }]);
+    expect(generate).toHaveBeenCalledWith('2026-06-01', expect.anything(), now, calendar);
   });
 });

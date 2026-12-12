@@ -1,4 +1,5 @@
 import type { Context } from 'grammy';
+import { ObjectId } from 'mongodb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEvent } from '@services/google-calendar';
 import { createReminder } from '@shared/reminders';
@@ -6,6 +7,11 @@ import { digestScreen, handleDigestCallback, handleDigestTimeReply } from './dig
 import type { DigestView } from './digest.repository';
 
 const db = vi.hoisted(() => ({ findOne: vi.fn(), updateOne: vi.fn() }));
+vi.mock('@shared/whatsapp-outbox', async () => ({
+  ...(await vi.importActual<typeof import('@shared/whatsapp-outbox/utils')>('@shared/whatsapp-outbox/utils')),
+  createWhatsAppDraft: vi.fn(async (data) => ({ ...data, _id: new ObjectId() })),
+  getWhatsAppContact: vi.fn(async () => null),
+}));
 vi.mock('./digest.repository', () => ({ digestViews: () => db }));
 vi.mock('@core/config', async (original) => ({ ...(await original()), MY_USER_ID: 123 }));
 vi.mock('@services/google-calendar', () => ({ createEvent: vi.fn() }));
@@ -70,5 +76,18 @@ describe('WhatsApp digest interaction', () => {
     expect(db.findOne).not.toHaveBeenCalled();
     await callback(makeCtx(), `wd:${id}:c:0`);
     expect(createEvent).toHaveBeenCalledTimes(1);
+  });
+  it('offers suggested messages, and only drafts one for approval when tapped', async () => {
+    const messages = [{ contactId: '5@s.whatsapp.net', name: 'Dana', about: 'הבטחת לשלוח קובץ', text: 'הנה הקובץ' }];
+    db.findOne.mockResolvedValue({ ...view, messages });
+    const screen = digestScreen({ ...view, messages });
+    expect(screen.text).toContain('Dana · הבטחת לשלוח קובץ');
+    expect(screen.text).not.toContain('הנה הקובץ');
+    const ctx = makeCtx();
+    await callback(ctx, `wd:${id}:m:0`);
+    expect(ctx.reply.mock.calls[0][0]).toContain('Dana (+5)\n\nהנה הקובץ');
+    expect(JSON.stringify(ctx.reply.mock.calls[0][1])).toContain('wm:send:');
+    await callback(ctx, `wd:${id}:m:7`);
+    expect(ctx.reply).toHaveBeenCalledOnce();
   });
 });

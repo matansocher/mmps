@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { markBatchDone, storeWhatsAppMessage } from './digest.repository';
+import { claimVoiceNote, markBatchDone, storeWhatsAppMessage } from './digest.repository';
 
 const db = vi.hoisted(() => ({ updateOne: vi.fn(), updateMany: vi.fn() }));
 vi.mock('@core/mongo', () => ({ getMongoCollection: () => db }));
@@ -22,5 +22,14 @@ describe('WhatsApp transcript persistence', () => {
         $unset: { text: '', sender: '', chatName: '', chatId: '', contactId: '', messageId: '', fromOwner: '', sentAt: '' },
       },
     );
+  });
+
+  it('ignores the transcriptions it posted itself, and claims a voice note only once', async () => {
+    db.updateOne.mockReset();
+    const message = { chatId: 'a', chatName: 'A', messageId: 'b', sender: 'Me', fromOwner: true, text: 'Message transcription:\nhi', sentAt: new Date() };
+    await storeWhatsAppMessage(message);
+    expect(db.updateOne).not.toHaveBeenCalled();
+    db.updateOne.mockResolvedValueOnce({ modifiedCount: 1 }).mockResolvedValueOnce({ modifiedCount: 0 });
+    expect([await claimVoiceNote(message), await claimVoiceNote(message)]).toEqual([true, false]);
   });
 });

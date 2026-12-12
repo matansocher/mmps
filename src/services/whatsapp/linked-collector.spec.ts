@@ -10,7 +10,7 @@ vi.mock('baileys', async (original) => ({ ...(await original<typeof import('bail
 describe('linked WhatsApp collector', () => {
   it('waits for the pairing command instead of creating an unpaired socket', async () => {
     acquire.mockResolvedValueOnce(null);
-    const stop = startLinkedCollector(vi.fn(), vi.fn(), vi.fn());
+    const stop = startLinkedCollector(vi.fn(), vi.fn(), vi.fn(), vi.fn());
     await stop();
     expect(connect).not.toHaveBeenCalled();
   });
@@ -22,7 +22,7 @@ describe('linked WhatsApp collector', () => {
     connect.mockReturnValueOnce({ ev });
     const store = vi.fn();
     const notify = vi.fn();
-    const stop = startLinkedCollector(store, vi.fn(), notify);
+    const stop = startLinkedCollector(store, vi.fn(), vi.fn(), notify);
     try {
       await vi.waitFor(() => expect(ev.listenerCount('messages.upsert')).toBe(1));
       ev.emit('messages.upsert', { type: 'append', messages: [{ key: { id: '42', remoteJid: '12@lid', fromMe: true }, message: { conversation: 'Tomorrow?' }, messageTimestamp: 1780000000 }] });
@@ -47,7 +47,7 @@ describe('linked WhatsApp collector', () => {
     connect.mockReturnValueOnce({ ev, resyncAppState, sendMessage, groupFetchAllParticipating: vi.fn().mockResolvedValue({ '1@g.us': { id: '1@g.us', subject: 'Family' } }) });
     const storeContacts = vi.fn().mockResolvedValue(undefined);
     const notify = vi.fn().mockResolvedValue(undefined);
-    const stop = startLinkedCollector(vi.fn(), storeContacts, notify);
+    const stop = startLinkedCollector(vi.fn(), storeContacts, vi.fn(), notify);
     try {
       await vi.waitFor(() => expect(ev.listenerCount('connection.update')).toBe(1));
       ev.emit('connection.update', { connection: 'open' });

@@ -24,7 +24,7 @@ describe('sendLinkedMessage()', () => {
   it('should send and remember the message for decryption retries', async () => {
     const socket = connect();
     await sendLinkedMessage(CHAT, 'hi');
-    expect(socket.sendMessage).toHaveBeenCalledExactlyOnceWith(CHAT, { text: 'hi' });
+    expect(socket.sendMessage).toHaveBeenCalledExactlyOnceWith(CHAT, { text: 'hi' }, {});
     expect(getSentMessage('m1')).toEqual({ conversation: 'hi' });
   });
 

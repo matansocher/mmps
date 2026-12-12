@@ -5,7 +5,8 @@ import { MY_USER_ID } from '@core/config';
 import { Logger } from '@core/utils';
 import { getResponse } from '@services/openai';
 import type { Reminder } from '@shared/reminders';
-import { findPerson, MESSAGE_STYLE, personSchema, type ProactiveRecorder, sendSuggestion } from './suggestion';
+import { MESSAGE_STYLE } from '../whatsapp/message-style';
+import { findPerson, personSchema, type ProactiveRecorder, sendSuggestion } from './suggestion';
 
 const logger = new Logger('chatbot:whatsapp-suggestion:reminder');
 

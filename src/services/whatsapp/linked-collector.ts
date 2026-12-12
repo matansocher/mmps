@@ -5,15 +5,17 @@ import { loadReadyWhatsAppAuth, WHATSAPP_SOCKET_OPTIONS, type WhatsAppAuth } fro
 import { contactUpdate, createContactRecorder, groupUpdate, messageSenderUpdate } from './linked-contacts';
 import { normalizeLinkedMessage } from './linked-message';
 import { getSentMessage, setActiveSocket } from './linked-sender';
-import type { WhatsAppContactUpdate, WhatsAppDigestMessage } from './types';
+import { toVoiceNote } from './linked-voice';
+import type { WhatsAppContactUpdate, WhatsAppDigestMessage, WhatsAppVoiceNote } from './types';
 
 const logger = new Logger('whatsapp:collector');
 type StoreMessage = (message: WhatsAppDigestMessage) => Promise<unknown>;
 type Notify = (text: string) => Promise<void>;
+type HandleVoiceNote = (voiceNote: WhatsAppVoiceNote) => Promise<void>;
 let addressBookSynced = false;
 type RecordContacts = ReturnType<typeof createContactRecorder>;
 
-async function listen(auth: WhatsAppAuth, signal: AbortSignal, store: StoreMessage, recordContacts: RecordContacts, notify: Notify): Promise<boolean> {
+async function listen(auth: WhatsAppAuth, signal: AbortSignal, store: StoreMessage, recordContacts: RecordContacts, handleVoiceNote: HandleVoiceNote, notify: Notify): Promise<boolean> {
   const socket = makeWASocket({ ...WHATSAPP_SOCKET_OPTIONS, auth: auth.state, getMessage: async ({ id }) => getSentMessage(id) });
   const names = new Map<string, string>();
   const pending = new Set<Promise<void>>();
@@ -65,6 +67,9 @@ async function listen(auth: WhatsAppAuth, signal: AbortSignal, store: StoreMessa
       for (let attempt = 0; ; attempt++) {
         try {
           await store(message);
+          const voiceNote = toVoiceNote(item, message, socket);
+          // Not awaited, so a slow transcription never holds back other messages.
+          if (voiceNote) track(handleVoiceNote(voiceNote).catch(() => logger.error('Could not transcribe a WhatsApp voice note.')));
           break;
         } catch {
           if (attempt < 2) {
@@ -151,7 +156,7 @@ async function listen(auth: WhatsAppAuth, signal: AbortSignal, store: StoreMessa
   return opened;
 }
 
-export function startLinkedCollector(store: StoreMessage, storeContacts: (contacts: WhatsAppContactUpdate[]) => Promise<void>, notify: Notify): () => Promise<void> {
+export function startLinkedCollector(store: StoreMessage, storeContacts: (contacts: WhatsAppContactUpdate[]) => Promise<void>, handleVoiceNote: HandleVoiceNote, notify: Notify): () => Promise<void> {
   const stop = new AbortController();
   const recordContacts = createContactRecorder(storeContacts);
   const safeNotify: Notify = async (message) => {
@@ -170,7 +175,7 @@ export function startLinkedCollector(store: StoreMessage, storeContacts: (contac
       try {
         auth = await loadReadyWhatsAppAuth(() => lease.abort());
         if (auth && !signal.aborted) {
-          const opened = await listen(auth, signal, store, recordContacts, safeNotify);
+          const opened = await listen(auth, signal, store, recordContacts, handleVoiceNote, safeNotify);
           failures = opened ? 0 : failures + 1;
         }
       } catch {
