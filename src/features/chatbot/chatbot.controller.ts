@@ -42,6 +42,7 @@ import { ToolStatusReporter } from './tool-status';
 import type { ChatbotResponse, ProcessMessageOptions } from './types';
 import { fileToDataUrl, getReplyContextText, withReplyContext } from './utils';
 import { handleDigestCallback, handleDigestTimeReply } from './whatsapp/digest-view';
+import { DRAFT_CALLBACK_PREFIX, handleDraftCallback, sendDraftApprovals } from './whatsapp/draft-approval';
 
 const EXERCISE_REMIND_DELAY_MS = 60 * 60 * 1000;
 const AGENT_ERROR_REPLY = 'Something went wrong. Please try again.';
@@ -68,6 +69,7 @@ export class ChatbotController {
     this.bot.on('business_message', (ctx) => this.businessMessageHandler(ctx));
     this.bot.callbackQuery(CHECK_IN_SEND_CALLBACK, (ctx) => this.checkInSendHandler(ctx));
     this.bot.callbackQuery(/^wd:/, handleDigestCallback);
+    this.bot.callbackQuery(new RegExp(`^${DRAFT_CALLBACK_PREFIX}`), handleDraftCallback);
     this.bot.callbackQuery(new RegExp(`^${ACTION_CALLBACK_PREFIX}`), (ctx) => this.secretaryActionHandler(ctx));
     this.bot.callbackQuery(new RegExp(`^${MEMORY_CALLBACK_PREFIX}`), (ctx) => this.memoryCallbackHandler(ctx));
     this.bot.on('message:text', (ctx) => this.messageHandler(ctx));
@@ -499,6 +501,7 @@ export class ChatbotController {
     this.logger.log(`bot response for chatId ${chatId}: ${replyText}`);
     await this.sendToolImages(chatId, toolResults, replyText);
     await sendRichMessage(this.bot, chatId, replyText);
+    await sendDraftApprovals(this.bot, chatId, toolResults);
   }
 
   private async sendToolImages(chatId: number, toolResults: ChatbotResponse['toolResults'], replyText: string): Promise<void> {

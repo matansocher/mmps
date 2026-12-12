@@ -1,0 +1,44 @@
+import { ObjectId } from 'mongodb';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createWhatsAppDraft, getWhatsAppContact, searchWhatsAppContacts } from '@shared/whatsapp-outbox';
+import { whatsappTool } from './whatsapp.tool';
+
+vi.mock('@shared/whatsapp-outbox', async () => ({
+  ...(await vi.importActual<typeof import('@shared/whatsapp-outbox/utils')>('@shared/whatsapp-outbox/utils')),
+  createWhatsAppDraft: vi.fn(),
+  getWhatsAppContact: vi.fn(),
+  searchWhatsAppContacts: vi.fn(),
+}));
+
+const PHONE = '972501234567@s.whatsapp.net';
+const run = async (input: Parameters<typeof whatsappTool.invoke>[0]) => JSON.parse(await whatsappTool.invoke(input));
+
+describe('whatsappTool', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(createWhatsAppDraft).mockImplementation(async (data) => ({ ...data, _id: new ObjectId(), status: 'pending', createdAt: new Date(), expiresAt: new Date() }));
+  });
+
+  it('should find contacts', async () => {
+    vi.mocked(searchWhatsAppContacts).mockResolvedValue([{ _id: PHONE, savedName: 'Dana', updatedAt: new Date() }]);
+    expect((await run({ action: 'find_contact', query: 'dan' })).contacts).toEqual([{ contactId: PHONE, name: 'Dana', kind: 'person', phone: '+972501234567' }]);
+  });
+
+  it('should draft using the stored contact', async () => {
+    vi.mocked(getWhatsAppContact).mockResolvedValue({ _id: PHONE, savedName: 'Dana', updatedAt: new Date() });
+    const result = await run({ action: 'draft_message', contactId: PHONE, text: ' hi ' });
+    expect(result).toEqual(expect.objectContaining({ success: true, to: 'Dana', draftId: expect.any(String) }));
+    expect(createWhatsAppDraft).toHaveBeenCalledWith({ recipient: expect.objectContaining({ chatId: PHONE, name: 'Dana' }), text: 'hi' });
+  });
+
+  it('should draft to a phone number that is not a contact', async () => {
+    vi.mocked(getWhatsAppContact).mockResolvedValue(null);
+    expect(await run({ action: 'draft_message', phone: '0501234567', text: 'hi' })).toEqual(expect.objectContaining({ success: true, to: '+972501234567' }));
+  });
+
+  it.each([{ contactId: 'made-up', text: 'hi' }, { text: 'hi' }, { phone: '0501234567' }, { phone: '0501234567', text: 'x'.repeat(3501) }])('should reject invalid drafts', async (input) => {
+    vi.mocked(getWhatsAppContact).mockResolvedValue(null);
+    expect((await run({ action: 'draft_message', ...input })).success).toEqual(false);
+    expect(createWhatsAppDraft).not.toHaveBeenCalled();
+  });
+});

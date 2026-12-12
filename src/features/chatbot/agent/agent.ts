@@ -1,3 +1,4 @@
+import { env } from 'node:process';
 import { DEFAULT_TIMEZONE } from '@core/config/main.config';
 import {
   browseUrlTool,
@@ -32,6 +33,7 @@ import {
   topMatchesForPredictionTool,
   weatherTool,
   webSearchTool,
+  whatsappTool,
   woltTool,
   worldlyTool,
 } from '@shared/ai';
@@ -101,6 +103,7 @@ export function agent(): AgentDescriptor {
     gamePriceWatcherTool,
     gameScoresTool,
     memoryTool,
+    ...(env.WHATSAPP_DIGEST_ENABLED === 'true' ? [whatsappTool] : []),
   ];
 
   return {

@@ -70,9 +70,10 @@ export async function initChatbot(app: Express): Promise<void> {
 
   if (env.WHATSAPP_DIGEST_ENABLED === 'true') {
     const { ensureWhatsAppDigestIndexes, storeWhatsAppMessage } = await import('./whatsapp');
+    const { ensureWhatsAppDraftIndexes, saveWhatsAppContacts } = await import('@shared/whatsapp-outbox');
     const { startLinkedCollector } = await import('@services/whatsapp/linked-collector');
-    await ensureWhatsAppDigestIndexes();
-    stopCollector = startLinkedCollector(storeWhatsAppMessage, async (text) => {
+    await Promise.all([ensureWhatsAppDigestIndexes(), ensureWhatsAppDraftIndexes()]);
+    stopCollector = startLinkedCollector(storeWhatsAppMessage, saveWhatsAppContacts, async (text) => {
       await bot.api.sendMessage(MY_USER_ID, text);
     });
     new Logger('chatbot:whatsapp').log('Personal WhatsApp digest enabled; checking for a linked session.');

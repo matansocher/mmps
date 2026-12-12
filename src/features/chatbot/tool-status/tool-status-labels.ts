@@ -42,6 +42,7 @@ export const TOOL_STATUS_LABELS: Readonly<Record<string, string>> = {
   top_matches_for_prediction: '⚽ Picking matches',
   weather: '🌤️ Checking the weather',
   web_search: '🔎 Searching the web',
+  whatsapp: '💬 Preparing a WhatsApp message',
   wolt_summary: '🛵 Checking Wolt',
   worldly_summary: '🌎 Checking Worldly stats',
 };

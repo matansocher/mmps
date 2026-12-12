@@ -1,0 +1,46 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getSentMessage, sendLinkedMessage, setActiveSocket, WhatsAppNotSentError } from './linked-sender';
+
+const CHAT = '972501234567@s.whatsapp.net';
+
+function connect(overrides = {}) {
+  const socket = {
+    onWhatsApp: vi.fn().mockResolvedValue([{ jid: CHAT, exists: true }]),
+    sendMessage: vi.fn().mockResolvedValue({ key: { id: 'm1' }, message: { conversation: 'hi' } }),
+    ...overrides,
+  };
+  setActiveSocket(socket);
+  return socket;
+}
+
+describe('sendLinkedMessage()', () => {
+  afterEach(() => setActiveSocket(null));
+
+  it('should report a safe failure when disconnected', async () => {
+    await expect(sendLinkedMessage(CHAT, 'hi')).rejects.toBeInstanceOf(WhatsAppNotSentError);
+  });
+
+  it('should send and remember the message for decryption retries', async () => {
+    const socket = connect();
+    await sendLinkedMessage(CHAT, 'hi');
+    expect(socket.sendMessage).toHaveBeenCalledExactlyOnceWith(CHAT, { text: 'hi' });
+    expect(getSentMessage('m1')).toEqual({ conversation: 'hi' });
+  });
+
+  it.each([{ onWhatsApp: vi.fn().mockResolvedValue([]) }, { onWhatsApp: vi.fn().mockRejectedValue(new Error('timeout')) }])('should not send when the number cannot be verified', async (overrides) => {
+    const socket = connect(overrides);
+    await expect(sendLinkedMessage(CHAT, 'hi')).rejects.toBeInstanceOf(WhatsAppNotSentError);
+    expect(socket.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('should skip the number check for groups', async () => {
+    const socket = connect();
+    await sendLinkedMessage('1@g.us', 'hi');
+    expect(socket.onWhatsApp).not.toHaveBeenCalled();
+  });
+
+  it('should not claim a safe failure once sending has started', async () => {
+    connect({ sendMessage: vi.fn().mockRejectedValue(new Error('closed')) });
+    await expect(sendLinkedMessage(CHAT, 'hi')).rejects.not.toBeInstanceOf(WhatsAppNotSentError);
+  });
+});

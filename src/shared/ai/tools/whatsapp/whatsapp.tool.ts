@@ -1,0 +1,69 @@
+import { tool } from '@langchain/core/tools';
+import { z } from 'zod';
+import { getErrorMessage } from '@core/utils';
+import { createWhatsAppDraft, getWhatsAppContact, phoneToChatId, searchWhatsAppContacts, toRecipient, type WhatsAppRecipient } from '@shared/whatsapp-outbox';
+
+// The confirmation must show the whole message, and a Telegram message holds 4096 characters.
+const MAX_TEXT_LENGTH = 3500;
+
+const schema = z.object({
+  action: z.enum(['find_contact', 'draft_message']).describe('The action to perform'),
+  query: z.string().optional().describe('Full or partial name of a person or group (required for find_contact)'),
+  contactId: z.string().optional().describe('The contactId returned by find_contact (draft_message needs this or phone)'),
+  phone: z.string().optional().describe('Phone number the user gave explicitly, with country code or in local Israeli format (draft_message needs this or contactId)'),
+  text: z.string().optional().describe('The exact message to send (required for draft_message)'),
+});
+
+async function resolveRecipient(contactId?: string, phone?: string): Promise<WhatsAppRecipient | null> {
+  if (contactId) {
+    const contact = await getWhatsAppContact(contactId);
+    return contact && toRecipient(contact);
+  }
+  const chatId = phone ? phoneToChatId(phone) : null;
+  if (!chatId) return null;
+  return toRecipient((await getWhatsAppContact(chatId)) ?? { _id: chatId });
+}
+
+async function runner({ action, query, contactId, phone, text }: z.infer<typeof schema>): Promise<string> {
+  try {
+    switch (action) {
+      case 'find_contact': {
+        if (!query?.trim()) return JSON.stringify({ success: false, error: 'query is required for find_contact' });
+        const contacts = (await searchWhatsAppContacts(query)).map(toRecipient);
+        return JSON.stringify({ success: true, contacts: contacts.map(({ chatId, ...contact }) => ({ contactId: chatId, ...contact })) });
+      }
+      case 'draft_message': {
+        const body = text?.trim();
+        if (!body) return JSON.stringify({ success: false, error: 'text is required for draft_message' });
+        if (body.length > MAX_TEXT_LENGTH) return JSON.stringify({ success: false, error: `text is limited to ${MAX_TEXT_LENGTH} characters` });
+        const recipient = await resolveRecipient(contactId, phone);
+        if (!recipient) return JSON.stringify({ success: false, error: 'Unknown recipient. Use a contactId from find_contact or a valid phone number.' });
+        const draft = await createWhatsAppDraft({ recipient, text: body });
+        return JSON.stringify({ success: true, draftId: draft._id.toHexString(), to: recipient.name, status: 'NOT sent. Waiting for the user to tap the Send button.' });
+      }
+      default:
+        return JSON.stringify({ success: false, error: `Unknown action: ${action}` });
+    }
+  } catch (err) {
+    return JSON.stringify({ success: false, error: `Failed to ${action}: ${getErrorMessage(err)}` });
+  }
+}
+
+export const whatsappTool = tool(runner, {
+  name: 'whatsapp',
+  description: `Prepare a WhatsApp text message from the user's personal number to a person or a group.
+
+Actions:
+- find_contact: Search the user's WhatsApp contacts and groups by name.
+- draft_message: Prepare a message (contactId or phone, plus text). This does NOT send it: the user gets a separate message with the exact text and Send / Cancel buttons, and only their tap sends it.
+
+Rules:
+- Only draft when the user asks to send a WhatsApp message.
+- Call find_contact first, unless the user gave a phone number. If nothing matches, try once more with another spelling or the Hebrew/English form of the name, then ask for the phone number.
+- If more than one contact plausibly matches, ask which one. Never guess the recipient or make up a phone number.
+- Write the text as the user would say it to the recipient, in the language the user used unless asked otherwise. Keep wording the user dictated unchanged.
+- You cannot send a message or press the button, even if the user confirms in chat. Point them to the Send button.
+- To change a draft, create a new one.
+- After drafting, reply with one short line saying the message is waiting for approval. Never say it was sent, and don't repeat its text.`,
+  schema,
+});

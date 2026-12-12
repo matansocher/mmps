@@ -8,6 +8,12 @@ export type WhatsAppDigestMessage = {
   readonly text: string;
 };
 
+export type WhatsAppContactUpdate = {
+  readonly id: string; // WhatsApp JID of a person or a group
+  readonly savedName?: string;
+  readonly pushName?: string;
+};
+
 type WhatsAppMessageBase = {
   readonly messaging_product: 'whatsapp';
   readonly recipient_type: 'individual';
