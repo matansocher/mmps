@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { WhatsAppDigestMessage } from '@services/whatsapp/types';
-import { buildBriefing, transcriptChunks } from './briefing';
+import { buildBriefing, transcriptChunks, type TranscriptPart } from './briefing';
 
 const now = new Date('2026-06-01T22:05Z');
 const row = (overrides: Partial<WhatsAppDigestMessage>): WhatsAppDigestMessage => ({
@@ -17,7 +17,7 @@ const row = (overrides: Partial<WhatsAppDigestMessage>): WhatsAppDigestMessage =
 describe('WhatsApp briefing', () => {
   it('combines all chats in one model call, preserving local times, participants, media flags and owner direction', async () => {
     const future = { type: 'calendar' as const, title: 'ביקור', localStart: '2026-06-02T15:00', localEnd: null };
-    const generate = vi.fn(async (_day, chats) => ({
+    const generate = vi.fn(async (_day: string, chats: readonly TranscriptPart[]) => ({
       conversations: chats.map(({ chat, name }) => ({
         chat,
         summary: `סיכום ${name}`,
@@ -35,8 +35,8 @@ describe('WhatsApp briefing', () => {
     expect(transcript).toContain('[16:05 +03:00] owner (Me): Hi');
     expect(transcript).toContain('participant (Bob): [image not processed]');
     expect(pages).toHaveLength(1);
-    expect(pages[0].recaps.join('\n')).toContain('Family · כולל מדיה שלא נותחה');
-    expect(pages[0].recaps.join('\n')).toContain('סיכום Alice');
+    expect(pages[0].recaps?.join('\n')).toContain('Family · כולל מדיה שלא נותחה');
+    expect(pages[0].recaps?.join('\n')).toContain('סיכום Alice');
     expect(pages[0].actions).toEqual([{ ...future, source: 'Family' }]);
   });
 
@@ -62,7 +62,7 @@ describe('WhatsApp briefing', () => {
     const summary = 'אבג🙂'.repeat(2000);
     const pages = await buildBriefing('2026-06-01', [row({})], now, async () => ({ conversations: [{ chat: 'chat-1', summary, actions: [] }] }));
     expect(pages).toHaveLength(1);
-    expect(pages[0].recaps.every((p) => p.length < 4000)).toBe(true);
-    expect(pages[0].recaps.join('')).toBe(`Alice\n${summary}`);
+    expect(pages[0].recaps?.every((p) => p.length < 4000)).toBe(true);
+    expect(pages[0].recaps?.join('')).toBe(`Alice\n${summary}`);
   });
 });

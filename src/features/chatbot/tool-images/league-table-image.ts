@@ -60,7 +60,9 @@ export function getZoneColors(rows: readonly CompetitionTableToolRow[]): (string
 
 function getLegend(rows: readonly CompetitionTableToolRow[]): { readonly name: string; readonly color: string }[] {
   const legend = new Map<string, string>();
-  rows.filter((row) => row.zone && row.zoneColor).forEach((row) => legend.set(row.zone, row.zoneColor));
+  for (const { zone, zoneColor } of rows) {
+    if (zone && zoneColor) legend.set(zone, zoneColor);
+  }
   return [...legend].map(([name, color]) => ({ name, color }));
 }
 
@@ -96,7 +98,10 @@ function drawCentered(ctx: CanvasRenderingContext2D, text: string, x: number, y:
 }
 
 export async function generateLeagueTableImage({ competition, rows, highlightedPositions, language }: LeagueTableImageInput): Promise<Buffer> {
-  const logos = await loadLogos('team', rows.map((row) => row.teamId).filter(Boolean));
+  const logos = await loadLogos(
+    'team',
+    rows.map((row) => row.teamId).filter((teamId): teamId is number => !!teamId),
+  );
   // Space for logos is reserved only when at least one loaded, so a logo outage falls back to the plain layout.
   const logoSpace = logos.size ? LOGO_SIZE + LOGO_GAP : 0;
   const rtl = language === 'he';
@@ -147,7 +152,7 @@ export async function generateLeagueTableImage({ competition, rows, highlightedP
 
     const textColor = highlighted ? COLORS.infoText : COLORS.text;
     drawCentered(ctx, `${row.position}`, fromStart(POSITION_CENTER), centerY, 13, highlighted ? COLORS.infoText : COLORS.muted);
-    const logo = logos.get(row.teamId);
+    const logo = row.teamId ? logos.get(row.teamId) : undefined;
     if (logo) {
       drawLogo(ctx, logo, fromStart(TEAM_START + LOGO_SIZE / 2), centerY);
     }

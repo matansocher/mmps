@@ -46,8 +46,8 @@ describe('selectPolymarketOdds()', () => {
 
   test('should map trending markets with percent strings', () => {
     const selection = selectPolymarketOdds([{ toolName: 'polymarket', data: trending }]);
-    expect(selection.kind).toEqual('trending');
-    expect(selection.card.rows).toEqual([
+    expect(selection?.kind).toEqual('trending');
+    expect(selection?.card.rows).toEqual([
       { label: 'Fed rate cut in December?', probability: 0.725, change: null },
       { label: 'Bitcoin above $150k?', probability: 0.12, change: null },
     ]);
@@ -55,7 +55,7 @@ describe('selectPolymarketOdds()', () => {
 
   test('should render a single-market event as Yes/No bars', () => {
     const data = { success: true, event: { title: 'Fed decision' }, markets: [{ question: 'Cut in December?', yesPrice: 0.7, noPrice: 0.3, oneDayPriceChange: 0.05 }] };
-    expect(selectPolymarketOdds([{ toolName: 'polymarket', data }]).card).toEqual({
+    expect(selectPolymarketOdds([{ toolName: 'polymarket', data }])?.card).toEqual({
       title: 'Cut in December?',
       rows: [
         { label: 'Yes', probability: 0.7, change: 0.05, tone: 'yes' },
@@ -66,7 +66,7 @@ describe('selectPolymarketOdds()', () => {
 
   test('should parse multi-outcome subscriptions', () => {
     const data = { success: true, market: { question: 'World Cup Winner', type: 'multi', topOutcomes: ['Spain 18.0%', 'Côte d’Ivoire 1.5%'] } };
-    expect(selectPolymarketOdds([{ toolName: 'polymarket', data }]).card.rows).toEqual([
+    expect(selectPolymarketOdds([{ toolName: 'polymarket', data }])?.card.rows).toEqual([
       { label: 'Spain', probability: 0.18, change: null },
       { label: 'Côte d’Ivoire', probability: 0.015, change: null },
     ]);
@@ -79,7 +79,7 @@ describe('selectPolymarketOdds()', () => {
         { toolName: 'polymarket', data: trending },
         { toolName: 'polymarket', data: multiEvent },
         { toolName: 'polymarket', data: list },
-      ]).card.title,
+      ])?.card.title,
     ).toEqual('World Cup Winner');
   });
 
@@ -100,6 +100,6 @@ describe('buildPolymarketOddsImage()', () => {
 
   test('should render a PNG for odds results', () => {
     const image = buildPolymarketOddsImage([{ toolName: 'polymarket', data: multiEvent }], 'הסיכויים');
-    expect(image.subarray(1, 4).toString()).toEqual('PNG');
+    expect(image?.subarray(1, 4).toString()).toEqual('PNG');
   });
 });

@@ -1,5 +1,5 @@
 import { BaseCallbackHandler } from '@langchain/core/callbacks/base';
-import { DynamicStructuredTool, DynamicTool } from '@langchain/core/tools';
+import type { ClientTool } from '@langchain/core/tools';
 import { BaseCheckpointSaver } from '@langchain/langgraph-checkpoint';
 import { ChatOpenAI } from '@langchain/openai';
 import { AnyAgentMiddleware } from 'langchain';
@@ -10,7 +10,7 @@ export type AgentDescriptor = {
   name: string;
   description?: string;
   prompt: string;
-  tools: (DynamicTool | DynamicStructuredTool<any>)[];
+  tools: ClientTool[];
 };
 
 export type OrchestratorDescriptor = Omit<AgentDescriptor, 'description' | 'tools'> & {

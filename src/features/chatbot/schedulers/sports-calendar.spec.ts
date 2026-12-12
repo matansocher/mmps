@@ -79,12 +79,14 @@ describe('sportsCalendar()', () => {
     vi.mocked(deleteEvent).mockResolvedValue();
     vi.mocked(sendShortenedMessage).mockResolvedValue({} as Message.TextMessage);
     vi.mocked(sendImageThenText).mockImplementation(async (b, chatId, { text, sendText }) => {
-      await sendText(b, chatId, text);
+      await sendText?.(b, chatId, text);
     });
   });
 
   function getImageOptions(): SendImageThenTextOptions {
-    return vi.mocked(sendImageThenText).mock.calls.at(-1)?.[2];
+    const lastCall = vi.mocked(sendImageThenText).mock.lastCall;
+    if (!lastCall) throw new Error('sendImageThenText was not called');
+    return lastCall[2];
   }
 
   afterEach(() => {

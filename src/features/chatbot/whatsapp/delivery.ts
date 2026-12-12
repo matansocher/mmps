@@ -12,10 +12,22 @@ import { approvalActions, digestDay, type DigestJob, digestJobs, digestViews, ge
 const logger = new Logger('chatbot:whatsapp-digest');
 const BUILD_LEASE_MS = 15 * 60_000;
 
+function getChangedAt({ _id, changedAt }: DigestJob): Date {
+  if (!changedAt) throw new Error(`WhatsApp digest ${_id} has no change time`);
+  return changedAt;
+}
+
+function getPlan({ _id, pages, page }: DigestJob) {
+  const current = page === undefined ? undefined : pages?.[page];
+  if (!pages || page === undefined || !current) throw new Error(`WhatsApp digest ${_id} has no page to deliver`);
+  return { pages, page, current };
+}
+
 function approvals(job: DigestJob) {
-  if (job.pages[job.page].recaps) return [];
-  return job.pages[job.page].actions.map((action, i) => {
-    const id = createHash('sha256').update(`${job.token}:${job.page}:${i}`).digest('hex').slice(0, 24);
+  const { page, current } = getPlan(job);
+  if (current.recaps) return [];
+  return current.actions.map((action, i) => {
+    const id = createHash('sha256').update(`${job.token}:${page}:${i}`).digest('hex').slice(0, 24);
     return {
       _id: new ObjectId(id),
       shortId: `wa${id}`,
@@ -24,7 +36,7 @@ function approvals(job: DigestJob) {
       label: suggestionLabel(action),
       ownerChatId: MY_USER_ID,
       status: 'pending' as const,
-      createdAt: job.changedAt,
+      createdAt: getChangedAt(job),
       whatsAppExpiresAt: job.expiresAt,
     };
   });
@@ -54,24 +66,25 @@ async function build(job: DigestJob) {
 
 async function deliver(bot: Bot, job: DigestJob) {
   const jobs = digestJobs();
-  const filter = { _id: job._id, page: job.page, token: job.token };
-  const records = approvals(job).filter((_, index) => isFutureSuggestion(job.pages[job.page].actions[index], new Date()));
+  const { pages, page, current } = getPlan(job);
+  const filter = { _id: job._id, page, token: job.token };
+  const records = approvals(job).filter((_, index) => isFutureSuggestion(current.actions[index], new Date()));
   // Set up retry-safe owner approvals before entering the ambiguous external-send interval.
   if (records.length) await approvalActions().bulkWrite(records.map((record) => ({ updateOne: { filter: { _id: record._id }, update: { $setOnInsert: record }, upsert: true } })));
   const keyboard = records.length ? buildActionsKeyboard(records) : undefined;
-  const part = job.sentParts + job.page + 1;
-  const text = `סיכום WhatsApp · ${job._id}${part > 1 || job.pages.length > 1 ? ` · חלק ${part}` : ''}\n\n${job.pages[job.page].text}`;
-  const page = job.pages[job.page];
-  let screen: ReturnType<typeof digestScreen>;
-  if (page.recaps) {
+  const part = job.sentParts + page + 1;
+  const text = `סיכום WhatsApp · ${job._id}${part > 1 || pages.length > 1 ? ` · חלק ${part}` : ''}\n\n${current.text}`;
+  let screen: ReturnType<typeof digestScreen> | undefined;
+  if (current.recaps) {
     const view = {
-      _id: createHash('sha256').update(`${job.token}:${job.page}`).digest('hex').slice(0, 24),
+      _id: createHash('sha256').update(`${job.token}:${page}`).digest('hex').slice(0, 24),
       day: job._id,
       expiresAt: job.expiresAt,
-      actions: page.actions.filter((action) => isSelectableSuggestion(action, new Date())),
-      recaps: page.recaps,
+      actions: current.actions.filter((action) => isSelectableSuggestion(action, new Date())),
+      recaps: current.recaps,
     };
     const saved = await digestViews().findOneAndUpdate({ _id: view._id }, { $setOnInsert: view }, { upsert: true, returnDocument: 'after' });
+    if (!saved) throw new Error(`Failed to save the WhatsApp digest view of ${job._id}`);
     screen = digestScreen(saved);
   }
   const claim = await jobs.updateOne({ ...filter, state: 'ready' }, { $set: { state: 'sending', changedAt: new Date() } });
@@ -96,24 +109,26 @@ async function runDay(bot: Bot, day: string) {
   while (job) {
     const filter = { _id: day, token: job.token, state: job.state, page: job.page };
     if (job.state === 'sending' || job.state === 'unknown') {
-      if (job.state === 'unknown' || Date.now() - job.changedAt.getTime() > BUILD_LEASE_MS) {
+      if (job.state === 'unknown' || Date.now() - getChangedAt(job).getTime() > BUILD_LEASE_MS) {
         logger.error(`WhatsApp digest ${day}, page ${job.page}, state ${job.state}: manual reconciliation required. If present set state=accepted and telegramId, otherwise set state=ready.`);
       }
       return;
     }
     if (job.state === 'accepted') {
+      const { pages, page } = getPlan(job);
       const ids = approvals(job).map((a) => a._id);
       if (ids.length) await approvalActions().updateMany({ _id: { $in: ids } }, { $set: { messageId: job.telegramId } });
-      if (job.page + 1 < job.pages.length) {
+      if (page + 1 < pages.length) {
         await digestJobs().updateOne(filter, { $set: { state: 'ready' }, $inc: { page: 1 }, $unset: { telegramId: '' } });
       } else {
+        if (!job.ids) throw new Error(`WhatsApp digest ${day} has no message ids to mark as done`);
         await markBatchDone(job.ids);
-        await digestJobs().updateOne(filter, { $set: { state: 'idle' }, $inc: { sentParts: job.pages.length }, $unset: { ids: '', pages: '', page: '', telegramId: '' } });
+        await digestJobs().updateOne(filter, { $set: { state: 'idle' }, $inc: { sentParts: pages.length }, $unset: { ids: '', pages: '', page: '', telegramId: '' } });
       }
     } else if (job.state === 'ready') {
       if (!(await deliver(bot, job))) return;
     } else {
-      if (job.state === 'building' && Date.now() - job.changedAt.getTime() < BUILD_LEASE_MS) return;
+      if (job.state === 'building' && Date.now() - getChangedAt(job).getTime() < BUILD_LEASE_MS) return;
       if (!(await build(job))) return;
     }
     job = await digestJobs().findOne({ _id: day });

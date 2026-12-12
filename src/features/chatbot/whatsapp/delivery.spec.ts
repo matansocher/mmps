@@ -38,15 +38,18 @@ describe('WhatsApp digest outbox', () => {
         { text: 'second', actions: [] },
       ],
       ids: ['abc'],
+      changedAt: new Date(),
       expiresAt: new Date('2026-12-10'),
     };
     vi.mocked(getOrStartDigest).mockImplementation(async (date) => (date === day ? structuredClone(job) : null));
     db.findOne.mockImplementation(async () => structuredClone(job));
     db.updateOne.mockImplementation(async (filter, update) => {
-      if (Object.entries(filter).some(([field, value]) => job[field] !== value)) return { modifiedCount: 0 };
-      job = { ...job, ...update.$set };
-      for (const [key, value] of Object.entries(update.$inc ?? {})) job[key] += value;
-      for (const key of Object.keys(update.$unset ?? {})) delete job[key];
+      const fields: Record<string, unknown> = { ...job };
+      if (Object.entries(filter).some(([field, value]) => fields[field] !== value)) return { modifiedCount: 0 };
+      Object.assign(fields, update.$set);
+      for (const [key, value] of Object.entries(update.$inc ?? {})) fields[key] = Number(fields[key]) + Number(value);
+      for (const key of Object.keys(update.$unset ?? {})) delete fields[key];
+      job = fields as DigestJob;
       return { modifiedCount: 1 };
     });
     send.mockResolvedValue({ message_id: 1 });

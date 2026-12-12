@@ -16,8 +16,8 @@ export const suggestionSchema = z.object({
 
 export type Suggestion = z.infer<typeof suggestionSchema>;
 
-function parseLocalTime(value: string): Date | null {
-  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value)) return null;
+function parseLocalTime(value: string | null): Date | null {
+  if (value === null || !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value)) return null;
   const instant = fromZonedTime(value, DEFAULT_TIMEZONE);
   return Number.isFinite(instant.valueOf()) && formatInTimeZone(instant, DEFAULT_TIMEZONE, "yyyy-MM-dd'T'HH:mm") === value ? instant : null;
 }
@@ -37,19 +37,19 @@ export function isSelectableSuggestion(action: Suggestion, now: Date): boolean {
 }
 
 export function suggestionLabel(action: Suggestion): string {
-  const time = action.localStart.replace('T', ' ');
+  const time = action.localStart?.replace('T', ' ') ?? 'ללא מועד';
   return `${action.type === 'calendar' ? '📅' : '⏰'} ${action.title} · ${time}${action.localEnd ? ` – ${action.localEnd.replace('T', ' ')}` : action.type === 'calendar' ? ' (30 דק׳)' : ''}`;
 }
 
 // WhatsApp text is only ever a literal event title/reminder body, never an agent prompt.
 export async function executeWhatsAppAction(instruction: string) {
   const action = suggestionSchema.strict().parse(JSON.parse(instruction.slice(WHATSAPP_ACTION_PREFIX.length)));
-  if (!isFutureSuggestion(action, new Date())) return { ok: false, text: 'הפעולה לא תקינה או שהמועד כבר עבר.' };
   const start = parseLocalTime(action.localStart);
+  const end = action.localEnd ? parseLocalTime(action.localEnd) : start && addMinutes(start, 30);
+  if (!start || !end || !isFutureSuggestion(action, new Date())) return { ok: false, text: 'הפעולה לא תקינה או שהמועד כבר עבר.' };
   if (action.type === 'reminder') {
     await createReminder({ chatId: MY_USER_ID, message: action.title, dueDate: start });
   } else {
-    const end = action.localEnd ? parseLocalTime(action.localEnd) : addMinutes(start, 30);
     await createEvent({ summary: action.title, start: { dateTime: start.toISOString(), timeZone: DEFAULT_TIMEZONE }, end: { dateTime: end.toISOString(), timeZone: DEFAULT_TIMEZONE } });
   }
   return { ok: true, text: suggestionLabel(action) };

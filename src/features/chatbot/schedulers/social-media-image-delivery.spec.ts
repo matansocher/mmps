@@ -73,7 +73,7 @@ describe('deliverDigestImages()', () => {
 
     const [chatId, media, options] = bot.api.sendMediaGroup.mock.calls[0];
     expect(chatId).toEqual(1);
-    expect(media.map((m) => m.media)).toEqual(['https://pbs.twimg.com/media/a.jpg', 'https://pbs.twimg.com/media/b.jpg']);
+    expect(media.map((m: { media: string }) => m.media)).toEqual(['https://pbs.twimg.com/media/a.jpg', 'https://pbs.twimg.com/media/b.jpg']);
     expect(media[0].caption).toContain('Ziv');
     expect(media[1].caption).toBeUndefined();
     expect(options).toEqual({ disable_notification: true });

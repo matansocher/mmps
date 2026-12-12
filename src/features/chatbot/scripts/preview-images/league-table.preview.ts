@@ -18,7 +18,7 @@ const row = (
   goalsFor: number,
   goalsAgainst: number,
   points: number,
-  zone: { readonly zone: string; readonly zoneColor: string } = undefined,
+  zone?: { readonly zone: string; readonly zoneColor: string },
 ): CompetitionTableToolRow => ({ position, team, played, won, drawn, lost, goalsFor, goalsAgainst, goalDifference: goalsFor - goalsAgainst, points, ...zone });
 
 const PREMIER_LEAGUE: readonly CompetitionTableToolRow[] = [

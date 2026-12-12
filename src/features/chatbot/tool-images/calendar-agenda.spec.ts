@@ -36,6 +36,6 @@ describe('buildCalendarAgendaImage()', () => {
   test('should render a png for listed events', () => {
     const image = buildCalendarAgendaImage([{ toolName: 'calendar', data: { events: [event('1')] } }], 'You have one meeting tomorrow');
 
-    expect(image.subarray(1, 4).toString()).toEqual('PNG');
+    expect(image?.subarray(1, 4).toString()).toEqual('PNG');
   });
 });

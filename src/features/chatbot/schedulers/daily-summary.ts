@@ -61,13 +61,11 @@ function buildAgendaImage(events: CalendarEvent[]): Buffer | null {
     return null;
   }
   const tomorrow = format(addDays(toZonedTime(new Date(), DEFAULT_TIMEZONE), 1), 'yyyy-MM-dd');
-  const agendaEvents = events.map((event) => ({
-    title: event.summary,
-    start: event.start.dateTime || event.start.date,
-    end: event.end?.dateTime || event.end?.date,
-    allDay: !event.start.dateTime,
-    location: event.location,
-  }));
+  const agendaEvents = events.flatMap((event) => {
+    const start = event.start.dateTime || event.start.date;
+    if (!start) return [];
+    return { title: event.summary, start, end: event.end?.dateTime || event.end?.date || undefined, allDay: !event.start.dateTime, location: event.location };
+  });
   return generateAgendaImage(agendaEvents, { language: 'en', days: [tomorrow] });
 }
 

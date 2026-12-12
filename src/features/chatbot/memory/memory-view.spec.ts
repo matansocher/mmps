@@ -5,7 +5,7 @@ import { buildMemoryView, MEMORY_PAGE_SIZE, memoryCallback, parseMemoryCallbackD
 
 const makeMemories = (count: number): Memory[] => Array.from({ length: count }, (_, i) => ({ _id: new ObjectId(), chatId: 1, content: `fact ${i + 1}`, createdAt: new Date(), updatedAt: new Date() }));
 
-const callbackData = (view: ReturnType<typeof buildMemoryView>): string[] => view.keyboard.inline_keyboard.flat().map((button) => (button as { callback_data: string }).callback_data);
+const callbackData = (view: ReturnType<typeof buildMemoryView>): string[] => view.keyboard?.inline_keyboard.flat().map((button) => (button as { callback_data: string }).callback_data) ?? [];
 
 describe('parseMemoryCallbackData()', () => {
   const id = new ObjectId().toHexString();

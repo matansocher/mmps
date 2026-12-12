@@ -32,6 +32,12 @@ function toChange(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+// Empty when the label or the probability is missing, so flatMap drops the row.
+function toOddsRow(label: string | undefined, rawProbability: unknown, rawChange: unknown): { readonly label: string; readonly probability: number; readonly change: number | null }[] {
+  const probability = parseProbability(rawProbability);
+  return label && probability !== null ? [{ label, probability, change: toChange(rawChange) }] : [];
+}
+
 function binaryRows(probability: number, change: number | null): OddsRow[] {
   return [
     { label: 'Yes', probability, change, tone: 'yes' },
@@ -54,32 +60,28 @@ function selectFromData(data: PolymarketToolData | null): PolymarketOddsSelectio
   if (!data?.success) return null;
 
   if (Array.isArray(data.outcomes) && data.outcomes.length) {
-    const rows = data.outcomes
-      .map((outcome) => ({ label: String(outcome.outcome ?? ''), probability: parseProbability(outcome.probability), change: toChange(outcome.oneDayPriceChange) }))
-      .filter((row) => row.label && row.probability !== null)
-      .slice(0, MAX_ROWS);
+    const rows = data.outcomes.flatMap(({ outcome, probability, oneDayPriceChange }) => toOddsRow(outcome, probability, oneDayPriceChange)).slice(0, MAX_ROWS);
     return rows.length ? { kind: 'event', card: { title: data.event?.title ?? '', rows } } : null;
   }
 
   if (Array.isArray(data.markets) && data.markets.length) {
-    const markets = data.markets.filter((market) => market?.question && parseProbability(market.yesPrice) !== null);
-    if (!markets.length) return null;
+    const marketRows = data.markets.flatMap((market) => toOddsRow(market?.question, market?.yesPrice, market?.oneDayPriceChange));
+    if (!marketRows.length) return null;
     const kind: PolymarketOddsKind = data.event ? 'event' : 'trending';
-    if (markets.length === 1 && data.event) {
-      const [market] = markets;
-      return { kind, card: { title: market.question, rows: binaryRows(parseProbability(market.yesPrice), toChange(market.oneDayPriceChange)) } };
+    if (marketRows.length === 1 && data.event) {
+      const [{ label, probability, change }] = marketRows;
+      return { kind, card: { title: label, rows: binaryRows(probability, change) } };
     }
-    const rows = markets.slice(0, MAX_ROWS).map((market) => ({ label: market.question, probability: parseProbability(market.yesPrice), change: toChange(market.oneDayPriceChange) }));
-    return { kind, card: { title: data.event?.title ?? 'Top markets by 24h volume', rows } };
+    return { kind, card: { title: data.event?.title ?? 'Top markets by 24h volume', rows: marketRows.slice(0, MAX_ROWS) } };
   }
 
   const market = data.market;
   if (market?.question) {
     if (Array.isArray(market.topOutcomes)) {
       const rows = market.topOutcomes
-        .map((entry: unknown) => (typeof entry === 'string' ? entry.match(/^(.*\S)\s+(\d+(?:\.\d+)?)%$/) : null))
-        .filter(Boolean)
-        .map((match: RegExpMatchArray) => ({ label: match[1], probability: Number(match[2]) / 100, change: null }));
+        .map((entry) => (typeof entry === 'string' ? entry.match(/^(.*\S)\s+(\d+(?:\.\d+)?)%$/) : null))
+        .filter((match) => match !== null)
+        .map((match) => ({ label: match[1], probability: Number(match[2]) / 100, change: null }));
       return rows.length ? { kind: 'subscribed', card: { title: market.question, rows } } : null;
     }
     const probability = parseProbability(market.currentPrice);

@@ -91,7 +91,7 @@ describe('emailEventSuggest()', () => {
     const [chatId, text, options] = sendMessage.mock.calls[0];
     expect(chatId).toEqual(MY_USER_ID);
     expect(text).toContain('Event b');
-    expect(options.reply_markup.inline_keyboard[0].map((b) => b.callback_data)).toEqual(['emailevent:add:id0', 'emailevent:dismiss:id0']);
+    expect(options.reply_markup.inline_keyboard[0].map((b: { callback_data: string }) => b.callback_data)).toEqual(['emailevent:add:id0', 'emailevent:dismiss:id0']);
     expect(setEmailEventMessageId).toHaveBeenCalledWith('id0', 42);
     expect(chatbotService.recordProactiveMessage).toHaveBeenCalledWith(MY_USER_ID, text, 'email-event-suggest');
   });

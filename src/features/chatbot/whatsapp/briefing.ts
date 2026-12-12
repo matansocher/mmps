@@ -29,7 +29,7 @@ function* pieces(text: string, limit: number) {
   }
 }
 
-type TranscriptPart = { readonly chat: string; readonly name: string; readonly transcript: string };
+export type TranscriptPart = { readonly chat: string; readonly name: string; readonly transcript: string };
 
 function* escapedPieces(text: string, limit: number): Generator<string> {
   for (const piece of pieces(text, limit)) {
@@ -46,8 +46,8 @@ export function* transcriptChunks(messages: WhatsAppDigestMessage[], limit = INP
   let size = 2;
   const aliases = new Map<string, string>();
   for (const message of messages) {
-    if (!aliases.has(message.chatId)) aliases.set(message.chatId, `chat-${aliases.size + 1}`);
-    const chat = aliases.get(message.chatId);
+    const chat = aliases.get(message.chatId) ?? `chat-${aliases.size + 1}`;
+    aliases.set(message.chatId, chat);
     const header = `[${formatInTimeZone(message.sentAt, DEFAULT_TIMEZONE, 'HH:mm xxx')}] ${message.fromOwner ? 'owner' : 'participant'} (${message.sender}): `;
     const overhead = JSON.stringify({ chat, name: message.chatName, transcript: `${header}\n` }).length;
     for (const piece of escapedPieces(message.text, limit - overhead - 2)) {
@@ -63,7 +63,7 @@ export function* transcriptChunks(messages: WhatsAppDigestMessage[], limit = INP
         size = 2;
       }
       const prev = batch.at(-1);
-      if (prev?.chat === chat) {
+      if (prev && prev.chat === chat) {
         batch[batch.length - 1] = { ...prev, transcript: prev.transcript + line };
         size += lineSize;
       } else {
@@ -120,6 +120,7 @@ export async function buildBriefing(day: string, messages: WhatsAppDigestMessage
     const summaries = await summarizeBatch(day, batch, now, generate);
     for (const { chat, name, transcript } of batch) {
       const result = summaries.get(chat);
+      if (!result) throw new Error('Incomplete WhatsApp briefing');
       const hasMedia = /\[[^\]\n]+ not processed\]/i.test(transcript);
       for (const piece of pieces(`${name}${hasMedia ? ' · כולל מדיה שלא נותחה' : ''}\n${result.summary.trim()}`, BODY_LIMIT)) recaps.push(piece);
       for (const action of result.actions) {

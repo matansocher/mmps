@@ -38,7 +38,8 @@ export function describeMissingStructuredResponse(lastMessage: BaseMessage | und
 // Dropping final_reply instead lets the regular tools run; the model calls final_reply again afterwards.
 // (A failed final_reply retry in the same situation leaves the other calls unanswered - see dangling-tool-calls.ts.)
 function withoutFinalReply(response: AIMessage | undefined): AIMessage | undefined {
-  const toolCalls = response?.tool_calls ?? [];
+  if (!response) return undefined;
+  const toolCalls = response.tool_calls ?? [];
   const otherToolCalls = toolCalls.filter((toolCall) => toolCall.name !== FINAL_REPLY_TOOL_NAME);
   if (otherToolCalls.length === 0 || otherToolCalls.length === toolCalls.length) {
     return undefined;
