@@ -5,12 +5,14 @@ import { listEvents } from '@services/google-calendar';
 import type { CalendarEvent } from '@services/google-calendar';
 import { getResponse } from '@services/openai';
 import type { ChatbotService } from '../chatbot.service';
+import { getProposedEmailStatuses } from '../email-cleanup';
 import { getScannedEmailIds, saveEmailEvents, setEmailEventMessageId } from '../email-events';
 import { emailEventSuggest, toEventDetails } from './email-event-suggest';
 
 vi.mock('@services/gmail', () => ({ fetchEmailFull: vi.fn(), listMessageIds: vi.fn() }));
 vi.mock('@services/google-calendar', () => ({ listEvents: vi.fn() }));
 vi.mock('@services/openai', () => ({ getResponse: vi.fn() }));
+vi.mock('../email-cleanup', () => ({ getProposedEmailStatuses: vi.fn() }));
 vi.mock('../email-events', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../email-events')>()),
   getScannedEmailIds: vi.fn(),
@@ -65,6 +67,7 @@ describe('emailEventSuggest()', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);
     vi.mocked(getScannedEmailIds).mockResolvedValue(new Set());
+    vi.mocked(getProposedEmailStatuses).mockResolvedValue(new Map());
     vi.mocked(fetchEmailFull).mockImplementation(async (id) => email(id));
     vi.mocked(listEvents).mockResolvedValue([]);
     vi.mocked(saveEmailEvents).mockImplementation(async (records) => new Map(records.map((r, i) => [r.emailId, `id${i}`])));
@@ -94,6 +97,21 @@ describe('emailEventSuggest()', () => {
     expect(options.reply_markup.inline_keyboard[0].map((b: { callback_data: string }) => b.callback_data)).toEqual(['emailevent:add:id0', 'emailevent:dismiss:id0']);
     expect(setEmailEventMessageId).toHaveBeenCalledWith('id0', 42);
     expect(chatbotService.recordProactiveMessage).toHaveBeenCalledWith(MY_USER_ID, text, 'email-event-suggest');
+  });
+
+  it('should skip suspected spam unless the owner kept it', async () => {
+    vi.mocked(listMessageIds).mockResolvedValue(['a', 'b']);
+    vi.mocked(getProposedEmailStatuses).mockResolvedValue(
+      new Map([
+        ['a', 'pending'],
+        ['b', 'kept'],
+      ]),
+    );
+    vi.mocked(getResponse).mockResolvedValue({ id: 'r', result: { results: [noEvent('b')] } });
+
+    await emailEventSuggest(bot, chatbotService);
+
+    expect(vi.mocked(fetchEmailFull).mock.calls).toEqual([['b']]);
   });
 
   it('should not suggest an event that is already on the calendar', async () => {
