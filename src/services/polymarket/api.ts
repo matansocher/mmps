@@ -22,6 +22,18 @@ function timedFetch(url: string): Promise<Response> {
   return fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
 }
 
+// Lets callers tell "it no longer exists" apart from "Polymarket could not answer".
+export class PolymarketNotFoundError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PolymarketNotFoundError';
+  }
+}
+
+function toLookupError(kind: 'Market' | 'Event', status: number): Error {
+  return status === 404 ? new PolymarketNotFoundError(`${kind} not found: ${status}`) : new Error(`${kind} lookup failed: ${status}`);
+}
+
 export async function getTrendingMarkets(limit: number = 10): Promise<TrendingMarketsResponse> {
   const params = new URLSearchParams({
     active: 'true',
@@ -51,10 +63,11 @@ export async function getMarketBySlug(slug: string): Promise<MarketSummary> {
 
   const response = await timedFetch(url);
   if (!response.ok) {
-    throw new Error(`Market not found: ${response.status}`);
+    throw toLookupError('Market', response.status);
   }
 
   const market = (await response.json()) as PolymarketMarket;
+  assertReadableMarket(market);
   return toMarketSummary(market);
 }
 
@@ -63,10 +76,11 @@ export async function getMarketById(id: string): Promise<MarketSummary> {
 
   const response = await timedFetch(url);
   if (!response.ok) {
-    throw new Error(`Market not found: ${response.status}`);
+    throw toLookupError('Market', response.status);
   }
 
   const market = (await response.json()) as PolymarketMarket;
+  assertReadableMarket(market);
   return toMarketSummary(market);
 }
 
@@ -75,7 +89,7 @@ export async function getEventBySlug(slug: string): Promise<EventWithMarketsResp
 
   const response = await timedFetch(url);
   if (!response.ok) {
-    throw new Error(`Event not found: ${response.status}`);
+    throw toLookupError('Event', response.status);
   }
 
   const event = (await response.json()) as PolymarketEventWithMarkets;
@@ -141,17 +155,42 @@ export async function getEventOutcomes(slug: string): Promise<MultiOutcomeEventS
 
   const response = await timedFetch(url);
   if (!response.ok) {
-    throw new Error(`Event not found: ${response.status}`);
+    throw toLookupError('Event', response.status);
   }
 
   const event = (await response.json()) as PolymarketEventWithMarkets;
+  assertReadableEvent(event);
   return toMultiOutcomeEventSummary(event);
+}
+
+function assertReadableMarket(market: PolymarketMarket): void {
+  if (typeof market?.closed !== 'boolean') {
+    throw new Error('Invalid Polymarket market response: the closed flag is missing');
+  }
+}
+
+// Subscriptions of events without open outcomes are deleted as ended, so a response that does not clearly say so must fail instead.
+function assertReadableEvent(event: PolymarketEventWithMarkets): void {
+  if (typeof event?.closed !== 'boolean' || !Array.isArray(event.markets)) {
+    throw new Error('Invalid Polymarket event response: the closed flag or the markets are missing');
+  }
+  if (event.closed) {
+    return;
+  }
+  const everyMarketClosed = event.markets.length > 0 && event.markets.every((market) => market.closed === true);
+  if (!everyMarketClosed && !event.markets.some(isOpenWithPrice)) {
+    throw new Error(`Polymarket event ${event.slug} is open but has no outcomes with prices`);
+  }
+}
+
+// Multi-outcome events ship unresolved placeholder markets ("Team A", "Other") that are inactive with a flat 50/50 price
+function isOpenWithPrice(market: PolymarketMarket): boolean {
+  return market.active && !market.closed && Boolean(market.outcomePrices);
 }
 
 function toMultiOutcomeEventSummary(event: PolymarketEventWithMarkets): MultiOutcomeEventSummary {
   const outcomes: EventOutcome[] = (event.markets || [])
-    // Multi-outcome events ship unresolved placeholder markets ("Team A", "Other") that are inactive with a flat 50/50 price
-    .filter((market) => market.active && !market.closed && Boolean(market.outcomePrices))
+    .filter(isOpenWithPrice)
     .map((market) => {
       const { yesPrice } = parseOutcomePrices(market.outcomePrices);
       return {

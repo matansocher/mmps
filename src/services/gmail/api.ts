@@ -41,7 +41,7 @@ export async function fetchUserEmails(q: string, maxResults: number): Promise<Em
     const messages = response.data.messages || [];
     if (messages.length === 0) {
       logger.debug('No new unread emails');
-      return;
+      return [];
     }
 
     const cleanedEmails = [];
@@ -60,8 +60,9 @@ export async function fetchUserEmails(q: string, maxResults: number): Promise<Em
     }
     return cleanedEmails;
   } catch (err) {
-    logger.error(`Failed to fetch emails: ${getErrorMessage(err)}`);
-    return [];
+    // Callers report the failure. Logging it as an error here too would alert twice.
+    logger.warn(`Failed to fetch emails: ${getErrorMessage(err)}`);
+    throw err;
   }
 }
 

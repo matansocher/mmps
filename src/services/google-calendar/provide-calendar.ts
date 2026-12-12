@@ -1,6 +1,9 @@
 import { google } from 'googleapis';
 import { env } from 'node:process';
 
+// googleapis has its own HTTP client, so the global axios timeout does not apply
+const REQUEST_TIMEOUT_MS = 30_000;
+
 let calendar: any = null;
 
 // OAuth (acting as the calendar owner) is required to invite attendees; service accounts can't on personal calendars
@@ -22,6 +25,6 @@ export function provideCalendar() {
   if (calendar) {
     return calendar;
   }
-  calendar = google.calendar({ version: 'v3', auth: createAuth() });
+  calendar = google.calendar({ version: 'v3', auth: createAuth(), timeout: REQUEST_TIMEOUT_MS });
   return calendar;
 }

@@ -177,7 +177,8 @@ describe('USGS earthquake requests', () => {
 
     await assertion;
     expect(get).toHaveBeenCalledTimes(3);
-    expect(Logger.prototype.error).toHaveBeenCalledWith(expect.stringContaining('attempt 3, code ETIMEDOUT'));
+    expect(Logger.prototype.warn).toHaveBeenCalledWith(expect.stringContaining('attempt 3, code ETIMEDOUT'));
+    expect(Logger.prototype.error).not.toHaveBeenCalled();
   });
 
   test.each([400, 401, 404, 501])('does not retry HTTP %i', async (status) => {

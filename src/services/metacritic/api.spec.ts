@@ -52,6 +52,14 @@ describe('metacritic api', () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({}, 503)));
       await expect(searchGames('zelda')).rejects.toThrow('HTTP 503');
     });
+
+    it('should return no games for an empty result but throw when the response shape changed', async () => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: { items: [] } })));
+      expect(await searchGames('zelda')).toEqual([]);
+
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ results: [] })));
+      await expect(searchGames('zelda')).rejects.toThrow('unexpected response');
+    });
   });
 
   describe('getGame()', () => {

@@ -17,5 +17,10 @@ export async function getMatchesForCompetition(competition: Competition, date: s
   // const allMatchesRes = await axios.get(`${SCORES_365_API_URL}/games/fixtures?${new URLSearchParams(queryParams)}`);
   const matchesRes = allMatchesRes?.data?.games?.filter((matchRes: ExpectedMatch) => date === getDateString(new Date(matchRes.startTime))) || [];
   const enrichedMatches = await Promise.all(matchesRes.map((matchRes: MatchDetails) => getMatchDetails(matchRes.id)));
-  return { competition, matches: enrichedMatches.filter(Boolean) };
+  const matches = enrichedMatches.filter(Boolean);
+  // getMatchDetails returns null on failure, so without this an outage looks like a day without matches
+  if (matchesRes.length && !matches.length) {
+    throw new Error(`Failed to fetch the details of all ${matchesRes.length} matches in competition ${competition.id}`);
+  }
+  return { competition, matches };
 }
