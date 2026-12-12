@@ -3,10 +3,11 @@
 // Post ids are sequential per channel, so they fit a lastSeenId diffing pattern.
 // Public channels only; some channels disable the preview (t.me/s/<handle> then
 // redirects to t.me/<handle>) — detected and reported as an error.
+import { fetchText } from '@services/http-retry';
 import type { TelegramChannelInfo, TelegramChannelPost, TelegramChannelResult } from './types';
 
 const USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
-const REQUEST_TIMEOUT_MS = 15_000;
+const REQUEST_TIMEOUT_MS = 15_000; // Per attempt
 
 export async function fetchChannelPosts(handle: string, count = 5): Promise<TelegramChannelResult> {
   const cleanHandle = handle.replace(/^@/, '');
@@ -21,19 +22,16 @@ export async function fetchChannelPosts(handle: string, count = 5): Promise<Tele
 }
 
 async function fetchPreviewPage(handle: string): Promise<string> {
-  const res = await fetch(`https://t.me/s/${encodeURIComponent(handle)}`, {
+  const { body, finalUrl } = await fetchText(`https://t.me/s/${encodeURIComponent(handle)}`, {
+    label: `Telegram preview of @${handle}`,
+    timeoutMs: REQUEST_TIMEOUT_MS,
     headers: { 'user-agent': USER_AGENT, 'accept-language': 'en' },
-    redirect: 'follow',
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
-  if (!res.ok) {
-    throw new Error(`Telegram preview returned HTTP ${res.status} for @${handle}`);
-  }
   // If preview is disabled, Telegram redirects t.me/s/<handle> -> t.me/<handle>
-  if (!new URL(res.url).pathname.startsWith('/s/')) {
+  if (!new URL(finalUrl).pathname.startsWith('/s/')) {
     throw new Error(`@${handle} is not a public channel with web preview enabled`);
   }
-  return res.text();
+  return body;
 }
 
 function decodeEntities(text: string): string {

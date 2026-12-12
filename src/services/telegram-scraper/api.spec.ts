@@ -67,8 +67,8 @@ describe('fetchChannelPosts()', () => {
   });
 
   it('should throw on HTTP errors', async () => {
-    mockPage('', { status: 429 });
+    mockPage('', { status: 404 });
 
-    await expect(fetchChannelPosts('acme')).rejects.toThrow('HTTP 429');
+    await expect(fetchChannelPosts('acme')).rejects.toThrow('HTTP 404');
   });
 });

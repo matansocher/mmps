@@ -1,26 +1,12 @@
 import axios, { AxiosError, AxiosHeaders } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { isTransientScoresError, scores365Get } from './scores-365-get';
+import { scores365Get } from './scores-365-get';
 
 function axiosError(code?: string, status?: number): AxiosError {
   const config = { headers: new AxiosHeaders() };
   const response = status ? { status, statusText: '', headers: {}, config, data: {} } : undefined;
   return new AxiosError('boom', code, config, undefined, response);
 }
-
-describe('isTransientScoresError()', () => {
-  test.each([
-    { name: 'timeout', error: axiosError('ECONNABORTED'), expected: true },
-    { name: 'connection reset', error: axiosError('ECONNRESET'), expected: true },
-    { name: '429', error: axiosError(undefined, 429), expected: true },
-    { name: '503', error: axiosError(undefined, 503), expected: true },
-    { name: '501', error: axiosError(undefined, 501), expected: false },
-    { name: '404', error: axiosError(undefined, 404), expected: false },
-    { name: 'non-axios error', error: new Error('bad data'), expected: false },
-  ])('should return $expected for $name', ({ error, expected }) => {
-    expect(isTransientScoresError(error)).toEqual(expected);
-  });
-});
 
 describe('scores365Get()', () => {
   beforeEach(() => {
