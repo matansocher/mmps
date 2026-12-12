@@ -8,7 +8,8 @@ import { getResponse } from '@services/openai';
 import type { WhatsAppDigestMessage } from '@services/whatsapp/types';
 import { getWhatsAppContact, setWhatsAppRepliesChecked, toRecipient, type WhatsAppRecipient } from '@shared/whatsapp-outbox';
 import { getTodayDirectMessages } from '../whatsapp/digest.repository';
-import { MESSAGE_STYLE, type ProactiveRecorder, sendSuggestion } from './suggestion';
+import { MESSAGE_STYLE } from '../whatsapp/message-style';
+import { type ProactiveRecorder, sendSuggestion } from './suggestion';
 
 const logger = new Logger('chatbot:whatsapp-suggestion:unanswered');
 

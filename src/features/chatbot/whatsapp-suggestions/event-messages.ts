@@ -9,7 +9,8 @@ import { getResponse } from '@services/openai';
 import { type LinkedGroup, listLinkedGroups } from '@services/whatsapp/linked-sender';
 import { getWhatsAppContact, toRecipient, type WhatsAppRecipient } from '@shared/whatsapp-outbox';
 import { SPORTS_CALENDAR_SOURCE } from '../schedulers/sports-calendar.config';
-import { findPerson, MESSAGE_STYLE, personSchema, type ProactiveRecorder, sendSuggestion } from './suggestion';
+import { MESSAGE_STYLE } from '../whatsapp/message-style';
+import { findPerson, personSchema, type ProactiveRecorder, sendSuggestion } from './suggestion';
 
 const logger = new Logger('chatbot:whatsapp-suggestion:event');
 

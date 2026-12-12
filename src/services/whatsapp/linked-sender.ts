@@ -38,11 +38,11 @@ async function assertRegistered(socket: SenderSocket, chatId: string): Promise<v
   if (!matches?.some(({ exists }) => exists)) throw new WhatsAppNotSentError('This phone number is not on WhatsApp.');
 }
 
-export async function sendLinkedMessage(chatId: string, text: string): Promise<void> {
+export async function sendLinkedMessage(chatId: string, text: string, ephemeralExpiration?: number): Promise<void> {
   if (!activeSocket) throw new WhatsAppNotSentError('WhatsApp is not connected right now.');
   const socket = activeSocket;
   if (chatId.endsWith(PHONE_SUFFIX)) await assertRegistered(socket, chatId);
-  const sent = await socket.sendMessage(chatId, { text });
+  const sent = await socket.sendMessage(chatId, { text }, ephemeralExpiration ? { ephemeralExpiration } : {});
   if (!sent?.key.id || !sent.message) throw new Error('WhatsApp did not return the sent message');
   sentMessages.set(sent.key.id, sent.message);
   const [oldest] = sentMessages.keys();

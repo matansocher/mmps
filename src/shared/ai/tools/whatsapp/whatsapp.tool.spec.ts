@@ -1,6 +1,6 @@
 import { ObjectId } from 'mongodb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createWhatsAppDraft, getWhatsAppContact, searchWhatsAppContacts, setWhatsAppContactMuted } from '@shared/whatsapp-outbox';
+import { createWhatsAppDraft, getWhatsAppContact, searchWhatsAppContacts, setWhatsAppContactMuted, setWhatsAppVoiceTranscription } from '@shared/whatsapp-outbox';
 import { whatsappTool } from './whatsapp.tool';
 
 vi.mock('@shared/whatsapp-outbox', async () => ({
@@ -9,6 +9,7 @@ vi.mock('@shared/whatsapp-outbox', async () => ({
   getWhatsAppContact: vi.fn(),
   searchWhatsAppContacts: vi.fn(),
   setWhatsAppContactMuted: vi.fn(),
+  setWhatsAppVoiceTranscription: vi.fn(),
 }));
 
 const PHONE = '972501234567@s.whatsapp.net';
@@ -47,5 +48,15 @@ describe('whatsappTool', () => {
     vi.mocked(getWhatsAppContact).mockResolvedValue({ _id: PHONE, savedName: 'Dana', muted: true, updatedAt: new Date() });
     expect(await run({ action: 'resume_suggestions', contactId: PHONE })).toEqual({ success: true, name: 'Dana' });
     expect(setWhatsAppContactMuted).toHaveBeenCalledWith(PHONE, false);
+  });
+
+  it('should turn voice transcription on only for a known contact and an explicit choice', async () => {
+    vi.mocked(getWhatsAppContact).mockResolvedValue(null);
+    expect((await run({ action: 'set_voice_transcription', contactId: 'x', enabled: true })).success).toEqual(false);
+    vi.mocked(getWhatsAppContact).mockResolvedValue({ _id: PHONE, savedName: 'Dana', updatedAt: new Date() });
+    expect((await run({ action: 'set_voice_transcription', contactId: PHONE })).success).toEqual(false);
+    expect(setWhatsAppVoiceTranscription).not.toHaveBeenCalled();
+    expect(await run({ action: 'set_voice_transcription', contactId: PHONE, enabled: true })).toEqual({ success: true, name: 'Dana', voiceTranscription: true });
+    expect(setWhatsAppVoiceTranscription).toHaveBeenCalledWith(PHONE, true);
   });
 });
