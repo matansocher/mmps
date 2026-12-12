@@ -135,4 +135,31 @@ describe('spotifyPodcastUpdate()', () => {
     expect(sendMessage.mock.calls[1][1]).not.toMatch(/[*_`[\]]/);
     expect(sendMessage.mock.calls[1][2]).toEqual({});
   });
+
+  it('should contain a chat that cannot be reached, without an unhandled rejection, and still update the next one', async () => {
+    vi.mocked(getSubscriptionsGroupedByChatId).mockResolvedValue(
+      new Map([
+        [1, [createSubscription({ chatId: 1 })]],
+        [2, [createSubscription({ chatId: 2 })]],
+      ]),
+    );
+    mockEpisodes({ 'show-1': createEpisodes(2, 1) });
+    sendMessage.mockImplementation(async (chatId: number) => {
+      if (chatId === 1) {
+        throw new Error('telegram down');
+      }
+      return { message_id: 1 };
+    });
+    const onUnhandled = vi.fn();
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      await spotifyPodcastUpdate(bot);
+      await new Promise((resolve) => setImmediate(resolve));
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+
+    expect(onUnhandled).not.toHaveBeenCalled();
+    expect(sendMessage.mock.calls.map(([chatId]) => chatId)).toEqual([1, 1, 2]);
+  });
 });

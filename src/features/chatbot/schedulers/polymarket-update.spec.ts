@@ -172,4 +172,32 @@ describe('polymarketUpdate()', () => {
     expect(sendMessage.mock.calls[1][1]).toContain('Will this break?');
     expect(sendMessage.mock.calls[1][2]).toEqual({});
   });
+
+  it('should contain a chat that cannot be reached, without an unhandled rejection, and still update the next one', async () => {
+    vi.mocked(getSubscriptionsGroupedByChatId).mockResolvedValue(
+      new Map([
+        [1, [createSubscription({ chatId: 1 })]],
+        [2, [createSubscription({ chatId: 2 })]],
+      ]),
+    );
+    vi.mocked(getMarketById).mockResolvedValue(createMarket());
+    sendMessage.mockImplementation(async (chatId: number) => {
+      if (chatId === 1) {
+        throw new Error('telegram down');
+      }
+      return { message_id: 1 };
+    });
+    const onUnhandled = vi.fn();
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      await polymarketUpdate(bot, chatbotService);
+      await new Promise((resolve) => setImmediate(resolve));
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+
+    expect(onUnhandled).not.toHaveBeenCalled();
+    expect(sendMessage.mock.calls.map(([chatId]) => chatId)).toEqual([1, 1, 2]);
+    expect(recordProactiveMessage.mock.calls.map(([chatId]) => chatId)).toEqual([2]);
+  });
 });

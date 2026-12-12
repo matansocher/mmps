@@ -1,11 +1,11 @@
 import type { Bot } from 'grammy';
 import { getErrorMessage, Logger } from '@core/utils';
 import { generateOddsImage, getEventOutcomes, getMarketById } from '@services/polymarket';
-import { sendImageThenText, sendShortenedMessage } from '@services/telegram';
+import { sendImageThenText } from '@services/telegram';
 import { getSubscriptionsGroupedByChatId, removeSubscription, updateSubscription } from '@shared/polymarket-follower';
 import type { Subscription } from '@shared/polymarket-follower';
 import type { ChatbotService } from '../chatbot.service';
-import { buildPolymarketUpdateCards, formatDailyUpdateMessage, formatExpiredMarketsSection, formatMultiOutcomeUpdateMessage, toOutcomeSnapshots } from './utils';
+import { buildPolymarketUpdateCards, formatDailyUpdateMessage, formatExpiredMarketsSection, formatMultiOutcomeUpdateMessage, sendMarkdownMessage, toOutcomeSnapshots } from './utils';
 import type { ExpiredMarketInfo, MarketUpdate, MultiOutcomeUpdate } from './utils';
 
 const logger = new Logger('chatbot:scheduler:polymarket-update');
@@ -18,7 +18,11 @@ export async function polymarketUpdate(bot: Bot, chatbotService: ChatbotService)
   }
 
   for (const [chatId, subscriptions] of subscriptionsByChatId) {
-    await processSubscriptionsForChat(bot, chatbotService, chatId, subscriptions);
+    try {
+      await processSubscriptionsForChat(bot, chatbotService, chatId, subscriptions);
+    } catch (err) {
+      logger.error(`Failed to send polymarket update to chat ${chatId}: ${getErrorMessage(err)}`);
+    }
   }
 }
 
@@ -55,15 +59,9 @@ async function processSubscriptionsForChat(bot: Bot, chatbotService: ChatbotServ
     image: () => (cards.length ? generateOddsImage(cards, { subtitle: 'Daily update', language: 'en' }) : null),
     fileName: 'polymarket-odds.png',
     text: message,
-    sendText: sendPolymarketText,
+    sendText: sendMarkdownMessage,
   });
   await chatbotService.recordProactiveMessage(chatId, message, 'polymarket-update');
-}
-
-async function sendPolymarketText(bot: Bot, chatId: number, message: string): Promise<void> {
-  await sendShortenedMessage(bot, chatId, message, { parse_mode: 'Markdown' }).catch(() => {
-    sendShortenedMessage(bot, chatId, message.replace(/[*_`[\]]/g, ''));
-  });
 }
 
 async function processBinarySubscription(chatId: number, subscription: Subscription, updates: MarketUpdate[], expiredMarkets: ExpiredMarketInfo[]): Promise<void> {

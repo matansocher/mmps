@@ -2,10 +2,9 @@ import type { Bot } from 'grammy';
 import { getErrorMessage, Logger } from '@core/utils';
 import { getShowEpisodes, getSpotifyAccessToken } from '@services/spotify';
 import type { SpotifyEpisode } from '@services/spotify';
-import { sendShortenedMessage } from '@services/telegram';
 import { getSubscriptionsGroupedByChatId, updateSubscription } from '@shared/spotify-follower';
 import type { Subscription } from '@shared/spotify-follower';
-import { formatPodcastUpdateMessage } from './utils';
+import { formatPodcastUpdateMessage, sendMarkdownMessage } from './utils';
 import type { PodcastEpisodeUpdate } from './utils';
 
 const logger = new Logger('chatbot:scheduler:spotify-podcast-update');
@@ -23,7 +22,11 @@ export async function spotifyPodcastUpdate(bot: Bot): Promise<void> {
   const accessToken = await getSpotifyAccessToken();
 
   for (const [chatId, subscriptions] of subscriptionsByChatId) {
-    await processSubscriptionsForChat(bot, chatId, subscriptions, accessToken);
+    try {
+      await processSubscriptionsForChat(bot, chatId, subscriptions, accessToken);
+    } catch (err) {
+      logger.error(`Failed to send podcast update to chat ${chatId}: ${getErrorMessage(err)}`);
+    }
   }
 }
 
@@ -54,9 +57,7 @@ async function processSubscriptionsForChat(bot: Bot, chatId: number, subscriptio
   }
 
   const message = formatPodcastUpdateMessage(updates);
-  await sendShortenedMessage(bot, chatId, message, { parse_mode: 'Markdown' }).catch(() => {
-    sendShortenedMessage(bot, chatId, message.replace(/[*_`[\]]/g, ''));
-  });
+  await sendMarkdownMessage(bot, chatId, message);
 }
 
 function getNewEpisodes(episodes: SpotifyEpisode[], lastEpisodeId: string | null): SpotifyEpisode[] {
