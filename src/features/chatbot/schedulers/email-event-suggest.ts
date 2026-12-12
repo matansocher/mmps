@@ -10,6 +10,7 @@ import { getResponse } from '@services/openai';
 import { CHAT_MODEL } from '@services/openai/constants';
 import { CHATBOT_CONFIG } from '../chatbot.config';
 import type { ChatbotService } from '../chatbot.service';
+import { getProposedEmailStatuses } from '../email-cleanup';
 import { buildEventSuggestionText, type CreateEmailEventData, type EmailEventDetails, getScannedEmailIds, saveEmailEvents, setEmailEventMessageId } from '../email-events';
 import { buildEmailEventKeyboard } from './email-event-actions';
 
@@ -138,8 +139,10 @@ export async function emailEventSuggest(bot: Bot, chatbotService: ChatbotService
   const { maxEmails, batchSize } = CHATBOT_CONFIG.emailEvents;
   try {
     const ids = await listMessageIds(EMAIL_QUERY, maxEmails);
-    const scanned = await getScannedEmailIds(ids);
-    const emails = await fetchEmails(ids.filter((id) => !scanned.has(id)));
+    const [scanned, cleanupStatuses] = await Promise.all([getScannedEmailIds(ids), getProposedEmailStatuses(ids)]);
+    // Suspected spam is skipped unless the owner chose to keep it.
+    const isSuspected = (id: string) => cleanupStatuses.has(id) && cleanupStatuses.get(id) !== 'kept';
+    const emails = await fetchEmails(ids.filter((id) => !scanned.has(id) && !isSuspected(id)));
     if (!emails.length) {
       return;
     }

@@ -2,17 +2,26 @@ import type { Bot } from 'grammy';
 import { z } from 'zod';
 import { MY_USER_ID } from '@core/config';
 import { chunk, getErrorMessage, Logger } from '@core/utils';
-import { fetchUserEmails, trashEmail } from '@services/gmail';
+import { fetchUserEmails } from '@services/gmail';
 import { getResponse } from '@services/openai';
 import { CHAT_MODEL } from '@services/openai/constants';
 import { sendShortenedMessage } from '@services/telegram';
 import { CHATBOT_CONFIG } from '../chatbot.config';
 import type { ChatbotService } from '../chatbot.service';
+import {
+  buildProposalOptions,
+  buildProposalText,
+  createCleanupProposal,
+  deleteCleanupProposal,
+  formatEmailCount,
+  getProposedEmailStatuses,
+  MAX_EMAILS_PER_PROPOSAL,
+  type SuspectedEmail,
+} from '../email-cleanup';
 
 const logger = new Logger('chatbot:scheduler:email-cleanup');
 
 const EMAIL_QUERY = 'in:inbox is:unread newer_than:1d';
-const TRASH_CONCURRENCY = 5;
 const CLASSIFICATION_INSTRUCTIONS = `Classify each email independently using only its sender, subject, and snippet.
 Return exactly one result for every input email, copying its id exactly.
 Use "spam" for spam or phishing, "advertisement" for marketing, promotions, sales newsletters, or unsolicited ads,
@@ -41,17 +50,8 @@ type CandidateEmail = {
   readonly snippet: string;
 };
 
-type TrashedEmail = CandidateEmail & {
-  readonly confidence: number;
-};
-
 export function buildClassifierUnavailableWarning(skipped: number): string {
   return `⚠️ Email cleanup: OpenAI classification failed (${skipped} email${skipped === 1 ? '' : 's'} skipped). Check OPENAI_API_KEY and the logs.`;
-}
-
-export function buildCleanupReport(trashed: ReadonlyArray<TrashedEmail>): string {
-  const lines = trashed.map((email) => `• ${email.from} — ${email.subject} (${Math.round(email.confidence * 100)}% confidence)`);
-  return [`🧹 Moved ${trashed.length} spam/ad email${trashed.length === 1 ? '' : 's'} to trash:`, '', ...lines].join('\n');
 }
 
 async function classifyBatch(emails: ReadonlyArray<CandidateEmail>) {
@@ -71,15 +71,30 @@ async function classifyBatch(emails: ReadonlyArray<CandidateEmail>) {
   return new Map(results.map((result) => [result.id, result]));
 }
 
+async function proposeCleanup(bot: Bot, chatbotService: ChatbotService, emails: ReadonlyArray<SuspectedEmail>): Promise<void> {
+  const proposal = await createCleanupProposal(emails);
+  const text = buildProposalText(`🧹 Found ${formatEmailCount(emails.length)} that look${emails.length === 1 ? 's' : ''} like spam or ads. Delete?`, emails);
+  try {
+    await sendShortenedMessage(bot, MY_USER_ID, text, buildProposalOptions(proposal._id, emails.length));
+  } catch (err) {
+    // The owner never saw it, so drop it and let the next run propose these emails again.
+    await deleteCleanupProposal(proposal._id);
+    throw err;
+  }
+  await chatbotService.recordProactiveMessage(MY_USER_ID, text, 'email-cleanup');
+}
+
 export async function emailCleanup(bot: Bot, chatbotService: ChatbotService): Promise<void> {
   const { threshold, maxEmails, batchSize } = CHATBOT_CONFIG.emailCleanup;
   try {
-    const emails = (await fetchUserEmails(EMAIL_QUERY, maxEmails)) ?? [];
+    const unread = (await fetchUserEmails(EMAIL_QUERY, maxEmails)) ?? [];
+    const proposed = await getProposedEmailStatuses(unread.map((email) => email.id));
+    const emails = unread.filter((email) => !proposed.has(email.id));
     if (!emails.length) {
       return;
     }
 
-    const trashed: TrashedEmail[] = [];
+    const suspected: SuspectedEmail[] = [];
     let classificationFailures = 0;
     for (const batch of chunk(emails, batchSize)) {
       let classifications: Awaited<ReturnType<typeof classifyBatch>>;
@@ -91,33 +106,18 @@ export async function emailCleanup(bot: Bot, chatbotService: ChatbotService): Pr
         continue;
       }
 
-      const candidates = batch.flatMap((email) => {
-        const result = classifications.get(email.id)!;
-        return result.classification !== 'keep' && result.confidence > threshold ? [{ ...email, confidence: result.confidence }] : [];
-      });
-      for (const group of chunk(candidates, TRASH_CONCURRENCY)) {
-        const outcomes = await Promise.all(
-          group.map(async (email) => {
-            try {
-              await trashEmail(email.id);
-              return [email];
-            } catch (err) {
-              logger.error(`Failed to trash email ${email.id}: ${getErrorMessage(err)}`);
-              return [];
-            }
-          }),
-        );
-        trashed.push(...outcomes.flat());
+      for (const { id, from, subject } of batch) {
+        const { classification, confidence } = classifications.get(id)!;
+        if (classification !== 'keep' && confidence > threshold) suspected.push({ id, from, subject, confidence });
       }
     }
 
-    logger.log(`Checked ${emails.length} emails, trashed ${trashed.length}, classification failures ${classificationFailures}`);
+    logger.log(`Checked ${emails.length} emails, suspected ${suspected.length}, classification failures ${classificationFailures}`);
     if (classificationFailures === emails.length) {
       await sendShortenedMessage(bot, MY_USER_ID, buildClassifierUnavailableWarning(classificationFailures));
-    } else if (trashed.length) {
-      const report = buildCleanupReport(trashed);
-      await sendShortenedMessage(bot, MY_USER_ID, report);
-      await chatbotService.recordProactiveMessage(MY_USER_ID, report, 'email-cleanup');
+    }
+    for (const group of chunk(suspected, MAX_EMAILS_PER_PROPOSAL)) {
+      await proposeCleanup(bot, chatbotService, group);
     }
   } catch (err) {
     logger.error(`Failed to run email cleanup: ${getErrorMessage(err)}`);
