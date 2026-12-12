@@ -5,7 +5,7 @@ import type { PracticeScopeInfo, PracticeScopeLesson } from '../../lib/practice'
 import { MAX_SCOPE_LESSONS, scoreColorVar } from '../../lib/practice';
 
 type LessonPickerProps = {
-  readonly info: PracticeScopeInfo;
+  readonly info: Pick<PracticeScopeInfo, 'guides' | 'lessons'>;
   readonly selected: ReadonlySet<string>;
   readonly readIds: ReadonlySet<string>;
   readonly onChange: (next: Set<string>) => void;

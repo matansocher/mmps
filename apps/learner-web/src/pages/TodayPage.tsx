@@ -4,7 +4,6 @@ import { AppIcon } from '../components/AppIcon';
 import { useProgress } from '../hooks/useProgress';
 import { GUIDES, bitesByGuide } from '../lib/bites';
 import { summarize } from '../lib/scheduler';
-import { selectMemorySparkBite } from '../lib/selection';
 import type { GuideId } from '../lib/types';
 
 const GUIDE_ORDER: ReadonlyArray<GuideId> = ['system-design', 'ai-engineering'];
@@ -12,7 +11,6 @@ const GUIDE_ORDER: ReadonlyArray<GuideId> = ['system-design', 'ai-engineering'];
 export function TodayPage() {
   const { progress, remote } = useProgress();
   const now = useMemo(() => new Date(), []);
-  const sparkReady = useMemo(() => Boolean(selectMemorySparkBite(progress, now)), [progress, now]);
   const courses = useMemo(
     () =>
       GUIDE_ORDER.map((guide) => {
@@ -98,13 +96,13 @@ export function TodayPage() {
             →
           </span>
         </Link>
-        <Link className={`home-action spark-action ${sparkReady ? '' : 'idle'}`} to="/spark">
+        <Link className="home-action spark-action" to="/spark" state={{ fromHome: true }}>
           <span className="home-action-icon">
             <AppIcon name="brain" size={22} />
           </span>
           <span className="home-action-text">
             <b>Memory Spark</b>
-            <span>{sparkReady ? 'One quick recall question from what you read' : 'Unlocks after you read your first bite'}</span>
+            <span>Random recall questions from the topics you choose</span>
           </span>
           <span className="home-action-arrow" aria-hidden>
             →

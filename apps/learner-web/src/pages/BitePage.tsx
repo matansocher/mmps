@@ -12,6 +12,13 @@ import { hasQuiz } from '../lib/quizzes';
 import { hasScenario } from '../lib/scenarios';
 import { biteStatus, summarize } from '../lib/scheduler';
 
+const BACK_LABELS: Readonly<Record<string, string>> = {
+  '/browse': 'Back to Browse',
+  '/review': 'Back to Review',
+  '/map': 'Back to Knowledge Map',
+  '/spark': 'Back to Memory Spark',
+};
+
 export function BitePage() {
   const { biteId = '' } = useParams();
   const location = useLocation();
@@ -42,8 +49,8 @@ export function BitePage() {
   const state = progress.states[bite.id];
   const guide = GUIDES[bite.guide];
   const from = (location.state as { readonly from?: string } | null)?.from;
-  const backDestination = from === '/browse' || from === '/review' || from === '/map' ? from : '/';
-  const backLabel = backDestination === '/browse' ? 'Back to Browse' : backDestination === '/review' ? 'Back to Review' : backDestination === '/map' ? 'Back to Knowledge Map' : 'Back to Today';
+  const backDestination = from && from in BACK_LABELS ? from : '/';
+  const backLabel = BACK_LABELS[backDestination] ?? 'Back to Today';
   const courseBites = bitesByGuide(bite.guide);
   const courseSummary = summarize(
     progress,
