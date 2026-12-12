@@ -6,12 +6,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { DEFAULT_TIMEZONE, MY_USER_ID } from '@core/config';
 import { Logger } from '@core/utils';
 import { listEvents } from '@services/google-calendar';
-import { getWhatsAppContact } from '@shared/whatsapp-outbox';
+import { getPersonFacts, getWhatsAppContact, hasWhatsAppFollowUp } from '@shared/whatsapp-outbox';
 import { buildActionsKeyboard } from '../secretary/secretary-action.service';
 import { isFutureSuggestion, isSelectableSuggestion, suggestionLabel, WHATSAPP_ACTION_PREFIX } from './actions';
 import { type BriefingPage, buildBriefing, type CalendarEntry } from './briefing';
 import { digestScreen } from './digest-view';
 import { approvalActions, digestDay, type DigestJob, digestJobs, digestViews, getOrStartDigest, markBatchDone, readBatch, RETENTION_DAYS, shiftDay } from './digest.repository';
+import { findIdea } from './idea';
 
 const logger = new Logger('chatbot:whatsapp-digest');
 const BUILD_LEASE_MS = 15 * 60_000;
@@ -64,9 +65,21 @@ async function getCalendar(now: Date): Promise<CalendarEntry[]> {
   }
 }
 
-async function withoutMutedContacts(page: BriefingPage): Promise<BriefingPage> {
-  const messages = await Promise.all((page.messages ?? []).map(async (message) => ((await getWhatsAppContact(message.contactId))?.muted ? [] : [message])));
-  return { ...page, messages: messages.flat() };
+async function withoutMuted<T extends { readonly contactId: string }>(items: readonly T[] = []): Promise<T[]> {
+  return (await Promise.all(items.map(async (item) => ((await getWhatsAppContact(item.contactId))?.muted ? [] : [item])))).flat();
+}
+
+// Drops suggestions for muted contacts, and follow-ups the owner already asked for.
+async function withoutUnwanted(page: BriefingPage): Promise<BriefingPage> {
+  const [messages, facts, candidates] = await Promise.all([withoutMuted(page.messages), withoutMuted(page.facts), withoutMuted(page.followUps)]);
+  const followUps = await Promise.all(candidates.map(async (item) => ((await hasWhatsAppFollowUp(item.contactId, item.date)) ? [] : [item])));
+  return { ...page, messages, facts, followUps: followUps.flat() };
+}
+
+async function getKnownFacts(batch: Awaited<ReturnType<typeof readBatch>>): Promise<Map<string, string[]>> {
+  const known = new Map<string, string[]>();
+  for (const { chatId, fact } of await getPersonFacts([...new Set(batch.map(({ chatId, contactId }) => contactId ?? chatId))])) known.set(chatId, [...(known.get(chatId) ?? []), fact]);
+  return known;
 }
 
 async function build(job: DigestJob) {
@@ -82,7 +95,17 @@ async function build(job: DigestJob) {
       return false;
     }
     const now = new Date();
-    const pages = await Promise.all((await buildBriefing(job._id, batch, now, undefined, await getCalendar(now))).map(withoutMutedContacts));
+    const calendar = await getCalendar(now);
+    const briefing = await buildBriefing(job._id, batch, now, undefined, calendar, await getKnownFacts(batch));
+    const pages = await Promise.all(
+      briefing.map(async ({ chats, ...content }) => {
+        const page = await withoutUnwanted(content);
+        // One idea a night, so later parts of the same digest go without.
+        const idea = job.sentParts === 0 ? await findIdea(chats, page, calendar, now) : undefined;
+        const [allowed] = idea?.kind === 'message' ? await withoutMuted([idea]) : [idea];
+        return { ...page, ...(allowed && { idea: allowed }) };
+      }),
+    );
     if (!pages.length) throw new Error('Empty WhatsApp plan');
     const persisted = await jobs.updateOne(filter, { $set: { state: 'ready', ids: batch.map((m) => m._id), pages, page: 0 } });
     return persisted.modifiedCount > 0;
@@ -111,6 +134,9 @@ async function deliver(bot: Bot, job: DigestJob) {
       actions: current.actions.filter((action) => isSelectableSuggestion(action, new Date())),
       recaps: current.recaps,
       messages: current.messages ?? [],
+      followUps: current.followUps ?? [],
+      facts: current.facts ?? [],
+      ...(current.idea && { idea: current.idea }),
     };
     const saved = await digestViews().findOneAndUpdate({ _id: view._id }, { $setOnInsert: view }, { upsert: true, returnDocument: 'after' });
     if (!saved) throw new Error(`Failed to save the WhatsApp digest view of ${job._id}`);

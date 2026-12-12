@@ -69,7 +69,7 @@ export class ChatbotController {
     this.bot.on('business_connection', (ctx) => this.businessConnectionHandler(ctx));
     this.bot.on('business_message', (ctx) => this.businessMessageHandler(ctx));
     this.bot.callbackQuery(CHECK_IN_SEND_CALLBACK, (ctx) => this.checkInSendHandler(ctx));
-    this.bot.callbackQuery(/^wd:/, handleDigestCallback);
+    this.bot.callbackQuery(/^wd:/, (ctx) => handleDigestCallback(ctx, this.chatbotService));
     this.bot.callbackQuery(new RegExp(`^${DRAFT_CALLBACK_PREFIX}`), handleDraftCallback);
     this.bot.callbackQuery(new RegExp(`^${EMAIL_CLEANUP_CALLBACK_PREFIX}`), (ctx) => handleEmailCleanupCallback(ctx, this.chatbotService));
     this.bot.callbackQuery(new RegExp(`^${ACTION_CALLBACK_PREFIX}`), (ctx) => this.secretaryActionHandler(ctx));

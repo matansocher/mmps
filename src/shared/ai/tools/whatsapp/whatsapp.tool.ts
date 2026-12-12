@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { getErrorMessage } from '@core/utils';
 import {
   createWhatsAppDraft,
+  deletePersonFact,
+  getPersonFacts,
   getWhatsAppContact,
   phoneToChatId,
   searchWhatsAppContacts,
@@ -16,9 +18,13 @@ import {
 const MAX_TEXT_LENGTH = 3500;
 
 const schema = z.object({
-  action: z.enum(['find_contact', 'draft_message', 'resume_suggestions', 'set_voice_transcription']).describe('The action to perform'),
+  action: z.enum(['find_contact', 'draft_message', 'resume_suggestions', 'set_voice_transcription', 'list_facts', 'delete_fact']).describe('The action to perform'),
   query: z.string().optional().describe('Full or partial name of a person or group (required for find_contact)'),
-  contactId: z.string().optional().describe('The contactId returned by find_contact (required for resume_suggestions and set_voice_transcription; draft_message needs this or phone)'),
+  contactId: z
+    .string()
+    .optional()
+    .describe('The contactId returned by find_contact (required for resume_suggestions and set_voice_transcription; draft_message needs this or phone; optional for list_facts)'),
+  factId: z.string().optional().describe('The factId returned by list_facts (required for delete_fact)'),
   phone: z.string().optional().describe('Phone number the user gave explicitly, with country code or in local Israeli format (draft_message needs this or contactId)'),
   enabled: z.boolean().optional().describe('Turn voice transcription on or off (required for set_voice_transcription)'),
   text: z.string().optional().describe('The exact message to send (required for draft_message)'),
@@ -34,7 +40,7 @@ async function resolveRecipient(contactId?: string, phone?: string): Promise<Wha
   return toRecipient((await getWhatsAppContact(chatId)) ?? { _id: chatId });
 }
 
-async function runner({ action, query, contactId, phone, enabled, text }: z.infer<typeof schema>): Promise<string> {
+async function runner({ action, query, contactId, phone, factId, enabled, text }: z.infer<typeof schema>): Promise<string> {
   try {
     switch (action) {
       case 'find_contact': {
@@ -67,6 +73,14 @@ async function runner({ action, query, contactId, phone, enabled, text }: z.infe
         await setWhatsAppVoiceTranscription(contact._id, enabled);
         return JSON.stringify({ success: true, name: toRecipient(contact).name, voiceTranscription: enabled });
       }
+      case 'list_facts': {
+        const facts = await getPersonFacts(contactId ? [contactId] : undefined);
+        return JSON.stringify({ success: true, facts: facts.map(({ _id, name, fact }) => ({ factId: _id.toHexString(), name, fact })) });
+      }
+      case 'delete_fact': {
+        const deleted = factId ? await deletePersonFact(factId) : false;
+        return JSON.stringify(deleted ? { success: true } : { success: false, error: 'Unknown fact. Use a factId from list_facts.' });
+      }
       default:
         return JSON.stringify({ success: false, error: `Unknown action: ${action}` });
     }
@@ -84,8 +98,11 @@ Actions:
 - draft_message: Prepare a message (contactId or phone, plus text). This does NOT send it: the user gets a separate message with the exact text and Send / Cancel buttons, and only their tap sends it.
 - resume_suggestions: Turn automatic message suggestions back on for a contact the user muted (suggestionsMuted in find_contact).
 - set_voice_transcription: Turn automatic transcription of voice notes on or off for one person or group. When on, the text of every voice note from either side is posted in that WhatsApp chat, where the other side sees it, without asking each time.
+- list_facts: List the facts the user saved about people from WhatsApp, such as allergies or names of children, for one contactId or everyone.
+- delete_fact: Delete one saved fact.
 
 Rules:
+- When the user asks what you know about a friend, check list_facts. Only delete a fact the user asked to delete, and never put saved facts in a message unless the user asks.
 - Only turn voice transcription on when the user clearly asks for it and names the chat. Never turn it on for several chats at once. Say which chat it is now on for.
 - Only draft when the user asks to send a WhatsApp message.
 - Call find_contact first, unless the user gave a phone number. If nothing matches, try once more with another spelling or the Hebrew/English form of the name, then ask for the phone number.

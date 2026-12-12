@@ -1,11 +1,13 @@
 import { ObjectId } from 'mongodb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createWhatsAppDraft, getWhatsAppContact, searchWhatsAppContacts, setWhatsAppContactMuted, setWhatsAppVoiceTranscription } from '@shared/whatsapp-outbox';
+import { createWhatsAppDraft, deletePersonFact, getPersonFacts, getWhatsAppContact, searchWhatsAppContacts, setWhatsAppContactMuted, setWhatsAppVoiceTranscription } from '@shared/whatsapp-outbox';
 import { whatsappTool } from './whatsapp.tool';
 
 vi.mock('@shared/whatsapp-outbox', async () => ({
   ...(await vi.importActual<typeof import('@shared/whatsapp-outbox/utils')>('@shared/whatsapp-outbox/utils')),
   createWhatsAppDraft: vi.fn(),
+  deletePersonFact: vi.fn(),
+  getPersonFacts: vi.fn(),
   getWhatsAppContact: vi.fn(),
   searchWhatsAppContacts: vi.fn(),
   setWhatsAppContactMuted: vi.fn(),
@@ -58,5 +60,14 @@ describe('whatsappTool', () => {
     expect(setWhatsAppVoiceTranscription).not.toHaveBeenCalled();
     expect(await run({ action: 'set_voice_transcription', contactId: PHONE, enabled: true })).toEqual({ success: true, name: 'Dana', voiceTranscription: true });
     expect(setWhatsAppVoiceTranscription).toHaveBeenCalledWith(PHONE, true);
+  });
+
+  it('should list and delete saved facts', async () => {
+    const _id = new ObjectId();
+    vi.mocked(getPersonFacts).mockResolvedValue([{ _id, chatId: PHONE, name: 'Dana', fact: 'אלרגיה לאגוזים', createdAt: new Date() }]);
+    expect((await run({ action: 'list_facts', contactId: PHONE })).facts).toEqual([{ factId: _id.toHexString(), name: 'Dana', fact: 'אלרגיה לאגוזים' }]);
+    expect((await run({ action: 'delete_fact' })).success).toEqual(false);
+    vi.mocked(deletePersonFact).mockResolvedValue(true);
+    expect((await run({ action: 'delete_fact', factId: _id.toHexString() })).success).toEqual(true);
   });
 });
