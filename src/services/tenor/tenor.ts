@@ -1,4 +1,7 @@
 import axios from 'axios';
+import { getErrorMessage, Logger } from '@core/utils';
+
+const logger = new Logger('tenor');
 
 const TENOR_BASE_URL = 'https://g.tenor.com/v1/search';
 const API_KEY = 'LIVDSRZULELA';
@@ -13,11 +16,11 @@ export async function searchMeme(search: string): Promise<string | null> {
       limit,
     };
     const result = await axios.get(url, { params });
-    const randomIndex = Math.floor(Math.random() * limit);
-    const selected = result.data?.results[randomIndex];
-    const selectedGif = selected?.media[0].gif.url;
-    return selectedGif;
-  } catch {
+    const { results } = result.data;
+    const selected = results[Math.floor(Math.random() * results.length)];
+    return selected?.media[0].gif.url ?? null;
+  } catch (err) {
+    logger.warn(`Meme search failed: ${getErrorMessage(err)}`);
     return null;
   }
 }

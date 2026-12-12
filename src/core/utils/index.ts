@@ -1,5 +1,6 @@
 export { chunk } from './chunk';
 export { deleteFile } from './delete-file';
+export { escapeRegExp } from './escape-reg-exp';
 export { extractAudioFromVideo } from './extract-audio-from-video';
 export { formatNumber } from './format-number';
 export { generateRandomString } from './generate-random-string';
@@ -12,6 +13,7 @@ export { getHourInTimezone } from './get-hour-in-timezone';
 export { getQueryParams } from './get-query-params';
 export { getSpecialNumber } from './get-special-number';
 export { getStars } from './get-stars';
+export { getStartOfDay } from './get-start-of-day';
 export { getTableTemplate } from './get-table-template';
 export { gracefulShutdown } from './graceful-shutdown';
 export { hasHebrew } from './has-hebrew';

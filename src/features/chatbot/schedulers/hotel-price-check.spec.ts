@@ -79,4 +79,40 @@ describe('hotelPriceCheck()', () => {
     expect(sendMessage).not.toHaveBeenCalled();
     expect(updateLowestPrice).not.toHaveBeenCalled();
   });
+
+  it('should leave the watch untouched when the hotel has no availability', async () => {
+    vi.mocked(getActiveWatches).mockResolvedValue([watch]);
+    vi.mocked(getHotelPrice).mockResolvedValue(null);
+
+    await hotelPriceCheck(bot, chatbotService);
+
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(updateLowestPrice).not.toHaveBeenCalled();
+  });
+
+  it('should keep checking the remaining watches when one fails', async () => {
+    vi.mocked(getActiveWatches).mockResolvedValue([{ ...watch, hotelId: 'broken' }, watch]);
+    vi.mocked(getHotelPrice).mockRejectedValueOnce(new Error('429')).mockResolvedValueOnce({
+      hotelId: watch.hotelId,
+      price: 900,
+      currency: watch.currency,
+      checkinDate: watch.checkinDate,
+      checkoutDate: watch.checkoutDate,
+    });
+
+    await hotelPriceCheck(bot, chatbotService);
+
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+    expect(updateLowestPrice).toHaveBeenCalledWith(watch.chatId, 'hotel-1', watch.checkinDate, watch.checkoutDate, 900);
+  });
+
+  it('should keep the old threshold when the alert cannot be delivered, so the drop is reported again', async () => {
+    vi.mocked(getActiveWatches).mockResolvedValue([watch]);
+    vi.mocked(getHotelPrice).mockResolvedValue({ hotelId: watch.hotelId, price: 900, currency: watch.currency, checkinDate: watch.checkinDate, checkoutDate: watch.checkoutDate });
+    sendMessage.mockRejectedValueOnce(new Error('telegram down'));
+
+    await hotelPriceCheck(bot, chatbotService);
+
+    expect(updateLowestPrice).not.toHaveBeenCalled();
+  });
 });

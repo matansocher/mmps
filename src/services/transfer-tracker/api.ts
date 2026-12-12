@@ -30,6 +30,7 @@ type RawRumourData = {
 };
 
 const SELECT = 'id,status,probability,confidence,reported_at,days_ago,data';
+const REQUEST_TIMEOUT_MS = 15_000;
 
 type GetLiveRumoursOptions = {
   readonly sinceIso?: string | null; // only rumours reported strictly after this ISO timestamp
@@ -45,7 +46,7 @@ export async function getLiveRumours(options: GetLiveRumoursOptions = {}): Promi
   }
 
   const url = `${BASE_URL}/app_rumour?${params.toString()}`;
-  const response = await fetch(url, { headers: { apikey: ANON_KEY, Authorization: `Bearer ${ANON_KEY}` } });
+  const response = await fetch(url, { headers: { apikey: ANON_KEY, Authorization: `Bearer ${ANON_KEY}` }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   if (!response.ok) {
     throw new Error(`Failed to fetch transfer rumours: ${response.status}`);
   }

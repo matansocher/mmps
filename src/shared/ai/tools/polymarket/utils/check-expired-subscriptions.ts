@@ -1,6 +1,9 @@
-import { getEventOutcomes, getMarketBySlug } from '@services/polymarket';
+import { getErrorMessage, Logger } from '@core/utils';
+import { getEventOutcomes, getMarketBySlug, PolymarketNotFoundError } from '@services/polymarket';
 import { getActiveSubscriptionsByChatId, removeSubscription } from '@shared/polymarket-follower';
 import type { Subscription } from '@shared/polymarket-follower';
+
+const logger = new Logger('polymarket:expired-subscriptions');
 
 export type ExpiredSubscription = {
   readonly question: string;
@@ -52,10 +55,8 @@ async function checkExpiredBinary(chatId: number, subscription: Subscription): P
     }
 
     return null;
-  } catch {
-    // If we can't fetch the market, it might have been removed - clean it up
-    await removeSubscription(subscription.marketId, chatId);
-    return { question: subscription.marketQuestion, slug: subscription.marketSlug, finalPrice: 'Market unavailable' };
+  } catch (err) {
+    return handleLookupFailure(chatId, subscription, err, 'Market unavailable');
   }
 }
 
@@ -71,8 +72,17 @@ async function checkExpiredMultiOutcome(chatId: number, subscription: Subscripti
     }
 
     return null;
-  } catch {
-    await removeSubscription(subscription.marketId, chatId);
-    return { question: subscription.marketQuestion, slug: subscription.marketSlug, finalPrice: 'Event unavailable' };
+  } catch (err) {
+    return handleLookupFailure(chatId, subscription, err, 'Event unavailable');
   }
+}
+
+// Only a definitive "does not exist" ends a subscription. Any other failure may be temporary, so the subscription is kept.
+async function handleLookupFailure(chatId: number, subscription: Subscription, err: unknown, finalPrice: string): Promise<ExpiredSubscription | null> {
+  if (!(err instanceof PolymarketNotFoundError)) {
+    logger.warn(`Could not check ${subscription.marketSlug}, keeping its subscription: ${getErrorMessage(err)}`);
+    return null;
+  }
+  await removeSubscription(subscription.marketId, chatId);
+  return { question: subscription.marketQuestion, slug: subscription.marketSlug, finalPrice };
 }

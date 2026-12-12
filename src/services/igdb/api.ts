@@ -1,11 +1,11 @@
 import { getAccessToken, getIgdbHeaders } from './auth';
-import { GAME_FIELDS, IGDB_BASE_URL, IGDB_IMAGE_BASE_URL, PLAYSTATION_STORE_CATEGORY_ID, PS5_PLATFORM_ID, RATED_GAME_FIELDS } from './constants';
+import { GAME_FIELDS, IGDB_BASE_URL, IGDB_IMAGE_BASE_URL, PLAYSTATION_STORE_CATEGORY_ID, PS5_PLATFORM_ID, RATED_GAME_FIELDS, REQUEST_TIMEOUT_MS } from './constants';
 import type { IgdbExternalGameResponse, IgdbGame, IgdbGameResponse, IgdbRatedGame, IgdbRatedGameResponse } from './types';
 import { resolveReleaseInfo } from './utils';
 
 async function igdbRequest<T>(endpoint: string, body: string): Promise<T> {
   const token = await getAccessToken();
-  const response = await fetch(`${IGDB_BASE_URL}/${endpoint}`, { method: 'POST', headers: getIgdbHeaders(token), body });
+  const response = await fetch(`${IGDB_BASE_URL}/${endpoint}`, { method: 'POST', headers: getIgdbHeaders(token), body, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   const text = await response.text();
   if (!response.ok) {
     throw new Error(`IGDB ${endpoint} failed: HTTP ${response.status} - ${text || '(empty body)'}`);

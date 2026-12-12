@@ -1,5 +1,6 @@
 import axios from 'axios';
-import { getErrorMessage, Logger, sleep } from '@core/utils';
+import { getErrorMessage, Logger } from '@core/utils';
+import { retryTransient } from '@services/http-retry';
 import type { Earthquake, USGSResponse } from './types';
 
 const USGS_BASE_URL = 'https://earthquake.usgs.gov/fdsnws/event/1/query';
@@ -7,8 +8,7 @@ const USGS_DAY_FEED_URL = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/sum
 const MIN_MAGNITUDE = 4.0;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 10_000;
-const MAX_RETRIES = 2;
-const TRANSIENT_ERROR_CODES = new Set(['ECONNABORTED', 'ETIMEDOUT', 'ECONNRESET', 'ECONNREFUSED', 'EAI_AGAIN', 'EPIPE', 'ERR_NETWORK']);
+const BASE_DELAY_MS = 500;
 const logger = new Logger('USGS');
 
 type GetEarthquakesOptions = {
@@ -66,29 +66,33 @@ export async function getRecentEarthquakes(options: GetEarthquakesOptions = {}):
 }
 
 async function getUSGSResponse(url: string, params?: Record<string, string>): Promise<USGSResponse> {
-  for (let attempt = 0; ; attempt++) {
-    const startedAt = Date.now();
-    try {
-      const response = await axios.get<USGSResponse>(url, { params, timeout: REQUEST_TIMEOUT_MS });
-      if (response.status !== 200 || !Array.isArray(response.data?.features)) {
-        throw new Error(`Invalid USGS response (status ${response.status}): expected an earthquake feature collection`);
-      }
-      logger.debug(`Request succeeded in ${Date.now() - startedAt}ms (attempt ${attempt + 1}): ${url}`);
-      return response.data;
-    } catch (error) {
-      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
-      const code = axios.isAxiosError(error) ? error.code : undefined;
-      const transient =
-        axios.isAxiosError(error) && (status !== undefined ? status === 408 || status === 429 || (status >= 500 && status < 600 && status !== 501) : TRANSIENT_ERROR_CODES.has(code ?? ''));
-      const diagnostic = `USGS request failed in ${Date.now() - startedAt}ms (attempt ${attempt + 1}, code ${code ?? 'none'}, status ${status ?? 'none'}): ${url}: ${getErrorMessage(error)}`;
-      if (!transient || attempt >= MAX_RETRIES) {
-        logger.error(diagnostic);
-        throw error;
-      }
-      const delayMs = 500 * 2 ** attempt;
-      logger.warn(`${diagnostic}; retrying in ${delayMs}ms`);
-      await sleep(delayMs);
-    }
+  let attempt = 0;
+  let startedAt = 0;
+
+  const describeFailure = (error: unknown): string => {
+    const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+    const code = axios.isAxiosError(error) ? error.code : undefined;
+    return `USGS request failed in ${Date.now() - startedAt}ms (attempt ${attempt}, code ${code ?? 'none'}, status ${status ?? 'none'}): ${url}: ${getErrorMessage(error)}`;
+  };
+
+  try {
+    return await retryTransient(
+      async () => {
+        attempt++;
+        startedAt = Date.now();
+        const response = await axios.get<USGSResponse>(url, { params, timeout: REQUEST_TIMEOUT_MS });
+        if (response.status !== 200 || !Array.isArray(response.data?.features)) {
+          throw new Error(`Invalid USGS response (status ${response.status}): expected an earthquake feature collection`);
+        }
+        logger.debug(`Request succeeded in ${Date.now() - startedAt}ms (attempt ${attempt}): ${url}`);
+        return response.data;
+      },
+      { baseDelayMs: BASE_DELAY_MS, onRetry: (error, _retry, delayMs) => logger.warn(`${describeFailure(error)}; retrying in ${delayMs}ms`) },
+    );
+  } catch (error) {
+    // Callers report the failure. Logging it as an error here too would alert twice.
+    logger.warn(describeFailure(error));
+    throw error;
   }
 }
 

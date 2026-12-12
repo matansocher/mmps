@@ -5,16 +5,3 @@ export const BROKEN_RECORD_IMAGE_PROMPT = [
   `The scene is vibrant, colorful, and motivational, evoking a sense of achievement and relentless perseverance.`,
   `The image should feel epic, cinematic, and triumphant, with sparks, glowing embers, or energy waves surrounding the main elements.`,
 ].join(' ');
-
-export function getLastWeekDates(): { lastSunday: Date; lastSaturday: Date } {
-  const now = new Date();
-  const lastSunday = new Date(now);
-  lastSunday.setDate(now.getDate() - now.getDay());
-  lastSunday.setHours(0, 0, 0, 0);
-
-  const lastSaturday = new Date(lastSunday);
-  lastSaturday.setDate(lastSunday.getDate() + 6);
-  lastSaturday.setHours(23, 59, 59, 999);
-
-  return { lastSunday, lastSaturday };
-}

@@ -1,6 +1,6 @@
-import { endOfDay, startOfDay } from 'date-fns';
 import { InsertOneResult, ObjectId } from 'mongodb';
 import { getMongoCollection } from '@core/mongo';
+import { getStartOfDay } from '@core/utils';
 import { Exercise } from '../types';
 import { DB_NAME } from './constants';
 
@@ -19,14 +19,7 @@ export async function addExercise(chatId: number): Promise<InsertOneResult<Exerc
 export async function getTodayExercise(chatId: number): Promise<Exercise | null> {
   const exerciseCollection = getCollection();
   const now = new Date();
-
-  const localStart = startOfDay(now);
-  const localEnd = endOfDay(now);
-
-  const utcStart = new Date(localStart.getTime() + now.getTimezoneOffset() * 60000);
-  const utcEnd = new Date(localEnd.getTime() + now.getTimezoneOffset() * 60000);
-
-  const filter = { chatId, createdAt: { $gte: utcStart, $lt: utcEnd } };
+  const filter = { chatId, createdAt: { $gte: getStartOfDay(now), $lt: getStartOfDay(now, 1) } };
   return exerciseCollection.findOne(filter);
 }
 

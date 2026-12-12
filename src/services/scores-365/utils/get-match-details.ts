@@ -1,7 +1,10 @@
 import { DEFAULT_TIMEZONE } from '@core/config';
+import { getErrorMessage, Logger } from '@core/utils';
 import type { ExpectedMatch, MatchDetails, Team } from '../interface';
 import { APP_TYPE_ID, COUNTRY_ID, LANGUAGE_ID, SCORES_365_API_URL } from '../scores-365.config';
 import { scores365Get } from './scores-365-get';
+
+const logger = new Logger('Scores365');
 
 export async function getMatchDetails(matchId: number): Promise<MatchDetails | null> {
   try {
@@ -14,7 +17,8 @@ export async function getMatchDetails(matchId: number): Promise<MatchDetails | n
     };
     const matchRes = await scores365Get(`${SCORES_365_API_URL}/game?${new URLSearchParams(queryParams)}`);
     return parseExpectedMatch(matchRes.data?.game);
-  } catch {
+  } catch (err) {
+    logger.warn(`Failed to fetch match ${matchId}: ${getErrorMessage(err)}`);
     return null;
   }
 }

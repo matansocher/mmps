@@ -1,6 +1,6 @@
 import { subDays } from 'date-fns';
 import { ObjectId } from 'mongodb';
-import { getStreak, getStreakOfCorrectAnswers } from './streak-calc';
+import { getLongestStreak, getStreak, getStreakOfCorrectAnswers } from './streak-calc';
 
 export type GameLog = {
   readonly _id: ObjectId;
@@ -58,6 +58,29 @@ describe('getStreak()', () => {
     const dates = [getDateAgo(1), getDateAgo(2), getDateAgo(3)];
     const actualResult = getStreak(dates);
     expect(actualResult).toEqual(3);
+  });
+});
+
+describe.each(['UTC', 'Asia/Jerusalem', 'America/New_York'])('streak days with the server in %s', (timeZone) => {
+  beforeEach(() => {
+    vi.stubEnv('TZ', timeZone);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  test.each([
+    { case: 'a skipped Jerusalem day between a late evening and an early morning', dates: ['2026-08-09T20:30:00Z', '2026-08-10T21:30:00Z'], now: '2026-08-10T22:00:00Z', current: 1, longest: 1 },
+    { case: 'a late evening followed by an early morning', dates: ['2026-08-09T20:30:00Z', '2026-08-09T21:30:00Z'], now: '2026-08-10T09:00:00Z', current: 2, longest: 2 },
+    { case: 'days around the clocks going forward', dates: ['2026-03-26T10:00:00Z', '2026-03-27T10:00:00Z', '2026-03-28T10:00:00Z'], now: '2026-03-28T12:00:00Z', current: 3, longest: 3 },
+    { case: 'a streak that ended two Jerusalem days ago', dates: ['2026-08-08T10:00:00Z', '2026-08-09T10:00:00Z'], now: '2026-08-10T21:30:00Z', current: 0, longest: 2 },
+  ])('should return current=$current and longest=$longest for $case', ({ dates, now, current, longest }) => {
+    vi.useFakeTimers({ now: new Date(now) });
+    const workouts = dates.map((date) => new Date(date));
+
+    expect([getStreak(workouts), getLongestStreak(workouts)]).toEqual([current, longest]);
   });
 });
 

@@ -1,6 +1,9 @@
 import { env } from 'node:process';
-import { sleep } from '@core/utils';
+import { fetchText } from '@services/http-retry';
 import { BOOKING_API_BASE_URL, BOOKING_API_HOST } from '../constants';
+
+// Per attempt: adding a hotel watch makes two retried requests in a row, which must fit a chatbot turn (180s).
+const REQUEST_TIMEOUT_MS = 20_000;
 
 export function validateRapidApiKey(): string {
   if (!env.RAPIDAPI_BOOKING_KEY) {
@@ -24,17 +27,6 @@ export async function rapidApiGet<T>(path: string, params: Record<string, string
     url.searchParams.set(key, String(value));
   }
 
-  const maxAttempts = 3;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const response = await fetch(url.toString(), { method: 'GET', headers: getRapidApiHeaders() });
-    const body = await response.text();
-    if (response.ok && body) {
-      return JSON.parse(body) as T;
-    }
-    if (attempt === maxAttempts) {
-      throw new Error(`${path} failed: HTTP ${response.status} - ${body || '(empty body)'}`);
-    }
-    await sleep(1500);
-  }
-  throw new Error(`${path} failed`);
+  const { body } = await fetchText(url.toString(), { label: path, timeoutMs: REQUEST_TIMEOUT_MS, headers: getRapidApiHeaders(), retryEmptyBody: true });
+  return JSON.parse(body) as T;
 }

@@ -1,5 +1,5 @@
 import { env } from 'node:process';
-import { TOKEN_SAFETY_WINDOW_MS, TWITCH_TOKEN_URL } from './constants';
+import { REQUEST_TIMEOUT_MS, TOKEN_SAFETY_WINDOW_MS, TWITCH_TOKEN_URL } from './constants';
 import type { TwitchTokenResponse } from './types';
 
 let cachedToken: { token: string; expiresAt: number } | null = null;
@@ -23,7 +23,7 @@ export async function getAccessToken(): Promise<string> {
   url.searchParams.set('client_secret', clientSecret);
   url.searchParams.set('grant_type', 'client_credentials');
 
-  const response = await fetch(url.toString(), { method: 'POST' });
+  const response = await fetch(url.toString(), { method: 'POST', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   const body = await response.text();
   if (!response.ok) {
     throw new Error(`Twitch token request failed: HTTP ${response.status} - ${body || '(empty body)'}`);

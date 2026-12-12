@@ -4,23 +4,21 @@ import { Recipe } from '../types';
 const validForMinutes = 200;
 
 export class RecipesCacheService extends BaseCache<Recipe[]> {
-  private readonly key = 'all';
-
   constructor() {
     super(validForMinutes, 'cooker:recipes');
   }
 
-  async getAllRecipes(): Promise<Recipe[]> {
-    return (await this.getFromCache(this.key)) || [];
+  async getAllRecipes(chatId: number): Promise<Recipe[]> {
+    return (await this.getFromCache(`${chatId}`)) || [];
   }
 
-  async getARecipe(recipeId: string): Promise<Recipe | null> {
-    const recipes = await this.getAllRecipes();
+  async getARecipe(chatId: number, recipeId: string): Promise<Recipe | null> {
+    const recipes = await this.getAllRecipes(chatId);
     return recipes.find((recipe) => recipe._id.toString() === recipeId) || null;
   }
 
-  async saveRecipes(data: Recipe[]): Promise<void> {
-    await this.saveToCache(this.key, data);
+  async saveRecipes(chatId: number, data: Recipe[]): Promise<void> {
+    await this.saveToCache(`${chatId}`, data);
   }
 }
 

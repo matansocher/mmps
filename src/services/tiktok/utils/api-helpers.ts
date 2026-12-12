@@ -1,10 +1,14 @@
 import { env } from 'node:process';
 import { sleep } from '@core/utils';
+import { fetchText } from '@services/http-retry';
 import type { RapidAPIUserInfoResponse, TikTokTranscript, TranscriptJobResponse } from '../types';
 
 const TIKTOK_API_HOST = 'tiktok-api23.p.rapidapi.com';
 const TIKTOK_API_BASE_URL = `https://${TIKTOK_API_HOST}`;
 const SUPADATA_API_BASE_URL = 'https://api.supadata.ai/v1';
+const REQUEST_TIMEOUT_MS = 30_000;
+// Per attempt: listing posts makes two retried requests in a row, which must fit a chatbot turn (180s).
+const RAPID_API_TIMEOUT_MS = 15_000;
 
 export function getRapidApiHeaders(): Record<string, string> {
   return {
@@ -41,26 +45,15 @@ export function getSupadataApiBaseUrl(): string {
   return SUPADATA_API_BASE_URL;
 }
 
-// The API occasionally returns an empty 200 body — retry a couple of times.
+// The API occasionally returns an empty 200 body, which is retried like any other transient failure.
 export async function rapidApiGet<T>(path: string, params: Record<string, string | number>): Promise<T> {
   const url = new URL(`${TIKTOK_API_BASE_URL}${path}`);
   for (const [key, value] of Object.entries(params)) {
     url.searchParams.set(key, String(value));
   }
 
-  const maxAttempts = 3;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const response = await fetch(url.toString(), { method: 'GET', headers: getRapidApiHeaders() });
-    const body = await response.text();
-    if (response.ok && body) {
-      return JSON.parse(body) as T;
-    }
-    if (attempt === maxAttempts) {
-      throw new Error(`${path} failed: HTTP ${response.status} - ${body || '(empty body)'}`);
-    }
-    await sleep(1500);
-  }
-  throw new Error(`${path} failed`);
+  const { body } = await fetchText(url.toString(), { label: path, timeoutMs: RAPID_API_TIMEOUT_MS, headers: getRapidApiHeaders(), retryEmptyBody: true });
+  return JSON.parse(body) as T;
 }
 
 export async function fetchUserInfo(username: string): Promise<RapidAPIUserInfoResponse> {
@@ -74,6 +67,7 @@ export async function pollTranscriptJob(jobId: string, maxAttempts = 30, interva
     const response = await fetch(url.toString(), {
       method: 'GET',
       headers: getSupadataHeaders(),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
 
     if (!response.ok) {

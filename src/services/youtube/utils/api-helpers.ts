@@ -3,6 +3,8 @@ import { sleep } from '@core/utils';
 import type { TranscriptJobResponse, YouTubeTranscript } from '../types';
 
 const SUPADATA_API_BASE_URL = 'https://api.supadata.ai/v1';
+export const REQUEST_TIMEOUT_MS = 30_000;
+export const TRANSCRIPT_TIMEOUT_MS = 60_000;
 
 export function getSupadataHeaders(): Record<string, string> {
   return {
@@ -28,6 +30,7 @@ export async function pollTranscriptJob(jobId: string, maxAttempts = 30, interva
     const response = await fetch(url.toString(), {
       method: 'GET',
       headers: getSupadataHeaders(),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
 
     if (!response.ok) {

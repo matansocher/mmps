@@ -1,3 +1,4 @@
+import { fetchText } from '@services/http-retry';
 import type {
   ChannelVideosResponse,
   SupadataChannelResponse,
@@ -9,7 +10,20 @@ import type {
   YouTubeTranscript,
   YouTubeVideo,
 } from './types';
-import { buildRSSFeedUrl, formatChannel, formatVideo, getSupadataApiBaseUrl, getSupadataHeaders, parseRSSFeed, pollTranscriptJob, validateSupadataApiKey } from './utils';
+import {
+  buildRSSFeedUrl,
+  formatChannel,
+  formatVideo,
+  getSupadataApiBaseUrl,
+  getSupadataHeaders,
+  parseRSSFeed,
+  pollTranscriptJob,
+  REQUEST_TIMEOUT_MS,
+  TRANSCRIPT_TIMEOUT_MS,
+  validateSupadataApiKey,
+} from './utils';
+
+const RSS_TIMEOUT_MS = 15_000; // Per attempt
 
 export async function getChannelInfo(channelIdOrHandle: string): Promise<YouTubeChannel> {
   validateSupadataApiKey();
@@ -20,6 +34,7 @@ export async function getChannelInfo(channelIdOrHandle: string): Promise<YouTube
   const response = await fetch(url.toString(), {
     method: 'GET',
     headers: getSupadataHeaders(),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 
   if (!response.ok) {
@@ -42,6 +57,7 @@ export async function getChannelVideoIds(channelIdOrHandle: string, limit = 5, t
   const response = await fetch(url.toString(), {
     method: 'GET',
     headers: getSupadataHeaders(),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 
   if (!response.ok) {
@@ -67,6 +83,7 @@ export async function getVideoMetadata(videoId: string): Promise<YouTubeVideo> {
   const response = await fetch(url.toString(), {
     method: 'GET',
     headers: getSupadataHeaders(),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 
   if (!response.ok) {
@@ -111,6 +128,7 @@ export async function getTranscript(videoUrl: string, lang?: string): Promise<Yo
   const response = await fetch(url.toString(), {
     method: 'GET',
     headers: getSupadataHeaders(),
+    signal: AbortSignal.timeout(TRANSCRIPT_TIMEOUT_MS),
   });
 
   if (!response.ok) {
@@ -148,14 +166,6 @@ export async function getTranscriptText(videoUrl: string, lang?: string): Promis
 }
 
 export async function getVideosFromRSS(channelId: string): Promise<YouTubeRSSVideo[]> {
-  const rssUrl = buildRSSFeedUrl(channelId);
-
-  const response = await fetch(rssUrl);
-
-  if (!response.ok) {
-    throw new Error(`RSS feed error: ${response.status}`);
-  }
-
-  const xmlText = await response.text();
-  return parseRSSFeed(xmlText);
+  const { body } = await fetchText(buildRSSFeedUrl(channelId), { label: `RSS feed of ${channelId}`, timeoutMs: RSS_TIMEOUT_MS });
+  return parseRSSFeed(body);
 }

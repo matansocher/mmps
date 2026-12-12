@@ -291,6 +291,7 @@ export async function fetchLatestPosts(username: string, options: FetchLatestPos
   for (const strategy of strategies) {
     try {
       const { user, tweets, source: usedSource } = await strategy(clean);
+      if (!tweets.some((t) => t.id)) throw new Error('parsed tweets have no ids');
       const seen = new Set<string>();
       const filtered = tweets
         .filter((t) => t.id && !seen.has(t.id) && seen.add(t.id))
