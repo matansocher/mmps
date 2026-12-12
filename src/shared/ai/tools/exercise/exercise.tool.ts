@@ -1,7 +1,7 @@
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { DAYS_OF_WEEK, MY_USER_ID } from '@core/config';
-import { getDateString, getLongestStreak, getStreak } from '@core/utils';
+import { getDateString, getLongestStreak, getStartOfDay, getStreak } from '@core/utils';
 import { addExercise, getExercises, getTodayExercise, getWeekday, getWeekRange } from '@shared/trainer';
 
 const schema = z.object({
@@ -25,14 +25,19 @@ async function runner({ action, limit }: z.infer<typeof schema>) {
         const { weekStart, weekEnd } = getWeekRange();
         const thisWeekExercises = exercisesDates.filter((date) => date >= weekStart && date <= weekEnd);
 
-        const brokeRecord = currentStreak > 1 && currentStreak > longestStreak;
+        // A record is a streak of at least 2 days that beats every streak before today. Only the
+        // first workout of the day can set it, so a second one doesn't announce it again.
+        const todayStart = getStartOfDay();
+        const previousDates = exercisesDates.filter((date) => date < todayStart);
+        const isFirstToday = exercisesDates.length - previousDates.length === 1;
+        const brokeRecord = isFirstToday && currentStreak > 1 && currentStreak > getLongestStreak(previousDates);
 
         return JSON.stringify({
           success: true,
           message: 'Exercise logged successfully',
           stats: {
             currentStreak,
-            longestStreak: brokeRecord ? currentStreak : longestStreak,
+            longestStreak,
             thisWeekCount: thisWeekExercises.length,
             totalExercises: exercises.length,
             brokeRecord,
