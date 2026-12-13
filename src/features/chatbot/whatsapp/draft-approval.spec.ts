@@ -59,6 +59,19 @@ describe('WhatsApp draft approval', () => {
     expect(sendLinkedMessage).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { name: 'after a saved name', recipient: draft.recipient, linked: ['+972501234567'] },
+    { name: 'when it is also the name', recipient: { ...draft.recipient, name: '+972501234567' }, linked: ['+972501234567'] },
+    { name: 'never for a group', recipient: { chatId: '1@g.us', name: 'Family', kind: 'group' as const }, linked: [] },
+  ])('should link the number to its WhatsApp chat $name', async ({ recipient, linked }) => {
+    vi.mocked(getPendingWhatsAppDraft).mockResolvedValue({ ...draft, recipient });
+    const { ctx, done } = tap('show');
+    await done;
+    const [text, { entities }] = ctx.reply.mock.calls[0];
+    expect(entities.map(({ offset, length }: { offset: number; length: number }) => text.slice(offset, offset + length))).toEqual(linked);
+    expect(entities.map(({ url }: { url: string }) => url)).toEqual(linked.map(() => 'https://wa.me/972501234567'));
+  });
+
   it('should send the stored text when approved', async () => {
     const { ctx, done } = tap('send');
     await done;
@@ -90,7 +103,7 @@ describe('WhatsApp draft approval', () => {
     const { ctx, done } = tap('send');
     await done;
     expect(setWhatsAppDraftStatus).toHaveBeenCalledWith(draft._id, 'unknown');
-    expect(ctx.editMessageText.mock.calls[0]).toHaveLength(1);
+    expect(ctx.editMessageText.mock.calls[0][1]).not.toHaveProperty('reply_markup');
   });
 
   describe('preparing a draft', () => {
