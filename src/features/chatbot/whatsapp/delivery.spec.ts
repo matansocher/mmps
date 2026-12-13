@@ -1,7 +1,7 @@
 import { type Bot, GrammyError } from 'grammy';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sendPendingWhatsAppDigests } from './delivery';
-import { type DigestJob, getOrStartDigest, markBatchDone } from './digest.repository';
+import { type DigestJob, eraseDigestedBefore, getOrStartDigest, markBatchDigested, readBatch } from './digest.repository';
 
 const db = vi.hoisted(() => ({ findOne: vi.fn(), updateOne: vi.fn() }));
 const approvals = vi.hoisted(() => ({ bulkWrite: vi.fn(), updateMany: vi.fn() }));
@@ -14,7 +14,8 @@ vi.mock('./digest.repository', async (original) => ({
   approvalActions: () => approvals,
   getOrStartDigest: vi.fn(),
   readBatch: vi.fn(async () => []),
-  markBatchDone: vi.fn(),
+  markBatchDigested: vi.fn(),
+  eraseDigestedBefore: vi.fn(),
 }));
 
 describe('WhatsApp digest outbox', () => {
@@ -26,7 +27,7 @@ describe('WhatsApp digest outbox', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-12-01T22:05Z'));
+    vi.setSystemTime(new Date('2026-12-01T22:00Z'));
     job = {
       _id: day,
       token: 'token',
@@ -60,20 +61,36 @@ describe('WhatsApp digest outbox', () => {
     send.mockResolvedValueOnce({ message_id: 1 }).mockRejectedValueOnce(new GrammyError('rate limit', { ok: false, error_code: 429, description: 'rate limit' }, 'sendMessage', {}));
     await sendPendingWhatsAppDigests(bot);
     expect(job).toMatchObject({ state: 'ready', page: 1 });
-    expect(markBatchDone).not.toHaveBeenCalled();
+    expect(markBatchDigested).not.toHaveBeenCalled();
     await sendPendingWhatsAppDigests(bot);
     expect(send.mock.calls.map(([owner, text]) => [owner, text.split('\n\n').at(-1)])).toEqual([
       [456, 'first'],
       [456, 'second'],
       [456, 'second'],
     ]);
-    expect(markBatchDone).toHaveBeenCalledWith(['abc']);
+    expect(markBatchDigested).toHaveBeenCalledWith(['abc']);
     expect(
       vi
         .mocked(getOrStartDigest)
-        .mock.calls.slice(0, 7)
+        .mock.calls.slice(0, 8)
         .map(([date]) => date),
-    ).toEqual(['2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01']);
+    ).toEqual(['2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01']);
+  });
+  it('closes the day at midnight without starting the next one, then erases the text', async () => {
+    await sendPendingWhatsAppDigests(bot);
+    expect(getOrStartDigest).not.toHaveBeenCalledWith('2026-12-02');
+    expect(eraseDigestedBefore).toHaveBeenCalledExactlyOnceWith('2026-12-02');
+  });
+  it('covers today during the day, only up to the start of the run, and keeps the text', async () => {
+    const now = new Date('2026-12-01T10:00Z');
+    vi.setSystemTime(now);
+    job = { ...job, changedAt: now, pages: [{ text: '', actions: [], recaps: ['recap'] }] };
+    views.findOneAndUpdate.mockImplementation(async (_, update) => update.$setOnInsert);
+    await sendPendingWhatsAppDigests(bot);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][1]).toContain('2026-12-01 · 12:00');
+    expect(readBatch).toHaveBeenCalledWith(day, now);
+    expect(eraseDigestedBefore).toHaveBeenCalledExactlyOnceWith(day);
   });
   it('quarantines unknown acceptance and does not replay even across concurrent runs', async () => {
     send.mockRejectedValueOnce(new Error('connection reset'));
@@ -81,13 +98,13 @@ describe('WhatsApp digest outbox', () => {
     await sendPendingWhatsAppDigests(bot);
     expect(job.state).toBe('unknown');
     expect(send).toHaveBeenCalledTimes(1);
-    expect(markBatchDone).not.toHaveBeenCalled();
+    expect(markBatchDigested).not.toHaveBeenCalled();
   });
   it('recovers accepted pages after a restart without sending them again', async () => {
     job = { ...job, state: 'accepted', page: 1, telegramId: 123 };
     await sendPendingWhatsAppDigests(bot);
     expect(send).not.toHaveBeenCalled();
-    expect(markBatchDone).toHaveBeenCalledWith(['abc']);
+    expect(markBatchDigested).toHaveBeenCalledWith(['abc']);
   });
   it('retains the recap for navigation but sends only the action screen, even on a quiet day', async () => {
     job = { ...job, pages: [{ text: '', actions: [], recaps: ['A link shared in the group'] }] };
@@ -96,7 +113,7 @@ describe('WhatsApp digest outbox', () => {
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0][1]).not.toContain('A link');
     expect(send.mock.calls[0][2].reply_markup.inline_keyboard.flat()[0].callback_data).toMatch(/^wd:.*:r:0$/);
-    expect(markBatchDone).toHaveBeenCalledWith(['abc']);
+    expect(markBatchDigested).toHaveBeenCalledWith(['abc']);
   });
   it('attaches future approvals to the correct owner-only page and reuses the secretary callback', async () => {
     const action = { type: 'reminder' as const, title: 'Dinner', localStart: '2026-12-02T20:00', localEnd: null };

@@ -14,8 +14,8 @@ const MAX_LOOKUP_LENGTH = 300;
 const MAX_MESSAGE_LENGTH = 1000;
 const MAX_INPUT_LENGTH = 100_000;
 
-const INSTRUCTIONS = `The input summarizes the owner's WhatsApp chats of one day. Suggest at most one idea the owner did not think of and would be glad to get: a connection between chats, a gap in the calendar that fits a wish, something worth checking before a plan, or a small gesture.
-Return null unless the idea is specific, useful now and clearly based on a chat. Most days have none, and a weak idea is worse than nothing. Never repeat or rephrase alreadySuggested. dislikedIdeas were not useful to the owner, so avoid that kind of idea.
+const INSTRUCTIONS = `The input summarizes the owner's WhatsApp chats of the last few hours. Suggest at most one idea the owner did not think of and would be glad to get: a connection between chats, a gap in the calendar that fits a wish, something worth checking before a plan, or a small gesture.
+Return null unless the idea is specific, useful now and clearly based on a chat. Most of the time there is none, and a weak idea is worse than nothing. Never repeat or rephrase alreadySuggested. dislikedIdeas were not useful to the owner, so avoid that kind of idea.
 kind lookup: request is a question to research, in Hebrew. It can use weather, Israel Railways and light rail times, places and opening hours, Spotify search, video games and web search, and can only read. Include every detail needed, such as dates and city, but no names, phone numbers or other private details about people.
 kind message: request is a message to send in that chat. ${MESSAGE_STYLE} You may offer a time that calendar shows as free, but never say what is in the calendar.
 reason explains the idea to the owner in one short Hebrew sentence. Never suggest spending money, deleting anything, or anything about health, conflicts or other sensitive matters.

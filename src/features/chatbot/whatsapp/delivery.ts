@@ -1,4 +1,4 @@
-import { addDays } from 'date-fns';
+import { addDays, subHours } from 'date-fns';
 import { formatInTimeZone } from 'date-fns-tz';
 import { type Bot, GrammyError } from 'grammy';
 import { ObjectId } from 'mongodb';
@@ -11,7 +11,19 @@ import { buildActionsKeyboard } from '../secretary/secretary-action.service';
 import { isFutureSuggestion, isSelectableSuggestion, suggestionLabel, WHATSAPP_ACTION_PREFIX } from './actions';
 import { type BriefingPage, buildBriefing, type CalendarEntry } from './briefing';
 import { digestScreen } from './digest-view';
-import { approvalActions, digestDay, type DigestJob, digestJobs, digestViews, getOrStartDigest, markBatchDone, readBatch, RETENTION_DAYS, shiftDay } from './digest.repository';
+import {
+  approvalActions,
+  digestDay,
+  type DigestJob,
+  digestJobs,
+  digestViews,
+  eraseDigestedBefore,
+  getOrStartDigest,
+  markBatchDigested,
+  readBatch,
+  RETENTION_DAYS,
+  shiftDay,
+} from './digest.repository';
 import { findIdea } from './idea';
 
 const logger = new Logger('chatbot:whatsapp-digest');
@@ -22,6 +34,12 @@ const MAX_CALENDAR_EVENTS = 100;
 function getChangedAt({ _id, changedAt }: DigestJob): Date {
   if (!changedAt) throw new Error(`WhatsApp digest ${_id} has no change time`);
   return changedAt;
+}
+
+// The last digest of a day goes out after midnight, so a time would look wrong next to its date.
+function getDigestLabel(job: DigestJob): string {
+  const changedAt = getChangedAt(job);
+  return digestDay(changedAt) === job._id ? `${job._id} · ${formatInTimeZone(changedAt, DEFAULT_TIMEZONE, 'HH:mm')}` : job._id;
 }
 
 function getPlan({ _id, pages, page }: DigestJob) {
@@ -82,14 +100,14 @@ async function getKnownFacts(batch: Awaited<ReturnType<typeof readBatch>>): Prom
   return known;
 }
 
-async function build(job: DigestJob) {
+async function build(job: DigestJob, until: Date) {
   const token = randomUUID();
   const jobs = digestJobs();
   const claim = await jobs.updateOne({ _id: job._id, state: job.state, token: job.token ?? null }, { $set: { state: 'building', token, changedAt: new Date() } });
   if (!claim.modifiedCount) return false;
   const filter = { _id: job._id, state: 'building' as const, token };
   try {
-    const batch = await readBatch(job._id);
+    const batch = await readBatch(job._id, until);
     if (!batch.length) {
       await jobs.updateOne(filter, { $set: { state: 'idle' } });
       return false;
@@ -100,14 +118,13 @@ async function build(job: DigestJob) {
     const pages = await Promise.all(
       briefing.map(async ({ chats, ...content }) => {
         const page = await withoutUnwanted(content);
-        // One idea a night, so later parts of the same digest go without.
-        const idea = job.sentParts === 0 ? await findIdea(chats, page, calendar, now) : undefined;
+        const idea = !job.hasIdea ? await findIdea(chats, page, calendar, now) : undefined;
         const [allowed] = idea?.kind === 'message' ? await withoutMuted([idea]) : [idea];
         return { ...page, ...(allowed && { idea: allowed }) };
       }),
     );
     if (!pages.length) throw new Error('Empty WhatsApp plan');
-    const persisted = await jobs.updateOne(filter, { $set: { state: 'ready', ids: batch.map((m) => m._id), pages, page: 0 } });
+    const persisted = await jobs.updateOne(filter, { $set: { state: 'ready', ids: batch.map((m) => m._id), pages, page: 0, ...(pages.some(({ idea }) => idea) && { hasIdea: true }) } });
     return persisted.modifiedCount > 0;
   } catch (err) {
     await jobs.updateOne(filter, { $set: { state: 'idle' } });
@@ -129,7 +146,7 @@ async function deliver(bot: Bot, job: DigestJob) {
   if (current.recaps) {
     const view = {
       _id: createHash('sha256').update(`${job.token}:${page}`).digest('hex').slice(0, 24),
-      day: job._id,
+      day: getDigestLabel(job),
       expiresAt: job.expiresAt,
       actions: current.actions.filter((action) => isSelectableSuggestion(action, new Date())),
       recaps: current.recaps,
@@ -159,7 +176,7 @@ async function deliver(bot: Bot, job: DigestJob) {
   return true;
 }
 
-async function runDay(bot: Bot, day: string) {
+async function runDay(bot: Bot, day: string, until: Date) {
   let job = await getOrStartDigest(day);
   while (job) {
     const filter = { _id: day, token: job.token, state: job.state, page: job.page };
@@ -176,15 +193,15 @@ async function runDay(bot: Bot, day: string) {
       if (page + 1 < pages.length) {
         await digestJobs().updateOne(filter, { $set: { state: 'ready' }, $inc: { page: 1 }, $unset: { telegramId: '' } });
       } else {
-        if (!job.ids) throw new Error(`WhatsApp digest ${day} has no message ids to mark as done`);
-        await markBatchDone(job.ids);
+        if (!job.ids) throw new Error(`WhatsApp digest ${day} has no message ids to mark as digested`);
+        await markBatchDigested(job.ids);
         await digestJobs().updateOne(filter, { $set: { state: 'idle' }, $inc: { sentParts: pages.length }, $unset: { ids: '', pages: '', page: '', telegramId: '' } });
       }
     } else if (job.state === 'ready') {
       if (!(await deliver(bot, job))) return;
     } else {
       if (job.state === 'building' && Date.now() - getChangedAt(job).getTime() < BUILD_LEASE_MS) return;
-      if (!(await build(job))) return;
+      if (!(await build(job, until))) return;
     }
     job = await digestJobs().findOne({ _id: day });
   }
@@ -192,14 +209,17 @@ async function runDay(bot: Bot, day: string) {
 
 export async function sendPendingWhatsAppDigests(bot: Bot): Promise<void> {
   if (!Number.isSafeInteger(MY_USER_ID) || MY_USER_ID <= 0) throw new Error('Private WhatsApp digest requires a valid owner Telegram user ID');
-  const today = digestDay(new Date());
-  for (let age = RETENTION_DAYS; age >= 1; age--) {
-    const day = shiftDay(today, -age);
+  const now = new Date();
+  // The midnight run closes the day that just ended and leaves the new one for the morning.
+  const lastDay = digestDay(subHours(now, 1));
+  for (let age = RETENTION_DAYS; age >= 0; age--) {
+    const day = shiftDay(lastDay, -age);
     try {
-      await runDay(bot, day);
+      await runDay(bot, day, now);
     } catch {
       // Model/Telegram errors can contain the transcript or the bot token.
       logger.error(`WhatsApp digest ${day} did not finish; retained state will be checked again on the next run.`);
     }
   }
+  await eraseDigestedBefore(digestDay(now));
 }
