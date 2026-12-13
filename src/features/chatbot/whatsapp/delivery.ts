@@ -154,10 +154,19 @@ async function build(job: DigestJob, until: Date) {
   }
 }
 
+function hasSuggestions({ actions, messages, followUps, facts, idea }: BriefingPage): boolean {
+  return Boolean(messages?.length || followUps?.length || facts?.length || idea) || actions.some((action) => isSelectableSuggestion(action, new Date()));
+}
+
 async function deliver(bot: Bot, job: DigestJob) {
   const jobs = digestJobs();
   const { pages, page, current } = getPlan(job);
   const filter = { _id: job._id, page, token: job.token };
+  // Nothing needs the owner, so the messages count as covered without sending anything.
+  if (current.recaps && !hasSuggestions(current)) {
+    const skipped = await jobs.updateOne({ ...filter, state: 'ready' }, { $set: { state: 'accepted' } });
+    return skipped.modifiedCount > 0;
+  }
   const records = approvals(job).filter((_, index) => isFutureSuggestion(current.actions[index], new Date()));
   // Set up retry-safe owner approvals before entering the ambiguous external-send interval.
   if (records.length) await approvalActions().bulkWrite(records.map((record) => ({ updateOne: { filter: { _id: record._id }, update: { $setOnInsert: record }, upsert: true } })));

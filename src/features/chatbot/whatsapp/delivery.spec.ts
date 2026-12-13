@@ -32,6 +32,7 @@ vi.mock('./digest.repository', async (original) => ({
 
 describe('WhatsApp digest outbox', () => {
   const day = '2026-12-01';
+  const fact = { contactId: 'dana', name: 'Dana', fact: 'x' };
   let job: DigestJob;
   const send = vi.fn();
   const bot = { api: { sendMessage: send } } as unknown as Bot;
@@ -96,7 +97,7 @@ describe('WhatsApp digest outbox', () => {
   it('covers today during the day, only up to the start of the run, and keeps the text', async () => {
     const now = new Date('2026-12-01T10:00Z');
     vi.setSystemTime(now);
-    job = { ...job, changedAt: now, pages: [{ text: '', actions: [], recaps: ['recap'] }] };
+    job = { ...job, changedAt: now, pages: [{ text: '', actions: [], recaps: ['recap'], facts: [fact] }] };
     views.findOneAndUpdate.mockImplementation(async (_, update) => update.$setOnInsert);
     await sendPendingWhatsAppDigests(bot);
     expect(send).toHaveBeenCalledTimes(1);
@@ -136,14 +137,25 @@ describe('WhatsApp digest outbox', () => {
     expect(send).not.toHaveBeenCalled();
     expect(markBatchDigested).toHaveBeenCalledWith(['abc']);
   });
-  it('retains the recap for navigation but sends only the action screen, even on a quiet day', async () => {
-    job = { ...job, pages: [{ text: '', actions: [], recaps: ['A link shared in the group'] }] };
+  it('retains the recap for navigation but sends only the action screen', async () => {
+    job = { ...job, pages: [{ text: '', actions: [], recaps: ['A link shared in the group'], facts: [fact] }] };
     views.findOneAndUpdate.mockImplementation(async (_, update) => update.$setOnInsert);
     await sendPendingWhatsAppDigests(bot);
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0][1]).not.toContain('A link');
-    expect(send.mock.calls[0][2].reply_markup.inline_keyboard.flat()[0].callback_data).toMatch(/^wd:.*:r:0$/);
+    expect(send.mock.calls[0][2].reply_markup.inline_keyboard.flat()[0].callback_data).toMatch(/^wd:.*:k:0$/);
+    expect(send.mock.calls[0][2].reply_markup.inline_keyboard.flat().at(-1).callback_data).toMatch(/^wd:.*:r:0$/);
     expect(markBatchDigested).toHaveBeenCalledWith(['abc']);
+  });
+  it.each([
+    { name: 'there are no suggestions', actions: [] },
+    { name: 'the only suggestion is already in the past', actions: [{ type: 'reminder' as const, title: 'Dinner', localStart: '2026-12-01T20:00', localEnd: null }] },
+  ])('sends nothing when $name, but still counts the messages as covered', async ({ actions }) => {
+    job = { ...job, pages: [{ text: '', actions, recaps: ['recap'], messages: [], followUps: [], facts: [] }] };
+    await sendPendingWhatsAppDigests(bot);
+    expect(send).not.toHaveBeenCalled();
+    expect(markBatchDigested).toHaveBeenCalledExactlyOnceWith(['abc']);
+    expect(job.state).toBe('idle');
   });
   it('attaches future approvals to the correct owner-only page and reuses the secretary callback', async () => {
     const action = { type: 'reminder' as const, title: 'Dinner', localStart: '2026-12-02T20:00', localEnd: null };
