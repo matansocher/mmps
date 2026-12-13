@@ -1,6 +1,6 @@
 import { getMongoCollection } from '@core/mongo';
 import type { WhatsAppContactUpdate } from '@services/whatsapp/types';
-import type { WhatsAppContact } from '../types';
+import type { WhatsAppContact, WhatsAppRecipient } from '../types';
 import { nameTokens, pickNameMatches } from '../utils';
 import { CONTACTS_COLLECTION, DB_NAME } from './constants';
 
@@ -19,6 +19,23 @@ export async function searchWhatsAppContacts(query: string): Promise<WhatsAppCon
     .find({ $or: [{ savedName: name }, { pushName: name }] })
     .sort({ savedName: -1, updatedAt: -1 })
     .limit(MAX_RESULTS)
+    .toArray();
+}
+
+// $max, because messages can arrive late and out of order.
+export async function recordWhatsAppActivity(chatId: string, sentAt: Date, fromOwner: boolean): Promise<void> {
+  await getCollection().updateOne({ _id: chatId }, { $max: { lastMessageAt: sentAt, ...(fromOwner && { ownerWroteAt: sentAt }) }, $setOnInsert: { updatedAt: new Date() } }, { upsert: true });
+}
+
+export type RecentChatsFilter = { readonly kind?: WhatsAppRecipient['kind']; readonly ownerWrote?: boolean; readonly limit: number };
+
+export async function getRecentWhatsAppChats({ kind, ownerWrote, limit }: RecentChatsFilter): Promise<WhatsAppContact[]> {
+  const sortField = ownerWrote ? 'ownerWroteAt' : 'lastMessageAt';
+  const isGroup = /@g\.us$/;
+  return getCollection()
+    .find({ [sortField]: { $exists: true }, ...(kind && { _id: kind === 'group' ? isGroup : { $not: isGroup } }) })
+    .sort({ [sortField]: -1 })
+    .limit(limit)
     .toArray();
 }
 

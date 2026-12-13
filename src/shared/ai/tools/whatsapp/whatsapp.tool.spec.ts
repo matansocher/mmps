@@ -1,6 +1,16 @@
 import { ObjectId } from 'mongodb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createWhatsAppDraft, deletePersonFact, getPersonFacts, getWhatsAppContact, searchWhatsAppContacts, setWhatsAppContactMuted, setWhatsAppVoiceTranscription } from '@shared/whatsapp-outbox';
+import {
+  createWhatsAppDraft,
+  deletePersonFact,
+  getPersonFacts,
+  getRecentWhatsAppChats,
+  getWhatsAppContact,
+  searchWhatsAppContacts,
+  searchWhatsAppMessages,
+  setWhatsAppContactMuted,
+  setWhatsAppVoiceTranscription,
+} from '@shared/whatsapp-outbox';
 import { whatsappTool } from './whatsapp.tool';
 
 vi.mock('@shared/whatsapp-outbox', async () => ({
@@ -8,8 +18,10 @@ vi.mock('@shared/whatsapp-outbox', async () => ({
   createWhatsAppDraft: vi.fn(),
   deletePersonFact: vi.fn(),
   getPersonFacts: vi.fn(),
+  getRecentWhatsAppChats: vi.fn(),
   getWhatsAppContact: vi.fn(),
   searchWhatsAppContacts: vi.fn(),
+  searchWhatsAppMessages: vi.fn(),
   setWhatsAppContactMuted: vi.fn(),
   setWhatsAppVoiceTranscription: vi.fn(),
 }));
@@ -69,5 +81,27 @@ describe('whatsappTool', () => {
     expect((await run({ action: 'delete_fact' })).success).toEqual(false);
     vi.mocked(deletePersonFact).mockResolvedValue(true);
     expect((await run({ action: 'delete_fact', factId: _id.toHexString() })).success).toEqual(true);
+  });
+
+  it('should list recent chats with local times', async () => {
+    const at = new Date('2026-12-14T18:30:00Z');
+    vi.mocked(getRecentWhatsAppChats).mockResolvedValue([{ _id: PHONE, savedName: 'Dana', lastMessageAt: at, updatedAt: at }]);
+    expect((await run({ action: 'recent_chats', kind: 'person', ownerWrote: true })).chats).toEqual([
+      { contactId: PHONE, name: 'Dana', kind: 'person', phone: '+972501234567', lastMessageAt: '2026-12-14 20:30' },
+    ]);
+    expect(getRecentWhatsAppChats).toHaveBeenCalledWith({ kind: 'person', ownerWrote: true, limit: 10 });
+  });
+
+  it('should search messages by text or chat, and say when there are more', async () => {
+    const message = { chatId: PHONE, chatName: 'Dana', messageId: 'a', sender: 'Dana', fromOwner: false, sentAt: new Date('2026-12-14T18:30:00Z'), text: 'ארוחת ערב ב-8' };
+    vi.mocked(searchWhatsAppMessages).mockResolvedValue([message, { ...message, fromOwner: true, sender: 'Me' }]);
+    const found = await run({ action: 'search_messages', query: ' ארוחת ' });
+    expect(searchWhatsAppMessages).toHaveBeenCalledWith({ query: 'ארוחת', contactId: undefined, limit: 51 });
+    expect(found.messages[0]).toEqual({ chat: 'Dana', from: 'Dana', time: '2026-12-14 20:30', text: message.text });
+    expect(found.messages[1].from).toEqual('user');
+    expect(found.note).toBeUndefined();
+    vi.mocked(searchWhatsAppMessages).mockResolvedValue(Array(51).fill(message));
+    expect(await run({ action: 'search_messages', contactId: PHONE })).toMatchObject({ messages: { length: 50 }, note: expect.any(String) });
+    expect((await run({ action: 'search_messages' })).success).toEqual(false);
   });
 });

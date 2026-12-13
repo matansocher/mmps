@@ -1,6 +1,8 @@
 export {
   findSavedPeople,
+  getRecentWhatsAppChats,
   getWhatsAppContact,
+  recordWhatsAppActivity,
   saveWhatsAppContacts,
   searchWhatsAppContacts,
   setWhatsAppContactMuted,
@@ -10,3 +12,5 @@ export {
 export { claimWhatsAppDraft, createWhatsAppDraft, ensureWhatsAppDraftIndexes, getPendingWhatsAppDraft, setWhatsAppDraftStatus } from './draft.repository';
 export { claimWhatsAppFollowUp, ensureWhatsAppFollowUpIndexes, getDueWhatsAppFollowUps, hasWhatsAppFollowUp, saveWhatsAppFollowUp } from './follow-up.repository';
 export { deletePersonFact, ensurePersonFactIndexes, getPersonFacts, savePersonFact } from './person-fact.repository';
+export { searchWhatsAppMessages } from './message.repository';
+export { MESSAGES_COLLECTION } from './constants';

@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import { recordWhatsAppActivity } from '@shared/whatsapp-outbox';
 import { claimVoiceNote, markBatchDone, storeWhatsAppMessage } from './digest.repository';
 
 const db = vi.hoisted(() => ({ updateOne: vi.fn(), updateMany: vi.fn() }));
+vi.mock('@shared/whatsapp-outbox', () => ({ MESSAGES_COLLECTION: 'messages', recordWhatsAppActivity: vi.fn() }));
 vi.mock('@core/mongo', () => ({ getMongoCollection: () => db }));
 
 describe('WhatsApp transcript persistence', () => {
@@ -27,9 +29,17 @@ describe('WhatsApp transcript persistence', () => {
   it('ignores the transcriptions it posted itself, and claims a voice note only once', async () => {
     db.updateOne.mockReset();
     const message = { chatId: 'a', chatName: 'A', messageId: 'b', sender: 'Me', fromOwner: true, text: 'Message transcription:\nhi', sentAt: new Date() };
+    vi.mocked(recordWhatsAppActivity).mockClear();
     await storeWhatsAppMessage(message);
     expect(db.updateOne).not.toHaveBeenCalled();
+    expect(recordWhatsAppActivity).not.toHaveBeenCalled();
     db.updateOne.mockResolvedValueOnce({ modifiedCount: 1 }).mockResolvedValueOnce({ modifiedCount: 0 });
     expect([await claimVoiceNote(message), await claimVoiceNote(message)]).toEqual([true, false]);
+  });
+
+  it('records when the chat was last active under the id of the person', async () => {
+    const sentAt = new Date('2026-03-26T10:00:00Z');
+    await storeWhatsAppMessage({ chatId: '9@lid', contactId: '5@s.whatsapp.net', chatName: 'A', messageId: 'c', sender: 'Me', fromOwner: true, text: 'hi', sentAt });
+    expect(recordWhatsAppActivity).toHaveBeenLastCalledWith('5@s.whatsapp.net', sentAt, true);
   });
 });

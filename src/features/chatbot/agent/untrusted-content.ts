@@ -5,13 +5,14 @@ import type { GuardrailNotify } from './guardrail-notifier';
 import { isReadOnlyToolCall } from './tool-retry';
 
 // Tool results that carry text written by third parties (web pages, search snippets, emails,
-// social posts, GitHub issues and job logs) and may contain instructions aimed at the model.
+// WhatsApp messages, social posts, GitHub issues and job logs) and may contain instructions aimed at the model.
 // `true` = every action of the tool; an array = only those `action` values.
 const UNTRUSTED_TOOL_ACTIONS: Readonly<Record<string, true | readonly string[]>> = {
   web_search: true,
   browse_url: true,
   social: true,
   gmail: ['list'],
+  whatsapp: ['search_messages'],
   github: ['get_issue', 'list_issues', 'get_pr', 'list_prs', 'get_pr_reviews', 'get_job_log'],
 };
 
