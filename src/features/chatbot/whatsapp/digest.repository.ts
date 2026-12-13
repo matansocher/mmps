@@ -109,6 +109,14 @@ export async function readBatch(day: string, until: Date) {
   return result;
 }
 
+// What previous digests of the day already covered in these chats, oldest first.
+export async function getDigestedMessages(day: string, chatIds: string[]): Promise<WhatsAppDigestMessage[]> {
+  return transcripts()
+    .find({ day, done: false, digested: true, $or: [{ chatId: { $in: chatIds } }, { contactId: { $in: chatIds } }] })
+    .sort({ sentAt: 1, _id: 1 })
+    .toArray();
+}
+
 // Text of earlier days is already erased, so only today's chats can be read.
 export async function getTodayDirectMessages(now: Date): Promise<WhatsAppDigestMessage[]> {
   return transcripts()

@@ -6,10 +6,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { DEFAULT_TIMEZONE, MY_USER_ID } from '@core/config';
 import { Logger } from '@core/utils';
 import { listEvents } from '@services/google-calendar';
-import { getPersonFacts, getWhatsAppContact, hasWhatsAppFollowUp } from '@shared/whatsapp-outbox';
+import { getPersonFacts, getWhatsAppContact, hasWhatsAppFollowUp, setWhatsAppRepliesChecked } from '@shared/whatsapp-outbox';
 import { buildActionsKeyboard } from '../secretary/secretary-action.service';
 import { isFutureSuggestion, isSelectableSuggestion, suggestionLabel, WHATSAPP_ACTION_PREFIX } from './actions';
-import { type BriefingPage, buildBriefing, type CalendarEntry } from './briefing';
+import { type BriefingPage, buildBriefing, type CalendarEntry, earlierTranscripts } from './briefing';
 import { digestScreen } from './digest-view';
 import {
   approvalActions,
@@ -18,6 +18,7 @@ import {
   digestJobs,
   digestViews,
   eraseDigestedBefore,
+  getDigestedMessages,
   getOrStartDigest,
   markBatchDigested,
   readBatch,
@@ -94,10 +95,29 @@ async function withoutUnwanted(page: BriefingPage): Promise<BriefingPage> {
   return { ...page, messages, facts, followUps: followUps.flat() };
 }
 
-async function getKnownFacts(batch: Awaited<ReturnType<typeof readBatch>>): Promise<Map<string, string[]>> {
+type Batch = Awaited<ReturnType<typeof readBatch>>;
+
+async function getKnownFacts(batch: Batch): Promise<Map<string, string[]>> {
   const known = new Map<string, string[]>();
   for (const { chatId, fact } of await getPersonFacts([...new Set(batch.map(({ chatId, contactId }) => contactId ?? chatId))])) known.set(chatId, [...(known.get(chatId) ?? []), fact]);
   return known;
+}
+
+async function getEarlierMessages(day: string, batch: Batch): Promise<Map<string, string>> {
+  const chatIds = new Set(batch.flatMap(({ chatId, contactId }) => (contactId ? [chatId, contactId] : [chatId])));
+  return earlierTranscripts(await getDigestedMessages(day, [...chatIds]));
+}
+
+// Keeps the reply suggestions, which run soon after the digest, from suggesting the same message again.
+async function skipReplySuggestions(pages: readonly BriefingPage[], batch: Batch): Promise<void> {
+  await Promise.all(
+    pages
+      .flatMap(({ messages }) => messages ?? [])
+      .map(async ({ contactId }) => {
+        const times = batch.filter((row) => (row.contactId ?? row.chatId) === contactId).map(({ sentAt }) => sentAt.getTime());
+        if (times.length) await setWhatsAppRepliesChecked(contactId, new Date(Math.max(...times)));
+      }),
+  );
 }
 
 async function build(job: DigestJob, until: Date) {
@@ -114,7 +134,8 @@ async function build(job: DigestJob, until: Date) {
     }
     const now = new Date();
     const calendar = await getCalendar(now);
-    const briefing = await buildBriefing(job._id, batch, now, undefined, calendar, await getKnownFacts(batch));
+    const [knownFacts, earlier] = await Promise.all([getKnownFacts(batch), getEarlierMessages(job._id, batch)]);
+    const briefing = await buildBriefing(job._id, batch, now, undefined, calendar, knownFacts, earlier);
     const pages = await Promise.all(
       briefing.map(async ({ chats, ...content }) => {
         const page = await withoutUnwanted(content);
@@ -124,6 +145,7 @@ async function build(job: DigestJob, until: Date) {
       }),
     );
     if (!pages.length) throw new Error('Empty WhatsApp plan');
+    await skipReplySuggestions(pages, batch);
     const persisted = await jobs.updateOne(filter, { $set: { state: 'ready', ids: batch.map((m) => m._id), pages, page: 0, ...(pages.some(({ idea }) => idea) && { hasIdea: true }) } });
     return persisted.modifiedCount > 0;
   } catch (err) {

@@ -1,12 +1,23 @@
 import { type Bot, GrammyError } from 'grammy';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getWhatsAppContact, setWhatsAppRepliesChecked } from '@shared/whatsapp-outbox';
+import { buildBriefing } from './briefing';
 import { sendPendingWhatsAppDigests } from './delivery';
-import { type DigestJob, eraseDigestedBefore, getOrStartDigest, markBatchDigested, readBatch } from './digest.repository';
+import { type DigestJob, eraseDigestedBefore, getDigestedMessages, getOrStartDigest, markBatchDigested, readBatch } from './digest.repository';
 
 const db = vi.hoisted(() => ({ findOne: vi.fn(), updateOne: vi.fn() }));
 const approvals = vi.hoisted(() => ({ bulkWrite: vi.fn(), updateMany: vi.fn() }));
 const views = vi.hoisted(() => ({ findOneAndUpdate: vi.fn() }));
 vi.mock('@core/config', async (original) => ({ ...(await original()), MY_USER_ID: 456 }));
+vi.mock('@services/google-calendar', () => ({ listEvents: vi.fn(async () => []) }));
+vi.mock('@shared/whatsapp-outbox', async (original) => ({
+  ...(await original<typeof import('@shared/whatsapp-outbox')>()),
+  getPersonFacts: vi.fn(async () => []),
+  getWhatsAppContact: vi.fn(),
+  setWhatsAppRepliesChecked: vi.fn(),
+}));
+vi.mock('./briefing', async (original) => ({ ...(await original<typeof import('./briefing')>()), buildBriefing: vi.fn() }));
+vi.mock('./idea', () => ({ findIdea: vi.fn() }));
 vi.mock('./digest.repository', async (original) => ({
   ...(await original()),
   digestJobs: () => db,
@@ -16,6 +27,7 @@ vi.mock('./digest.repository', async (original) => ({
   readBatch: vi.fn(async () => []),
   markBatchDigested: vi.fn(),
   eraseDigestedBefore: vi.fn(),
+  getDigestedMessages: vi.fn(),
 }));
 
 describe('WhatsApp digest outbox', () => {
@@ -91,6 +103,24 @@ describe('WhatsApp digest outbox', () => {
     expect(send.mock.calls[0][1]).toContain('2026-12-01 · 12:00');
     expect(readBatch).toHaveBeenCalledWith(day, now);
     expect(eraseDigestedBefore).toHaveBeenCalledExactlyOnceWith(day);
+  });
+  it('passes earlier messages to the briefing and stops a second suggestion for chats it already suggests', async () => {
+    const message = (contactId: string, time: string, text: string) => ({
+      ...{ _id: text, day, done: false, expiresAt: new Date(), chatId: `${contactId}@lid`, contactId, chatName: contactId, sender: contactId, fromOwner: false, messageId: text },
+      ...{ text, sentAt: new Date(`${day}T${time}Z`) },
+    });
+    job = { ...job, state: 'idle', pages: undefined, page: undefined, ids: undefined };
+    vi.mocked(readBatch).mockResolvedValueOnce([message('dana', '10:10:00', 'yes'), message('dana', '10:20:00', 'when?'), message('muted', '10:30:00', 'hi')]);
+    vi.mocked(getDigestedMessages).mockResolvedValue([message('dana', '09:50:00', 'dinner?')]);
+    vi.mocked(getWhatsAppContact).mockImplementation(async (id) => ({ _id: id, muted: id === 'muted', updatedAt: new Date() }));
+    const suggestion = (contactId: string) => ({ contactId, name: contactId, about: 'x', text: 'x' });
+    vi.mocked(buildBriefing).mockResolvedValue([{ text: '', actions: [], recaps: ['recap'], messages: [suggestion('dana'), suggestion('muted')], chats: [] }]);
+    views.findOneAndUpdate.mockImplementation(async (_, update) => update.$setOnInsert);
+    await sendPendingWhatsAppDigests(bot);
+    expect(getDigestedMessages).toHaveBeenCalledWith(day, ['dana@lid', 'dana', 'muted@lid', 'muted']);
+    expect(vi.mocked(buildBriefing).mock.calls[0][6]?.get('dana')).toContain('dinner?');
+    expect(setWhatsAppRepliesChecked).toHaveBeenCalledExactlyOnceWith('dana', new Date(`${day}T10:20:00Z`));
+    expect(markBatchDigested).toHaveBeenCalledWith(['yes', 'when?', 'hi']);
   });
   it('quarantines unknown acceptance and does not replay even across concurrent runs', async () => {
     send.mockRejectedValueOnce(new Error('connection reset'));

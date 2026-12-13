@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { WhatsAppDigestMessage } from '@services/whatsapp/types';
-import { buildBriefing, transcriptChunks, type TranscriptPart } from './briefing';
+import { buildBriefing, earlierTranscripts, transcriptChunks, type TranscriptPart } from './briefing';
 
 const now = new Date('2026-06-01T22:05Z');
 const row = (overrides: Partial<WhatsAppDigestMessage>): WhatsAppDigestMessage => ({
@@ -97,6 +97,21 @@ describe('WhatsApp briefing', () => {
     };
     expect(await build('2026-06-03')).toEqual([{ contactId: 'private', name: 'Alice', event: 'ראיון עבודה', date: '2026-06-03' }]);
     expect(await Promise.all([build('2026-06-01'), build('2026-02-31'), build('2026-06-03T10:00'), build('2026-06-03', '1@g.us')])).toEqual([[], [], [], []]);
+  });
+
+  it('gives each chat the end of its own earlier messages, separate from the new ones', async () => {
+    const generate = vi.fn(async (_day: string, chats: readonly TranscriptPart[]) => ({
+      conversations: chats.map(({ chat }) => ({ chat, summary: 'x', actions: [], message: null, facts: [], followUp: null })),
+    }));
+    const old = Array.from({ length: 10 }, (_, index) => row({ text: `${index} ${'x'.repeat(400)}`, sentAt: new Date(Date.parse('2026-06-01T06:00Z') + index * 60_000) }));
+    const earlier = earlierTranscripts([...old, row({ text: 'Dinner tomorrow at 20:00?', sentAt: new Date('2026-06-01T08:50Z') })]);
+    await buildBriefing('2026-06-01', [row({ text: 'Yes' }), row({ chatId: 'other', chatName: 'Bob' })], now, generate, [], new Map(), earlier);
+    const parts = generate.mock.calls[0][1];
+    const alice = parts.find(({ name }) => name === 'Alice');
+    expect(alice?.transcript).not.toContain('Dinner');
+    expect(alice?.earlierMessages).toMatch(/Dinner tomorrow at 20:00\?\n$/);
+    expect(alice?.earlierMessages?.length).toBeLessThanOrEqual(2000);
+    expect(parts.find(({ name }) => name === 'Bob')).not.toHaveProperty('earlierMessages');
   });
 
   it('offers new facts about people, but not known ones or facts from groups', async () => {
