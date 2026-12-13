@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { recordWhatsAppActivity } from '@shared/whatsapp-outbox';
-import { claimVoiceNote, markBatchDone, storeWhatsAppMessage } from './digest.repository';
+import { claimVoiceNote, eraseDigestedBefore, markBatchDigested, storeWhatsAppMessage } from './digest.repository';
 
 const db = vi.hoisted(() => ({ updateOne: vi.fn(), updateMany: vi.fn() }));
 vi.mock('@shared/whatsapp-outbox', () => ({ MESSAGES_COLLECTION: 'messages', recordWhatsAppActivity: vi.fn() }));
@@ -16,9 +16,11 @@ describe('WhatsApp transcript persistence', () => {
     expect(insert.$setOnInsert).toMatchObject({ day: '2026-03-26', expiresAt: new Date('2026-04-02T21:00Z'), done: false, text: message.text });
     expect(Object.keys(replay)).toEqual(['$setOnInsert']);
     expect(options.upsert).toBe(true);
-    await markBatchDone([key._id]);
-    expect(db.updateMany).toHaveBeenCalledWith(
-      { _id: { $in: [key._id] } },
+    await markBatchDigested([key._id]);
+    expect(db.updateMany).toHaveBeenLastCalledWith({ _id: { $in: [key._id] } }, { $set: { digested: true } });
+    await eraseDigestedBefore('2026-03-27');
+    expect(db.updateMany).toHaveBeenLastCalledWith(
+      { day: { $lt: '2026-03-27' }, digested: true, done: false },
       {
         $set: { done: true },
         $unset: { text: '', sender: '', chatName: '', chatId: '', contactId: '', messageId: '', fromOwner: '', sentAt: '' },

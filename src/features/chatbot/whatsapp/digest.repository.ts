@@ -13,7 +13,14 @@ export const digestDay = (date: Date) => formatInTimeZone(date, DEFAULT_TIMEZONE
 export const shiftDay = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 const expiry = (day: string) => fromZonedTime(`${shiftDay(day, RETENTION_DAYS + 1)}T00:00:00`, DEFAULT_TIMEZONE);
 
-type StoredMessage = WhatsAppDigestMessage & { readonly _id: string; readonly day: string; readonly done: boolean; readonly expiresAt: Date; readonly voiceClaimed?: boolean };
+type StoredMessage = WhatsAppDigestMessage & {
+  readonly _id: string;
+  readonly day: string;
+  readonly digested?: boolean;
+  readonly done: boolean;
+  readonly expiresAt: Date;
+  readonly voiceClaimed?: boolean;
+};
 export type DigestJob = {
   readonly _id: string;
   readonly expiresAt: Date;
@@ -24,6 +31,7 @@ export type DigestJob = {
   readonly pages?: BriefingPage[];
   readonly page?: number;
   readonly sentParts: number;
+  readonly hasIdea?: boolean; // one idea a day
   readonly telegramId?: number;
 };
 const transcripts = () => getMongoCollection<StoredMessage>(DB_NAME, MESSAGES_COLLECTION);
@@ -80,16 +88,19 @@ export async function saveVoiceTranscript(message: WhatsAppDigestMessage, transc
 export async function getOrStartDigest(day: string) {
   const current = await digestJobs().findOne({ _id: day });
   if (current) return current;
-  if (!(await transcripts().findOne({ day, done: false }, { projection: { _id: 1 } }))) return null;
+  if (!(await transcripts().findOne({ day, done: false, digested: { $ne: true } }, { projection: { _id: 1 } }))) return null;
   return digestJobs().findOneAndUpdate({ _id: day }, { $setOnInsert: { state: 'idle', expiresAt: expiry(day), sentParts: 0 } }, { upsert: true, returnDocument: 'after' });
 }
 
 // Each bounded plan carries exactly the input identities it acknowledges. Overflow and late arrivals
 // remain pending for the next part of this day's digest, even if they have an earlier message time.
-export async function readBatch(day: string) {
+// Messages sent after until wait for the next run, or a busy chat would keep producing digests.
+export async function readBatch(day: string, until: Date) {
   const result: StoredMessage[] = [];
   let size = 0;
-  for await (const row of transcripts().find({ day, done: false }).sort({ chatId: 1, sentAt: 1, _id: 1 })) {
+  for await (const row of transcripts()
+    .find({ day, done: false, digested: { $ne: true }, sentAt: { $lt: until } })
+    .sort({ chatId: 1, sentAt: 1, _id: 1 })) {
     const next = row.text.length + row.sender.length + row.chatName.length + 64;
     if (result.length && size + next > 1_000_000) break;
     size += next;
@@ -98,7 +109,15 @@ export async function readBatch(day: string) {
   return result;
 }
 
-// Text of earlier days is already erased by the digest, so only today's chats can be read.
+// What previous digests of the day already covered in these chats, oldest first.
+export async function getDigestedMessages(day: string, chatIds: string[]): Promise<WhatsAppDigestMessage[]> {
+  return transcripts()
+    .find({ day, done: false, digested: true, $or: [{ chatId: { $in: chatIds } }, { contactId: { $in: chatIds } }] })
+    .sort({ sentAt: 1, _id: 1 })
+    .toArray();
+}
+
+// Text of earlier days is already erased, so only today's chats can be read.
 export async function getTodayDirectMessages(now: Date): Promise<WhatsAppDigestMessage[]> {
   return transcripts()
     .find({ day: digestDay(now), done: false, chatId: { $not: /@g\.us$/ } })
@@ -106,6 +125,14 @@ export async function getTodayDirectMessages(now: Date): Promise<WhatsAppDigestM
     .toArray();
 }
 
-export async function markBatchDone(ids: string[]) {
-  await transcripts().updateMany({ _id: { $in: ids } }, { $set: { done: true }, $unset: { text: '', sender: '', chatName: '', chatId: '', contactId: '', messageId: '', fromOwner: '', sentAt: '' } });
+export async function markBatchDigested(ids: string[]): Promise<void> {
+  await transcripts().updateMany({ _id: { $in: ids } }, { $set: { digested: true } });
+}
+
+// Search and the reply suggestions read the whole day, so digested text is kept until the day is over.
+export async function eraseDigestedBefore(day: string): Promise<void> {
+  await transcripts().updateMany(
+    { day: { $lt: day }, digested: true, done: false },
+    { $set: { done: true }, $unset: { text: '', sender: '', chatName: '', chatId: '', contactId: '', messageId: '', fromOwner: '', sentAt: '' } },
+  );
 }

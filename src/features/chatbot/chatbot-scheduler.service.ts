@@ -52,7 +52,7 @@ export class ChatbotSchedulerService {
 
   init(): void {
     if (env.WHATSAPP_DIGEST_ENABLED === 'true') {
-      createSchedule('5 * * * *', async () => {
+      createSchedule('0 0,9,12,15,18,21 * * *', async () => {
         const { sendPendingWhatsAppDigests } = await import('./whatsapp');
         await sendPendingWhatsAppDigests(this.bot);
       });

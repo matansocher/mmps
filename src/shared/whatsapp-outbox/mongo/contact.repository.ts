@@ -59,7 +59,7 @@ export async function setWhatsAppContactMuted(chatId: string, muted: boolean): P
 }
 
 export async function setWhatsAppRepliesChecked(chatId: string, until: Date): Promise<void> {
-  await getCollection().updateOne({ _id: chatId }, { $set: { repliesCheckedUntil: until } });
+  await getCollection().updateOne({ _id: chatId }, { $max: { repliesCheckedUntil: until } });
 }
 
 export async function setWhatsAppVoiceTranscription(chatId: string, transcribeVoice: boolean): Promise<void> {
