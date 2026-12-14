@@ -3,7 +3,7 @@ import type { MessageEntity } from 'grammy/types';
 import { MY_USER_ID } from '@core/config';
 import { getErrorMessage, Logger } from '@core/utils';
 import { sendLinkedMessage, WhatsAppNotSentError } from '@services/whatsapp/linked-sender';
-import { claimWhatsAppDraft, createWhatsAppDraft, getPendingWhatsAppDraft, setWhatsAppContactMuted, setWhatsAppDraftStatus, type WhatsAppDraft } from '@shared/whatsapp-outbox';
+import { claimWhatsAppDraft, createWhatsAppDraft, getPendingWhatsAppDraft, getWhatsAppChatUrl, setWhatsAppDraftStatus, type WhatsAppDraft } from '@shared/whatsapp-outbox';
 import type { ToolResult } from '../types';
 import { MAX_TEXT_LENGTH, rewriteMessage, type RewriteStyle } from './rewrite';
 
@@ -14,14 +14,15 @@ const EDIT_PROMPT = '✏️ Reply to this message with the new text.';
 const ALREADY_HANDLED = 'This draft was already handled or has expired.';
 const REWRITE_ACTIONS: Readonly<Record<string, RewriteStyle>> = { short: 'shorter', warm: 'warmer' };
 
-type DraftAction = 'send' | 'cancel' | 'short' | 'warm' | 'edit' | 'show' | 'mute';
-export const draftCallback = (action: DraftAction, draft: Pick<WhatsAppDraft, '_id'>) => `${DRAFT_CALLBACK_PREFIX}${action}:${draft._id.toHexString()}`;
+type DraftAction = 'send' | 'cancel' | 'short' | 'warm' | 'edit';
+const draftCallback = (action: DraftAction, draft: Pick<WhatsAppDraft, '_id'>) => `${DRAFT_CALLBACK_PREFIX}${action}:${draft._id.toHexString()}`;
 
 // Links the number with an entity rather than Markdown, so names and message texts need no escaping.
 function draftMessage({ recipient, text }: WhatsAppDraft, status: string) {
   const { kind, name, phone } = recipient;
   const header = `${status}\n${kind === 'group' ? '👥' : '👤'} ${name}${phone && phone !== name ? ` (${phone})` : ''}`;
-  const entities: MessageEntity[] = phone ? [{ type: 'text_link', offset: header.lastIndexOf(phone), length: phone.length, url: `https://wa.me/${phone.slice(1)}` }] : [];
+  const url = getWhatsAppChatUrl(recipient);
+  const entities: MessageEntity[] = phone && url ? [{ type: 'text_link', offset: header.lastIndexOf(phone), length: phone.length, url }] : [];
   return { text: `${header}\n\n${text}`, options: { entities, link_preview_options: { is_disabled: true } } };
 }
 
@@ -77,7 +78,7 @@ async function sendDraft(ctx: Context, draft: WhatsAppDraft): Promise<void> {
   await editDraftMessage(ctx, draftMessage(draft, '✅ Sent on WhatsApp'));
 }
 
-export async function replyWithDraftApproval(ctx: Context, draft: WhatsAppDraft): Promise<void> {
+async function replyWithDraftApproval(ctx: Context, draft: WhatsAppDraft): Promise<void> {
   const { text, options } = draftWithButtons(draft);
   await ctx.reply(text, options);
 }
@@ -113,14 +114,8 @@ async function handlePreparation(ctx: Context, action: string, id: string): Prom
   await ctx.answerCallbackQuery(style ? { text: 'Rewriting…' } : undefined).catch(() => {});
   if (style) {
     await rewriteDraft(ctx, id, draft.text, style);
-  } else if (action === 'show') {
-    await replyWithDraftApproval(ctx, draft);
-  } else if (action === 'edit') {
-    await ctx.reply(`${EDIT_PROMPT}\n\n${draft.text}\n\n#wm:${id}`, { reply_markup: { force_reply: true }, link_preview_options: { is_disabled: true } });
   } else {
-    await setWhatsAppContactMuted(draft.recipient.chatId, true);
-    await claimWhatsAppDraft(id, 'cancelled');
-    await ctx.editMessageText(`🔕 No more suggestions for ${draft.recipient.name}. Ask me to turn them back on anytime.`);
+    await ctx.reply(`${EDIT_PROMPT}\n\n${draft.text}\n\n#wm:${id}`, { reply_markup: { force_reply: true }, link_preview_options: { is_disabled: true } });
   }
   return true;
 }
@@ -142,7 +137,7 @@ export async function handleDraftEditReply(ctx: Context): Promise<boolean> {
 }
 
 export async function handleDraftCallback(ctx: Context): Promise<void> {
-  const match = /^wm:(send|cancel|short|warm|edit|show|mute):([a-f0-9]{24})$/.exec(ctx.callbackQuery?.data ?? '');
+  const match = /^wm:(send|cancel|short|warm|edit):([a-f0-9]{24})$/.exec(ctx.callbackQuery?.data ?? '');
   if (!match || ctx.from?.id !== MY_USER_ID || ctx.chat?.id !== MY_USER_ID) {
     await ctx.answerCallbackQuery();
     return;

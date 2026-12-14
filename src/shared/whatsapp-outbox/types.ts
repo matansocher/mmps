@@ -30,6 +30,16 @@ export type WhatsAppDraft = {
   readonly expiresAt: Date;
 };
 
+// A suggestion to write to someone. The owner writes the message.
+export type WhatsAppNudge = {
+  readonly _id: ObjectId;
+  readonly recipient: WhatsAppRecipient;
+  readonly about: string;
+  readonly deadline?: Date; // start of the event it is about
+  readonly handled: boolean;
+  readonly expiresAt: Date;
+};
+
 export type WhatsAppFollowUp = {
   readonly _id: ObjectId;
   readonly recipient: WhatsAppRecipient;

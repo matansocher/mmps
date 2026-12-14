@@ -2,13 +2,13 @@ import { formatInTimeZone } from 'date-fns-tz';
 import { type Context, InlineKeyboard } from 'grammy';
 import { DEFAULT_TIMEZONE, MY_USER_ID } from '@core/config';
 import { Logger } from '@core/utils';
-import { createWhatsAppDraft, getWhatsAppContact, savePersonFact, saveWhatsAppFollowUp, toRecipient, type WhatsAppRecipient } from '@shared/whatsapp-outbox';
+import { getWhatsAppContact, savePersonFact, saveWhatsAppFollowUp, toRecipient, type WhatsAppRecipient } from '@shared/whatsapp-outbox';
 import type { ChatbotService } from '../chatbot.service';
 import { executeWhatsAppAction, isFutureSuggestion, isSelectableSuggestion, suggestionLabel, WHATSAPP_ACTION_PREFIX } from './actions';
 import { type DigestView, digestViews } from './digest.repository';
-import { replyWithDraftApproval } from './draft-approval';
 import { runIdeaLookup } from './idea-lookup';
 import { saveDislikedIdea } from './idea.repository';
+import { replyWithNudge } from './nudge';
 
 type ProactiveRecorder = Pick<ChatbotService, 'recordProactiveMessage'>;
 
@@ -54,8 +54,8 @@ export function digestScreen(view: DigestView, mode: 'a' | 'r' = 'a', page = 0, 
     }
   }
   if (mode === 'a' && page === 0 && view.messages?.length) {
-    lines.push(`הודעות שכדאי לשלוח:\n${view.messages.map(({ name, about }) => `💬 ${shortName(name)} · ${about}`).join('\n')}`);
-    for (const [index, { name }] of view.messages.entries()) keyboard.text(`💬 הודעה ל${name.slice(0, 30)}`, button(view, 'm', index)).row();
+    lines.push(`למי כדאי לכתוב?\n${view.messages.map(({ name, about }) => `💬 ${shortName(name)} · ${about}`).join('\n')}`);
+    for (const [index, { name }] of view.messages.entries()) keyboard.text(`💬 לכתוב ל${name.slice(0, 30)}`, button(view, 'm', index)).row();
   }
   if (mode === 'a' && page === 0 && view.followUps?.length) {
     const items = view.followUps.map(({ name, event, date }, index) => `${view.claimed?.[`f${index}`] ? '✅' : '🤞'} ${shortName(name)} · ${event} · ${date}`);
@@ -69,8 +69,8 @@ export function digestScreen(view: DigestView, mode: 'a' | 'r' = 'a', page = 0, 
   }
   if (mode === 'a' && page === 0 && view.idea && !view.claimed?.x0) {
     const { name, reason, kind, request } = view.idea;
-    lines.push(`✨ רעיון · ${shortName(name)}\n${reason}${kind === 'lookup' ? `\n🔎 ${request}` : ''}`);
-    if (!view.claimed?.i0) keyboard.text(kind === 'lookup' ? '✨ לבדוק' : '✨ הצגת ההודעה', button(view, 'i', 0));
+    lines.push(`✨ רעיון · ${shortName(name)}\n${reason}\n${kind === 'lookup' ? '🔎' : '💬'} ${request}`);
+    if (!view.claimed?.i0) keyboard.text(kind === 'lookup' ? '✨ לבדוק' : '✨ לכתוב', button(view, 'i', 0));
     keyboard.text('👎 לא שימושי', button(view, 'x', 0)).row();
   }
   if (page > 0) keyboard.text('הקודם', button(view, mode, page - 1));
@@ -85,7 +85,7 @@ async function showIdea(ctx: Context, view: DigestView, recorder: ProactiveRecor
   if (!idea || view.claimed?.x0) return ctx.answerCallbackQuery({ text: 'הרעיון אינו זמין.' });
   if (idea.kind === 'message') {
     await ctx.answerCallbackQuery();
-    return replyWithDraftApproval(ctx, await createWhatsAppDraft({ recipient: await getRecipient(idea), text: idea.request }));
+    return replyWithNudge(ctx, { recipient: await getRecipient(idea), about: idea.request });
   }
   const claimed = await digestViews().updateOne({ ...available(view._id), 'claimed.i0': { $exists: false } }, { $set: { 'claimed.i0': true } });
   if (!claimed.modifiedCount) return ctx.answerCallbackQuery({ text: 'הרעיון כבר נבדק.' });
@@ -117,9 +117,9 @@ export async function handleDigestCallback(ctx: Context, recorder: ProactiveReco
   }
   if (mode === 'm') {
     const message = view.messages?.[index];
-    if (!message) return ctx.answerCallbackQuery({ text: 'ההודעה אינה זמינה.' });
+    if (!message) return ctx.answerCallbackQuery({ text: 'ההצעה אינה זמינה.' });
     await ctx.answerCallbackQuery();
-    return replyWithDraftApproval(ctx, await createWhatsAppDraft({ recipient: await getRecipient(message), text: message.text }));
+    return replyWithNudge(ctx, { recipient: await getRecipient(message), about: message.about });
   }
   if (mode === 'i') return showIdea(ctx, view, recorder);
   if (mode === 'x') {

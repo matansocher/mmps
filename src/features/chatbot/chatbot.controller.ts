@@ -44,6 +44,7 @@ import type { ChatbotResponse, ProcessMessageOptions } from './types';
 import { fileToDataUrl, getReplyContextText, withReplyContext } from './utils';
 import { handleDigestCallback, handleDigestTimeReply } from './whatsapp/digest-view';
 import { DRAFT_CALLBACK_PREFIX, handleDraftCallback, handleDraftEditReply, sendDraftApprovals } from './whatsapp/draft-approval';
+import { handleNudgeCallback, NUDGE_CALLBACK_PREFIX } from './whatsapp/nudge';
 
 const EXERCISE_REMIND_DELAY_MS = 60 * 60 * 1000;
 const AGENT_ERROR_REPLY = 'Something went wrong. Please try again.';
@@ -71,6 +72,7 @@ export class ChatbotController {
     this.bot.callbackQuery(CHECK_IN_SEND_CALLBACK, (ctx) => this.checkInSendHandler(ctx));
     this.bot.callbackQuery(/^wd:/, (ctx) => handleDigestCallback(ctx, this.chatbotService));
     this.bot.callbackQuery(new RegExp(`^${DRAFT_CALLBACK_PREFIX}`), handleDraftCallback);
+    this.bot.callbackQuery(new RegExp(`^${NUDGE_CALLBACK_PREFIX}`), handleNudgeCallback);
     this.bot.callbackQuery(new RegExp(`^${EMAIL_CLEANUP_CALLBACK_PREFIX}`), (ctx) => handleEmailCleanupCallback(ctx, this.chatbotService));
     this.bot.callbackQuery(new RegExp(`^${ACTION_CALLBACK_PREFIX}`), (ctx) => this.secretaryActionHandler(ctx));
     this.bot.callbackQuery(new RegExp(`^${MEMORY_CALLBACK_PREFIX}`), (ctx) => this.memoryCallbackHandler(ctx));

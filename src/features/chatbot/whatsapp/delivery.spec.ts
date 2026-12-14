@@ -113,7 +113,7 @@ describe('WhatsApp digest outbox', () => {
     vi.mocked(readBatch).mockResolvedValueOnce([message('dana', '10:10:00', 'yes'), message('dana', '10:20:00', 'when?'), message('muted', '10:30:00', 'hi'), message('stranger', '10:40:00', 'sale')]);
     vi.mocked(getDigestedMessages).mockResolvedValue([message('dana', '09:50:00', 'dinner?')]);
     vi.mocked(getWhatsAppContact).mockImplementation(async (id) => ({ _id: id, muted: id === 'muted', updatedAt: new Date(), ...(id !== 'stranger' && { savedName: id }) }));
-    const suggestion = (contactId: string) => ({ contactId, name: contactId, about: 'x', text: 'x' });
+    const suggestion = (contactId: string) => ({ contactId, name: contactId, about: 'x' });
     vi.mocked(buildBriefing).mockResolvedValue([
       { text: '', actions: [], recaps: ['recap'], messages: [suggestion('dana'), suggestion('muted'), suggestion('stranger'), suggestion('1@g.us')], chats: [] },
     ]);

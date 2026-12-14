@@ -5,21 +5,23 @@ import { MY_USER_ID } from '@core/config';
 import { listEvents } from '@services/google-calendar';
 import { getResponse } from '@services/openai';
 import { listLinkedGroups } from '@services/whatsapp/linked-sender';
-import { claimWhatsAppFollowUp, createWhatsAppDraft, findSavedPeople, getDueWhatsAppFollowUps, getPersonFacts, getWhatsAppContact, type WhatsAppContact } from '@shared/whatsapp-outbox';
+import { getReminderById, type Reminder } from '@shared/reminders';
+import { claimWhatsAppFollowUp, createWhatsAppNudge, findSavedPeople, getDueWhatsAppFollowUps, getPersonFacts, getWhatsAppContact, type WhatsAppContact } from '@shared/whatsapp-outbox';
 import { getTodayDirectMessages } from '../whatsapp/digest.repository';
 import { pickGroup, suggestEventMessages } from './event-messages';
 import { suggestFollowUps } from './follow-ups';
-import { suggestReminderMessage } from './reminder-message';
+import { addOpenChatButtons } from './reminder-message';
 
 vi.mock('@core/config', async (original) => ({ ...(await original<typeof import('@core/config')>()), MY_USER_ID: 7 }));
 vi.mock('@services/google-calendar', () => ({ listEvents: vi.fn() }));
+vi.mock('@shared/reminders', () => ({ createReminder: vi.fn(), getReminderById: vi.fn() }));
 vi.mock('@services/openai', () => ({ getResponse: vi.fn() }));
 vi.mock('@services/whatsapp/linked-sender', () => ({ listLinkedGroups: vi.fn(), sendLinkedMessage: vi.fn(), WhatsAppNotSentError: class extends Error {} }));
 vi.mock('../whatsapp/digest.repository', async (original) => ({ ...(await original<typeof import('../whatsapp/digest.repository')>()), getTodayDirectMessages: vi.fn() }));
 vi.mock('@shared/whatsapp-outbox', async () => ({
   ...(await vi.importActual<typeof import('@shared/whatsapp-outbox/utils')>('@shared/whatsapp-outbox/utils')),
   claimWhatsAppFollowUp: vi.fn(),
-  createWhatsAppDraft: vi.fn(),
+  createWhatsAppNudge: vi.fn(),
   findSavedPeople: vi.fn(),
   getDueWhatsAppFollowUps: vi.fn(),
   getPersonFacts: vi.fn(),
@@ -32,15 +34,16 @@ const person = (...names: string[]) => names.map((name) => ({ chatId: `${name}@s
 const group = (name: string, ...members: string[]) => ({ chatId: `${name}@g.us`, name, memberIds: ['me', ...members].map((member) => `${member}@s.whatsapp.net`) });
 
 const sendMessage = vi.fn();
-const bot = { api: { sendMessage } } as unknown as Bot;
+const editMessageReplyMarkup = vi.fn();
+const bot = { api: { sendMessage, editMessageReplyMarkup } } as unknown as Bot;
 const recorder = { recordProactiveMessage: vi.fn() };
 const answer = (result: unknown) => vi.mocked(getResponse).mockResolvedValue({ id: 'r', result });
-const draftedTo = () => vi.mocked(createWhatsAppDraft).mock.calls.map(([{ recipient }]) => recipient.name);
+const suggestedTo = () => vi.mocked(createWhatsAppNudge).mock.calls.map(([{ recipient }]) => recipient.name);
 
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv('WHATSAPP_DIGEST_ENABLED', 'true');
-  vi.mocked(createWhatsAppDraft).mockImplementation(async (data) => ({ ...data, _id: new ObjectId(), status: 'pending', createdAt: NOW, expiresAt: NOW }));
+  vi.mocked(createWhatsAppNudge).mockImplementation(async (data) => ({ ...data, _id: new ObjectId(), handled: false, expiresAt: NOW }));
   vi.mocked(getPersonFacts).mockResolvedValue([]);
   vi.mocked(findSavedPeople).mockImplementation(async (names) => names.filter((name) => ['Dana', 'Yossi'].includes(name)).map(contact));
 });
@@ -66,7 +69,7 @@ describe('pickGroup()', () => {
 });
 
 describe('suggestEventMessages()', () => {
-  const plan = (...names: string[]) => answer({ events: [{ id: 'event-1', people: names.map((name) => ({ names: [name] })), personText: 'See you', groupText: 'See you all' }] });
+  const plan = (...names: string[]) => answer({ events: [{ id: 'event-1', people: names.map((name) => ({ names: [name] })) }] });
 
   beforeEach(() => {
     vi.mocked(listEvents).mockResolvedValue([{ summary: 'Dinner', start: { dateTime: '2026-12-14T20:00:00+02:00' }, end: {} }]);
@@ -76,25 +79,28 @@ describe('suggestEventMessages()', () => {
   it('should suggest the shared group instead of each person', async () => {
     plan('Dana', 'Yossi');
     await suggestEventMessages(bot, recorder, NOW);
-    expect(createWhatsAppDraft).toHaveBeenCalledOnce();
-    expect(vi.mocked(createWhatsAppDraft).mock.calls[0][0]).toMatchObject({ recipient: { name: 'Friends', kind: 'group' }, text: 'See you all' });
+    expect(createWhatsAppNudge).toHaveBeenCalledOnce();
+    expect(vi.mocked(createWhatsAppNudge).mock.calls[0][0]).toEqual({
+      recipient: { chatId: 'Friends@g.us', name: 'Friends', kind: 'group' },
+      about: 'Dinner (20:00)',
+      deadline: new Date('2026-12-14T20:00:00+02:00'),
+    });
     expect(sendMessage.mock.calls[0][1]).toContain('20:00 · Dinner');
   });
 
-  it('should remind the owner of saved facts, but keep them out of the message', async () => {
+  it('should remind the owner of saved facts', async () => {
     plan('Dana');
     vi.mocked(getPersonFacts).mockResolvedValue([{ _id: new ObjectId(), chatId: 'Dana@s.whatsapp.net', name: 'Dana', fact: 'אלרגיה לאגוזים', createdAt: NOW }]);
     await suggestEventMessages(bot, recorder, NOW);
     expect(getPersonFacts).toHaveBeenCalledWith(['Dana@s.whatsapp.net']);
     expect(sendMessage.mock.calls[0][1]).toContain('🧠 Dana · אלרגיה לאגוזים');
-    expect(vi.mocked(createWhatsAppDraft).mock.calls[0][0].text).toEqual('See you');
   });
 
   it('should offer each person when there is no shared group or groups are unavailable', async () => {
     plan('Dana', 'Yossi');
     vi.mocked(listLinkedGroups).mockRejectedValue(new Error('offline'));
     await suggestEventMessages(bot, recorder, NOW);
-    expect(draftedTo()).toEqual(['Dana', 'Yossi']);
+    expect(suggestedTo()).toEqual(['Dana', 'Yossi']);
     expect(sendMessage).toHaveBeenCalledOnce();
   });
 
@@ -121,34 +127,39 @@ describe('suggestEventMessages()', () => {
   });
 });
 
-describe('suggestReminderMessage()', () => {
-  const reminder = { chatId: MY_USER_ID, message: 'Ask Dana about the keys' };
+describe('addOpenChatButtons()', () => {
+  const reminder: Reminder = { _id: new ObjectId(), chatId: MY_USER_ID, message: 'Ask Dana about the keys', dueDate: NOW, status: 'pending', createdAt: NOW };
 
-  it('should suggest a message without sending or showing its text', async () => {
-    answer({ people: [{ names: ['Dana'] }], text: 'Where are the keys?' });
-    await suggestReminderMessage(bot, recorder, reminder);
-    expect(draftedTo()).toEqual(['Dana']);
-    expect(sendMessage.mock.calls[0][1]).not.toContain('Where are the keys?');
-    expect(JSON.stringify(sendMessage.mock.calls[0][2])).toMatch(/wm:show:.*wm:mute:/);
+  beforeEach(() => vi.mocked(getReminderById).mockResolvedValue(reminder));
+
+  it('should add the chat to the reminder and keep its own buttons', async () => {
+    answer({ people: [{ names: ['Dana'] }] });
+    await addOpenChatButtons(bot, reminder, 5);
+    expect(editMessageReplyMarkup).toHaveBeenCalledExactlyOnceWith(MY_USER_ID, 5, expect.anything());
+    expect(JSON.stringify(editMessageReplyMarkup.mock.calls[0][2])).toMatch(/wa\.me\/.*reminder:done:/);
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 
   it.each([
-    { name: 'nobody is mentioned', result: { people: [], text: null } },
-    { name: 'the person is not in the contacts', result: { people: [{ names: ['Stranger'] }], text: 'Hi' } },
-  ])('should stay silent when $name', async ({ result }) => {
-    answer(result);
-    await suggestReminderMessage(bot, recorder, reminder);
-    expect(sendMessage).not.toHaveBeenCalled();
+    { name: 'nobody is mentioned', people: [], current: reminder },
+    { name: 'the person is not in the contacts', people: [{ names: ['Stranger'] }], current: reminder },
+    { name: 'the owner already snoozed it', people: [{ names: ['Dana'] }], current: { ...reminder, status: 'snoozed' as const } },
+  ])('should leave the reminder alone when $name', async ({ people, current }) => {
+    answer({ people });
+    vi.mocked(getReminderById).mockResolvedValue(current);
+    await addOpenChatButtons(bot, reminder, 5);
+    expect(editMessageReplyMarkup).not.toHaveBeenCalled();
   });
 
   it('should never fail the reminder itself', async () => {
     vi.mocked(getResponse).mockRejectedValue(new Error('down'));
-    await expect(suggestReminderMessage(bot, recorder, reminder)).resolves.toBeUndefined();
+    await expect(addOpenChatButtons(bot, reminder, 5)).resolves.toBeUndefined();
   });
 
-  it('should be off without WhatsApp', async () => {
+  it('should skip the model without WhatsApp, or when the person is already known', async () => {
+    await addOpenChatButtons(bot, { ...reminder, recipient: { chatId: 'x', name: 'Dana', kind: 'person' } }, 5);
     vi.stubEnv('WHATSAPP_DIGEST_ENABLED', 'false');
-    await suggestReminderMessage(bot, recorder, reminder);
+    await addOpenChatButtons(bot, reminder, 5);
     expect(getResponse).not.toHaveBeenCalled();
   });
 });
@@ -164,18 +175,18 @@ describe('suggestFollowUps()', () => {
     vi.mocked(claimWhatsAppFollowUp).mockResolvedValue(true);
   });
 
-  it('should offer a draft on the day itself, reading only that chat', async () => {
-    answer({ alreadyDiscussed: false, text: 'איך היה?' });
+  it('should suggest writing on the day itself, reading only that chat', async () => {
+    answer({ alreadyDiscussed: false });
     await suggestFollowUps(bot, recorder, evening);
     expect(getDueWhatsAppFollowUps).toHaveBeenCalledWith('2026-12-13', '2026-12-15');
-    expect(draftedTo()).toEqual(['Yossi']);
+    expect(suggestedTo()).toEqual(['Yossi']);
     const { input } = vi.mocked(getResponse).mock.calls[0][0];
     expect(input).toContain('mine');
     expect(input).not.toContain('private');
   });
 
   it('should close it silently when they already talked about it', async () => {
-    answer({ alreadyDiscussed: true, text: '' });
+    answer({ alreadyDiscussed: true });
     await suggestFollowUps(bot, recorder, evening);
     expect(claimWhatsAppFollowUp).toHaveBeenCalledOnce();
     expect(sendMessage).not.toHaveBeenCalled();

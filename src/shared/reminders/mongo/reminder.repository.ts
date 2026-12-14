@@ -17,6 +17,7 @@ export async function createReminder(data: CreateReminderData): Promise<InsertOn
     chatId: data.chatId,
     message: data.message,
     dueDate: data.dueDate,
+    ...(data.recipient && { recipient: data.recipient }),
     status: 'pending',
     createdAt: new Date(),
   };
