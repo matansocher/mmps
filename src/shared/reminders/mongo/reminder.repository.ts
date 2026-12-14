@@ -17,6 +17,7 @@ export async function createReminder(data: CreateReminderData): Promise<InsertOn
     chatId: data.chatId,
     message: data.message,
     dueDate: data.dueDate,
+    ...(data.recipient && { recipient: data.recipient }),
     status: 'pending',
     createdAt: new Date(),
   };
@@ -31,6 +32,12 @@ export async function getDueReminders(): Promise<Reminder[]> {
   return remindersCollection
     .find({ status: 'pending', dueDate: { $lte: now }, notifiedAt: { $exists: false } })
     .sort({ dueDate: 1 })
+    .toArray();
+}
+
+export async function getOpenRecipientReminders(): Promise<(Reminder & Required<Pick<Reminder, 'recipient'>>)[]> {
+  return getCollection()
+    .find<Reminder & Required<Pick<Reminder, 'recipient'>>>({ status: { $in: ['pending', 'snoozed'] }, recipient: { $exists: true } })
     .toArray();
 }
 

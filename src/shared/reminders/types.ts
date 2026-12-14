@@ -1,4 +1,5 @@
 import type { ObjectId } from 'mongodb';
+import type { WhatsAppRecipient } from '@shared/whatsapp-outbox';
 
 export type ReminderStatus = 'pending' | 'completed' | 'snoozed';
 
@@ -7,6 +8,7 @@ export type Reminder = {
   readonly chatId: number;
   readonly message: string;
   readonly dueDate: Date;
+  readonly recipient?: WhatsAppRecipient; // whom the reminder is about writing to
   readonly status: ReminderStatus;
   readonly createdAt: Date;
   readonly completedAt?: Date;
@@ -18,6 +20,7 @@ export type CreateReminderData = {
   readonly chatId: number;
   readonly message: string;
   readonly dueDate: Date;
+  readonly recipient?: WhatsAppRecipient;
 };
 
 export type UpdateReminderData = {

@@ -1,6 +1,6 @@
 import { type Bot, GrammyError } from 'grammy';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getWhatsAppContact, setWhatsAppRepliesChecked } from '@shared/whatsapp-outbox';
+import { getWhatsAppContact } from '@shared/whatsapp-outbox';
 import { buildBriefing } from './briefing';
 import { sendPendingWhatsAppDigests } from './delivery';
 import { type DigestJob, eraseDigestedBefore, getDigestedMessages, getOrStartDigest, markBatchDigested, readBatch } from './digest.repository';
@@ -14,7 +14,6 @@ vi.mock('@shared/whatsapp-outbox', async (original) => ({
   ...(await original<typeof import('@shared/whatsapp-outbox')>()),
   getPersonFacts: vi.fn(async () => []),
   getWhatsAppContact: vi.fn(),
-  setWhatsAppRepliesChecked: vi.fn(),
 }));
 vi.mock('./briefing', async (original) => ({ ...(await original<typeof import('./briefing')>()), buildBriefing: vi.fn() }));
 vi.mock('./idea', () => ({ findIdea: vi.fn() }));
@@ -105,23 +104,25 @@ describe('WhatsApp digest outbox', () => {
     expect(readBatch).toHaveBeenCalledWith(day, now);
     expect(eraseDigestedBefore).toHaveBeenCalledExactlyOnceWith(day);
   });
-  it('passes earlier messages to the briefing and stops a second suggestion for chats it already suggests', async () => {
+  it('passes earlier messages to the briefing and suggests writing only to saved people who are not muted', async () => {
     const message = (contactId: string, time: string, text: string) => ({
       ...{ _id: text, day, done: false, expiresAt: new Date(), chatId: `${contactId}@lid`, contactId, chatName: contactId, sender: contactId, fromOwner: false, messageId: text },
       ...{ text, sentAt: new Date(`${day}T${time}Z`) },
     });
     job = { ...job, state: 'idle', pages: undefined, page: undefined, ids: undefined };
-    vi.mocked(readBatch).mockResolvedValueOnce([message('dana', '10:10:00', 'yes'), message('dana', '10:20:00', 'when?'), message('muted', '10:30:00', 'hi')]);
+    vi.mocked(readBatch).mockResolvedValueOnce([message('dana', '10:10:00', 'yes'), message('dana', '10:20:00', 'when?'), message('muted', '10:30:00', 'hi'), message('stranger', '10:40:00', 'sale')]);
     vi.mocked(getDigestedMessages).mockResolvedValue([message('dana', '09:50:00', 'dinner?')]);
-    vi.mocked(getWhatsAppContact).mockImplementation(async (id) => ({ _id: id, muted: id === 'muted', updatedAt: new Date() }));
-    const suggestion = (contactId: string) => ({ contactId, name: contactId, about: 'x', text: 'x' });
-    vi.mocked(buildBriefing).mockResolvedValue([{ text: '', actions: [], recaps: ['recap'], messages: [suggestion('dana'), suggestion('muted')], chats: [] }]);
+    vi.mocked(getWhatsAppContact).mockImplementation(async (id) => ({ _id: id, muted: id === 'muted', updatedAt: new Date(), ...(id !== 'stranger' && { savedName: id }) }));
+    const suggestion = (contactId: string) => ({ contactId, name: contactId, about: 'x' });
+    vi.mocked(buildBriefing).mockResolvedValue([
+      { text: '', actions: [], recaps: ['recap'], messages: [suggestion('dana'), suggestion('muted'), suggestion('stranger'), suggestion('1@g.us')], chats: [] },
+    ]);
     views.findOneAndUpdate.mockImplementation(async (_, update) => update.$setOnInsert);
     await sendPendingWhatsAppDigests(bot);
-    expect(getDigestedMessages).toHaveBeenCalledWith(day, ['dana@lid', 'dana', 'muted@lid', 'muted']);
+    expect(getDigestedMessages).toHaveBeenCalledWith(day, ['dana@lid', 'dana', 'muted@lid', 'muted', 'stranger@lid', 'stranger']);
     expect(vi.mocked(buildBriefing).mock.calls[0][6]?.get('dana')).toContain('dinner?');
-    expect(setWhatsAppRepliesChecked).toHaveBeenCalledExactlyOnceWith('dana', new Date(`${day}T10:20:00Z`));
-    expect(markBatchDigested).toHaveBeenCalledWith(['yes', 'when?', 'hi']);
+    expect(views.findOneAndUpdate.mock.calls[0][1].$setOnInsert.messages).toEqual([suggestion('dana'), suggestion('1@g.us')]);
+    expect(markBatchDigested).toHaveBeenCalledWith(['yes', 'when?', 'hi', 'sale']);
   });
   it('quarantines unknown acceptance and does not replay even across concurrent runs', async () => {
     send.mockRejectedValueOnce(new Error('connection reset'));

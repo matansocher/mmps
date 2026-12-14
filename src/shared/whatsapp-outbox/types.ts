@@ -6,7 +6,6 @@ export type WhatsAppContact = {
   readonly pushName?: string; // the name the person chose for themselves
   readonly muted?: boolean; // never suggest messages to this contact
   readonly transcribeVoice?: boolean; // post transcriptions of voice notes in this chat
-  readonly repliesCheckedUntil?: Date; // newest message already considered for a reply suggestion
   readonly lastMessageAt?: Date; // newest message in the chat, from either side
   readonly ownerWroteAt?: Date; // newest message the owner sent in the chat
   readonly updatedAt: Date;
@@ -28,6 +27,16 @@ export type WhatsAppDraft = {
   readonly text: string;
   readonly status: WhatsAppDraftStatus;
   readonly createdAt: Date;
+  readonly expiresAt: Date;
+};
+
+// A suggestion to write to someone. The owner writes the message.
+export type WhatsAppNudge = {
+  readonly _id: ObjectId;
+  readonly recipient: WhatsAppRecipient;
+  readonly about: string;
+  readonly deadline?: Date; // start of the event it is about
+  readonly handled: boolean;
   readonly expiresAt: Date;
 };
 

@@ -81,11 +81,11 @@ describe('WhatsApp briefing', () => {
   it('ties a suggested message to the right person and passes the calendar to the model', async () => {
     const calendar = [{ title: 'Dentist', start: '2026-06-03 10:00' }];
     const generate = vi.fn(async (_day: string, chats: readonly TranscriptPart[]) => ({
-      conversations: chats.map(({ chat, name }) => ({ chat, summary: 'x', actions: [], message: name === 'Bob' ? { about: 'הבטחת לשלוח', text: ' הנה הקובץ ' } : null, facts: [], followUp: null })),
+      conversations: chats.map(({ chat, name }) => ({ chat, summary: 'x', actions: [], message: name === 'Bob' ? { about: ' הבטחת לשלוח ' } : null, facts: [], followUp: null })),
     }));
     const rows = [row({}), row({ chatId: '9@lid', contactId: '5@s.whatsapp.net', chatName: 'Bob' })];
     const [page] = await buildBriefing('2026-06-01', rows, now, generate, calendar);
-    expect(page.messages).toEqual([{ contactId: '5@s.whatsapp.net', name: 'Bob', about: 'הבטחת לשלוח', text: 'הנה הקובץ' }]);
+    expect(page.messages).toEqual([{ contactId: '5@s.whatsapp.net', name: 'Bob', about: 'הבטחת לשלוח' }]);
     expect(generate).toHaveBeenCalledWith('2026-06-01', expect.anything(), now, calendar);
   });
 

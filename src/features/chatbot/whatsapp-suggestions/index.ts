@@ -1,4 +1,4 @@
+export { closeAnsweredReminders } from './answered-reminders';
 export { suggestEventMessages } from './event-messages';
 export { suggestFollowUps } from './follow-ups';
-export { suggestReminderMessage } from './reminder-message';
-export { suggestUnansweredReplies } from './unanswered-replies';
+export { addOpenChatButtons } from './reminder-message';

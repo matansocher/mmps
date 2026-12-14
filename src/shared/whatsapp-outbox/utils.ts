@@ -29,6 +29,11 @@ export function toRecipient({ _id, savedName, pushName }: Pick<WhatsAppContact, 
   };
 }
 
+// WhatsApp has no link to a group, or to a person whose number it hides.
+export function getWhatsAppChatUrl({ phone }: Pick<WhatsAppRecipient, 'phone'>): string | undefined {
+  return phone && `https://wa.me/${phone.slice(1)}`;
+}
+
 export function nameTokens(name: string): string[] {
   return (
     name

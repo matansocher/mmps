@@ -129,7 +129,7 @@ export async function markBatchDigested(ids: string[]): Promise<void> {
   await transcripts().updateMany({ _id: { $in: ids } }, { $set: { digested: true } });
 }
 
-// Search and the reply suggestions read the whole day, so digested text is kept until the day is over.
+// Search and the follow-ups read the whole day, so digested text is kept until the day is over.
 export async function eraseDigestedBefore(day: string): Promise<void> {
   await transcripts().updateMany(
     { day: { $lt: day }, digested: true, done: false },

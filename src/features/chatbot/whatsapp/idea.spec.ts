@@ -10,7 +10,7 @@ const chats = [
   { contactId: '5@s.whatsapp.net', name: 'Dana', summary: 'a' },
   { contactId: '1@g.us', name: 'Friends', summary: 'b' },
 ];
-const page = { text: '', actions: [], messages: [{ contactId: 'x', name: 'Yossi', about: 'קובץ', text: 't' }] };
+const page = { text: '', actions: [], messages: [{ contactId: 'x', name: 'Yossi', about: 'קובץ' }] };
 const answer = (idea: unknown) => vi.mocked(getResponse).mockResolvedValue({ id: 'r', result: { idea } });
 const find = async () => findIdea(chats, page, [], new Date('2026-12-14T00:05:00+02:00'));
 const idea = { chat: 'chat-2', reason: ' לא מצאתם\nמועד ', kind: 'message', request: 'יום חמישי?' };

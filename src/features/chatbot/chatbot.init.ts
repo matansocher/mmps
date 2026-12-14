@@ -72,9 +72,9 @@ export async function initChatbot(app: Express): Promise<void> {
 
   if (env.WHATSAPP_DIGEST_ENABLED === 'true') {
     const { ensureIdeaIndexes, ensureWhatsAppDigestIndexes, storeWhatsAppMessage, transcribeVoiceNote } = await import('./whatsapp');
-    const { ensurePersonFactIndexes, ensureWhatsAppDraftIndexes, ensureWhatsAppFollowUpIndexes, saveWhatsAppContacts } = await import('@shared/whatsapp-outbox');
+    const { ensurePersonFactIndexes, ensureWhatsAppDraftIndexes, ensureWhatsAppFollowUpIndexes, ensureWhatsAppNudgeIndexes, saveWhatsAppContacts } = await import('@shared/whatsapp-outbox');
     const { startLinkedCollector } = await import('@services/whatsapp/linked-collector');
-    await Promise.all([ensureWhatsAppDigestIndexes(), ensureWhatsAppDraftIndexes(), ensureWhatsAppFollowUpIndexes(), ensurePersonFactIndexes(), ensureIdeaIndexes()]);
+    await Promise.all([ensureWhatsAppDigestIndexes(), ensureWhatsAppDraftIndexes(), ensureWhatsAppFollowUpIndexes(), ensureWhatsAppNudgeIndexes(), ensurePersonFactIndexes(), ensureIdeaIndexes()]);
     stopCollector = startLinkedCollector(storeWhatsAppMessage, saveWhatsAppContacts, transcribeVoiceNote, async (text) => {
       await bot.api.sendMessage(MY_USER_ID, text);
     });

@@ -2,6 +2,7 @@ import { addDays, set } from 'date-fns';
 import { fromZonedTime, toZonedTime } from 'date-fns-tz';
 import { InlineKeyboard } from 'grammy';
 import { DEFAULT_TIMEZONE } from '@core/config';
+import { getWhatsAppChatUrl, type WhatsAppRecipient } from '@shared/whatsapp-outbox';
 
 export const REMINDER_ACTION_PREFIX = 'reminder';
 
@@ -31,8 +32,13 @@ export function parseReminderCallbackData(data: string): ParsedReminderCallback 
   return { action: action as ReminderAction, reminderId, option: option as ReminderSnoozeOption | undefined };
 }
 
-export function buildReminderKeyboard(reminderId: string): InlineKeyboard {
-  return new InlineKeyboard()
+export function buildReminderKeyboard(reminderId: string, recipients: readonly WhatsAppRecipient[] = []): InlineKeyboard {
+  const keyboard = new InlineKeyboard();
+  for (const recipient of recipients) {
+    const url = getWhatsAppChatUrl(recipient);
+    if (url) keyboard.url(`💬 Open chat with ${recipient.name}`, url).row();
+  }
+  return keyboard
     .text('😴 1h', buildReminderCallbackData('snooze', reminderId, '1h'))
     .text('😴 3h', buildReminderCallbackData('snooze', reminderId, '3h'))
     .row()

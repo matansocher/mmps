@@ -12,7 +12,7 @@ import { saveDislikedIdea } from './idea.repository';
 const db = vi.hoisted(() => ({ findOne: vi.fn(), updateOne: vi.fn() }));
 vi.mock('@shared/whatsapp-outbox', async () => ({
   ...(await vi.importActual<typeof import('@shared/whatsapp-outbox/utils')>('@shared/whatsapp-outbox/utils')),
-  createWhatsAppDraft: vi.fn(async (data) => ({ ...data, _id: new ObjectId() })),
+  createWhatsAppNudge: vi.fn(async (data) => ({ ...data, _id: new ObjectId() })),
   getWhatsAppContact: vi.fn(async () => null),
   savePersonFact: vi.fn(),
   saveWhatsAppFollowUp: vi.fn(),
@@ -85,16 +85,16 @@ describe('WhatsApp digest interaction', () => {
     await callback(makeCtx(), `wd:${id}:c:0`);
     expect(createEvent).toHaveBeenCalledTimes(1);
   });
-  it('offers suggested messages, and only drafts one for approval when tapped', async () => {
-    const messages = [{ contactId: '5@s.whatsapp.net', name: 'Dana', about: 'הבטחת לשלוח קובץ', text: 'הנה הקובץ' }];
+  it('suggests whom to write to, and offers reminder times when tapped', async () => {
+    const messages = [{ contactId: '5@s.whatsapp.net', name: 'Dana', about: 'הבטחת לשלוח קובץ' }];
     db.findOne.mockResolvedValue({ ...view, messages });
     const screen = digestScreen({ ...view, messages });
     expect(screen.text).toContain('Dana · הבטחת לשלוח קובץ');
-    expect(screen.text).not.toContain('הנה הקובץ');
     const ctx = makeCtx();
     await callback(ctx, `wd:${id}:m:0`);
-    expect(ctx.reply.mock.calls[0][0]).toContain('Dana (+5)\n\nהנה הקובץ');
-    expect(JSON.stringify(ctx.reply.mock.calls[0][1])).toContain('wm:send:');
+    expect(ctx.reply.mock.calls[0][0]).toEqual('💬 Dana · הבטחת לשלוח קובץ');
+    expect(JSON.stringify(ctx.reply.mock.calls[0][1])).toContain('wn:tomorrow:');
+    expect(createReminder).not.toHaveBeenCalled();
     await callback(ctx, `wd:${id}:m:7`);
     expect(ctx.reply).toHaveBeenCalledOnce();
   });
@@ -145,11 +145,11 @@ describe('WhatsApp digest interaction', () => {
       expect(db.updateOne).toHaveBeenLastCalledWith(expect.anything(), { $unset: { 'claimed.i0': '' } });
     });
 
-    it('only drafts a message idea, never sends it', async () => {
+    it('only offers a reminder for an idea to write to someone', async () => {
       db.findOne.mockResolvedValue({ ...view, idea: { ...idea, kind: 'message', request: 'יום חמישי?' } });
       const ctx = makeCtx();
       await callback(ctx, `wd:${id}:i:0`);
-      expect(JSON.stringify(ctx.reply.mock.calls[0])).toContain('wm:send:');
+      expect(JSON.stringify(ctx.reply.mock.calls[0])).toContain('wn:tomorrow:');
       expect(runIdeaLookup).not.toHaveBeenCalled();
     });
 
@@ -166,7 +166,7 @@ describe('WhatsApp digest interaction', () => {
     const full = {
       ...view,
       actions: Array(4).fill({ title: 't'.repeat(100), source: 's'.repeat(200), type: 'calendar', localStart: '2099-12-07T09:00', localEnd: '2099-12-07T10:00' }),
-      messages: Array(4).fill({ ...contact, about: 'a'.repeat(150), text: 'x' }),
+      messages: Array(4).fill({ ...contact, about: 'a'.repeat(150) }),
       followUps: Array(3).fill({ ...contact, event: 'e'.repeat(100), date: '2099-12-07' }),
       facts: Array(3).fill({ ...contact, fact: 'f'.repeat(100) }),
       idea: { ...contact, reason: 'r'.repeat(250), kind: 'lookup' as const, request: 'q'.repeat(300) },
