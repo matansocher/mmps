@@ -81,6 +81,16 @@ describe('evaluateRun()', () => {
       ),
     ).toThrow('The primary expected tool must appear in the tool-call sequence');
   });
+
+  it.each([
+    { anyOrder: true, names: ['contacts', 'calendar'], expected: true },
+    { anyOrder: true, names: ['contacts'], expected: false },
+    { anyOrder: false, names: ['contacts', 'calendar'], expected: false },
+  ])('should score the workflow as $expected for $names when anyOrder is $anyOrder', ({ anyOrder, names, expected }) => {
+    const expectation: ToolExpectation = { tool: ['calendar', 'contacts'], anyOrder, sequence: ['calendar', 'contacts'].map((tool) => ({ tool, action: 'list' })) };
+
+    expect(evaluateRun(expectation, run(names.map((name) => ({ name, args: { action: 'list' } })))).workflowCorrect).toBe(expected);
+  });
 });
 
 describe('aggregateCase()', () => {

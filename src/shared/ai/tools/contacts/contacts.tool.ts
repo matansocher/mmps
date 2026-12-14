@@ -39,6 +39,6 @@ Actions:
 
 IMPORTANT for remove: always call "list" first to get the full names, then use your context to identify the correct person (including partial names) and call "remove" with their exact full name. Never guess — match based on the listed names.
 
-Use this tool when the user asks who they should call, speak to, or reach out to (use "suggest"), or when they want to manage their friends list. Use emojis in replies (📞, 👥, ✅, 🗑️).`,
+Use this tool when the user asks who they should call, speak to, or reach out to (use "suggest"), or when they want to manage their friends list. Not when they already have a specific person in mind. Use emojis in replies (📞, 👥, ✅, 🗑️).`,
   schema,
 });

@@ -14,6 +14,7 @@ import { agent } from './agent';
 import {
   AiService,
   createAgentService,
+  createConfirmActionMiddleware,
   createDanglingToolCallsMiddleware,
   createGuardrailNotifier,
   createMemoryContextMiddleware,
@@ -111,7 +112,18 @@ export class ChatbotService {
     this.aiService = createAgentService(agent(), {
       model: this.model,
       checkpointer,
-      middleware: [summarization, memoryContext, modelCallLimit, toolCallLimit, piiGuard, untrustedContent, toolRetry, danglingToolCalls, createStructuredResponseMiddleware()],
+      middleware: [
+        summarization,
+        memoryContext,
+        modelCallLimit,
+        toolCallLimit,
+        piiGuard,
+        createConfirmActionMiddleware(),
+        untrustedContent,
+        toolRetry,
+        danglingToolCalls,
+        createStructuredResponseMiddleware(),
+      ],
       toolCallbackOptions,
     });
   }

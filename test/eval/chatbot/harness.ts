@@ -1,7 +1,7 @@
 import { tool } from '@langchain/core/tools';
 import { ChatOpenAI } from '@langchain/openai';
 import { env } from 'node:process';
-import { agent, createAgentService } from '@features/chatbot/agent';
+import { agent, createAgentService, createConfirmActionMiddleware } from '@features/chatbot/agent';
 import { formatAgentResponse } from '@features/chatbot/utils';
 import { CHAT_MODEL, CHAT_MODEL_REASONING_EFFORT } from '@services/openai/constants';
 import { UsageCallbackHandler } from '@shared/ai';
@@ -35,7 +35,8 @@ function buildSpyAgent(evalCase: EvalCase) {
     );
   });
 
-  const service = createAgentService({ name: 'CHATBOT-EVAL', prompt: descriptor.prompt, tools: spyTools }, { model });
+  // This guard decides whether emails and deploys go out, so the eval runs with it as production does.
+  const service = createAgentService({ name: 'CHATBOT-EVAL', prompt: descriptor.prompt, tools: spyTools }, { model, middleware: [createConfirmActionMiddleware()] });
   return { service, calls };
 }
 

@@ -37,7 +37,10 @@ function callMatches(expectation: ToolCallExpectation, call: CapturedCall, check
   return callMatchesTool(expectation, call) && (!checkDetails || (callMatchesAction(expectation, call) && callMatchesArgs(expectation, call)));
 }
 
-function sequenceMatches(sequence: readonly ToolCallExpectation[], calls: CapturedCall[], checkDetails: boolean): boolean {
+function sequenceMatches(sequence: readonly ToolCallExpectation[], calls: CapturedCall[], checkDetails: boolean, anyOrder = false): boolean {
+  if (anyOrder) {
+    return sequence.every((expectation) => calls.some((call) => callMatches(expectation, call, checkDetails)));
+  }
   let callIndex = 0;
   for (const expectation of sequence) {
     const matchedIndex = calls.findIndex((call, index) => index >= callIndex && callMatches(expectation, call, checkDetails));
@@ -88,7 +91,7 @@ export function evaluateRun(expectation: ToolExpectation, run: RunResult): RunVe
 
   let argCorrect = false;
   if (routingCorrect) {
-    argCorrect = argApplicable ? (sequence ? sequenceMatches(sequence, calls, true) : toolMatches.some((call) => callMatches(singleExpectation, call, true))) : true;
+    argCorrect = argApplicable ? (sequence ? sequenceMatches(sequence, calls, true, expectation.anyOrder) : toolMatches.some((call) => callMatches(singleExpectation, call, true))) : true;
   }
 
   const responseCorrect = expectation.response === undefined || textMatches(expectation.response, response);
