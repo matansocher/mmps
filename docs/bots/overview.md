@@ -34,9 +34,9 @@ Interactive geography quiz bot.
 - **Database**: `Worldly`
 - **[Learn more →](/bots/worldly)**
 
-### 6. **Learner** - Daily Learning Bites
-Telegram bot plus a mini-app (`apps/learner-web`, served at `/learner/*`) that delivers short learning bites from guides such as System Design and AI Engineering. `/today` sends today's bite and `/app` opens the mini-app; a daily reminder fires at 11:15. Progress syncs through `/api/learner/progress`.
-- **Database**: `Learner` (`Progress`, `Subscriptions`, `Deliveries`)
+### 6. **Learner** - Learning Bites
+Telegram bot plus a mini-app (`apps/learner-web`, served at `/learner/*`) that delivers short learning bites from guides such as System Design and AI Engineering. `/today` sends the next bite and `/app` opens the mini-app. Progress syncs through `/api/learner/progress`.
+- **Database**: `Learner` (`Progress`, `PracticeAttempts`, `PracticeStats`)
 - **[Learn more →](/bots/learner)**
 
 ### **Savings** - Shared Portfolio Rebalancer
@@ -117,7 +117,7 @@ MONGO_DB_URL=mongodb://...
 Current bot databases:
 - `Chatbot` - Chatbot LangGraph checkpoints, token/cost usage records, and the shared domains its tools use (reminders, calendar events, trainer, cooker, followers, …)
 - `Coach` - Coach users and subscriptions
-- `Learner` - Learner progress, subscriptions and deliveries
+- `Learner` - Learner progress, practice attempts and practice stats
 - `Savings` - Shared portfolio settings and holdings
 - `Whatsapp` - WhatsApp sticker vault
 - `Wolt` - Wolt users and subscriptions
@@ -153,7 +153,7 @@ Select a bot to explore:
 - **[Coach](/bots/coach)** - Sports analytics
 - **[Wolt](/bots/wolt)** - Restaurant alerts
 - **[Worldly](/bots/worldly)** - Geography education
-- **[Learner](/bots/learner)** - Daily learning bites
+- **[Learner](/bots/learner)** - Learning bites
 - **[Savings](/bots/savings)** - Shared portfolio rebalancer
 - **[Earth](/bots/earth)** - Find-the-country globe quiz
 - **[Stickers](/bots/stickers)** - WhatsApp sticker vault

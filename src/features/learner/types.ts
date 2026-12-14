@@ -41,30 +41,6 @@ export type LearnerSyncData = {
   readonly updatedAt: string | null;
 };
 
-// A person receiving daily reminders.
-export type LearnerSubscription = {
-  readonly _id: number; // Telegram chat id
-  readonly isActive: boolean;
-  readonly createdAt: Date;
-  readonly updatedAt: Date;
-};
-
-// One reminder sent for a given local day + slot. Tracks whether the user rated it,
-// which gates whether the next slot is allowed to fire.
-export type LearnerDelivery = {
-  readonly _id?: string; // `${chatId}:${dateKey}:${slot}`
-  readonly chatId: number;
-  readonly dateKey: string; // YYYY-MM-DD (Asia/Jerusalem)
-  readonly slot: number; // 0-based index into REMINDER_HOURS
-  readonly biteId: string;
-  readonly messageId: number | null;
-  readonly answered: boolean;
-  readonly rating: LearnerRating | null;
-  readonly sentAt: Date;
-  readonly answeredAt: Date | null;
-  readonly expireAt: Date; // TTL anchor
-};
-
 export type PracticeDifficulty = 'easy' | 'medium' | 'hard';
 
 // One hand-written open question from a lesson's "Interview Q&A" block (see learner-questions.ts).

@@ -8,18 +8,14 @@ export const BOT_CONFIG = {
     START: { command: '/start', description: 'Start learning', hide: true },
     TODAY: { command: '/today', description: "📚 Today's bite" },
     APP: { command: '/app', description: '🚀 Open the app' },
-    STOP: { command: '/stop', description: '🛑 Stop daily reminders' },
   },
 } satisfies TelegramBotConfig;
 
 export const ANALYTIC_EVENT_NAMES = {
   START: 'START',
-  STOP: 'STOP',
   TODAY: 'TODAY',
   APP: 'APP',
   RATED: 'RATED',
-  REMINDER: 'REMINDER',
-  ERROR: 'ERROR',
 } as const;
 
 export enum BOT_ACTIONS {
@@ -27,7 +23,6 @@ export enum BOT_ACTIONS {
   FUZZY = 'fuzzy',
   NOPE = 'nope',
   START = 'start',
-  STOP = 'stop',
 }
 
 export const INLINE_KEYBOARD_SEPARATOR = '|';

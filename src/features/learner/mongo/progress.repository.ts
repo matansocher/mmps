@@ -64,7 +64,7 @@ export async function mergeSync(telegramUserId: number, data: LearnerSyncData): 
 
 /**
  * Applies a spaced-repetition rating to a single bite (used when the user rates
- * from a Telegram reminder). Revision-guarded compare-and-swap with retries.
+ * from a Telegram bite message). Revision-guarded compare-and-swap with retries.
  */
 export async function applyRatingServerSide(telegramUserId: number, biteId: string, rating: LearnerRating, now: Date = new Date()): Promise<LearnerProgressDocument> {
   const collection = getCollection();
