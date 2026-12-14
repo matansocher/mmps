@@ -5,13 +5,13 @@ description: Scaffold a new external service integration under src/services foll
 
 # /scaffold-service
 
-Create a new external service integration (`src/services/{name}/`) that wraps a third-party API/SDK, following the shape of existing services like `alpha-vantage`, `twitter`, and `open-weather-map`.
+Create a new external service integration (`src/services/{name}/`) that wraps a third-party API/SDK, following the shape of existing services like `weather-api`, `metacritic`, and `twitter-scraper`.
 
 Use this when the user says "integrate X", "add a service for X", "I want to scrape/fetch X", "wrap the X API".
 
 ## Inputs to gather (ask only if missing)
 
-1. **Service name** — kebab-case dir (e.g. `alpha-vantage`, `yahoo-finance`).
+1. **Service name** — kebab-case dir (e.g. `weather-api`, `google-places`).
 2. **Provider details** — base URL or SDK package, auth method (API key? OAuth? none?), and which endpoints/operations are needed.
 3. **Env var name** — follow the existing convention (e.g. `WEATHERAPI_KEY`, `GOOGLE_PLACES_API_KEY`). Read `node:process` `env`.
 4. **Consumer** — is this for a chatbot AI tool, a bot feature, or a script? (Determines who calls it; the service itself stays consumer-agnostic.)
@@ -20,7 +20,7 @@ If an npm SDK is involved, install it with `npm install <pkg>` (only after confi
 
 ## Files to create
 
-Model on `src/services/alpha-vantage/` (`api.ts` + `types.ts` + `index.ts`); add `constants.ts` only if there are shared constants.
+Model on `src/services/weather-api/` (`api.ts` + `types.ts` + `index.ts`); add `constants.ts` only if there are shared constants.
 
 ### `src/services/{name}/types.ts`
 ```typescript
@@ -50,7 +50,7 @@ export async function getSomething(param: string): Promise<{Name}Response | null
   return data ?? null;
 }
 ```
-- Functions for stateless API calls; a class only if it holds state (e.g. token refresh — see `spotify`).
+- Functions for stateless API calls; a class only if it holds state (e.g. a cache — see `src/services/light-rail/cache.ts`).
 - `async/await`, never `.then()`.
 - Validate config early: `if (!env.{NAME}_API_KEY) throw new Error('...');`
 

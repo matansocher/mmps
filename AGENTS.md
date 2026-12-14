@@ -371,7 +371,11 @@ Skills live in `.agents/skills/{name}/SKILL.md` (Copilot CLI reads them natively
 - `/update-docs` — **periodic** drift sweep of `docs/` against the code (not per change).
 - `/scaffold-ai-tool`, `/scaffold-service` — scaffold a tool / service the MMPS way.
 - `/integration-research` — feasibility + integration plan for an external API/site.
-- `/playwright`, `/humanizer`, `/fact-checker`, `/prompt-master`, `/ui-ux-pro-max` — general purpose.
+- `/impeccable` — design, critique, audit and polish mini-app UI.
+- `/mobile-native` — make a mini app feel native on a phone.
+- `/prototype` — build several UI variants behind a live picker.
+- `/animate`, `/review-animations` — build / review motion.
+- `/humanizer` — remove signs of AI writing from text.
 
 ---
 

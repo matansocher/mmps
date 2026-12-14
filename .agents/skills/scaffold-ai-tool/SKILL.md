@@ -13,12 +13,12 @@ Use this when the user says things like "add a tool that…", "I want the chatbo
 
 1. **Tool name** — kebab-case dir + camelCase export (e.g. `flights` → `flightsTool`). Infer from the request when obvious.
 2. **What it does** — the capability and the data source. If it needs an external API/service that doesn't exist yet, STOP and tell the user the service layer should be built first (point them at `/scaffold-service`); a tool should call a service, not embed raw HTTP/business logic.
-3. **Parameters** — the inputs the model must provide. Decide which are required vs optional, and whether a single `action` enum is appropriate (the codebase favors one tool with an `action` enum over many tiny tools — see `polymarket`, `gmail`, `spotify`).
+3. **Parameters** — the inputs the model must provide. Decide which are required vs optional, and whether a single `action` enum is appropriate (the codebase favors one tool with an `action` enum over many tiny tools — see `polymarket`, `gmail`, `weather`).
 
 ## Steps
 
 ### 1. Create the tool file
-`src/shared/ai/tools/{name}/{name}.tool.ts`, modeled on `src/shared/ai/tools/crypto/crypto.tool.ts`:
+`src/shared/ai/tools/{name}/{name}.tool.ts`, modeled on `src/shared/ai/tools/weather/weather.tool.ts`:
 
 ```typescript
 import { tool } from '@langchain/core/tools';
