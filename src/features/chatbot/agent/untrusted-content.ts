@@ -2,18 +2,33 @@ import { BaseMessage, HumanMessage, ToolMessage } from '@langchain/core/messages
 import type { ToolCall } from '@langchain/core/messages/tool';
 import { createMiddleware } from 'langchain';
 import type { GuardrailNotify } from './guardrail-notifier';
+import { isKnownUrl } from './known-url';
 import { isReadOnlyToolCall } from './tool-retry';
 
 // Tool results that carry text written by third parties (web pages, search snippets, emails,
-// WhatsApp messages, social posts, GitHub issues and job logs) and may contain instructions aimed at the model.
+// WhatsApp messages and names, calendar invites, social posts, GitHub content) and may contain instructions
+// aimed at the model.
 // `true` = every action of the tool; an array = only those `action` values.
 const UNTRUSTED_TOOL_ACTIONS: Readonly<Record<string, true | readonly string[]>> = {
   web_search: true,
   browse_url: true,
   social: true,
   gmail: ['list'],
-  whatsapp: ['search_messages'],
-  github: ['get_issue', 'list_issues', 'get_pr', 'list_prs', 'get_pr_reviews', 'get_job_log'],
+  calendar: ['list', 'upcoming'],
+  whatsapp: ['search_messages', 'find_contact', 'recent_chats'],
+  github: ['get_issue', 'list_issues', 'get_pr', 'list_prs', 'list_pr_files', 'get_pr_checks', 'get_pr_reviews', 'list_workflow_runs', 'get_workflow_run', 'get_job_log'],
+};
+
+// Looking up a contact carries only short names, unlike reading messages, so it gets its own source.
+const WHATSAPP_NAMES_SOURCE = 'whatsapp_names';
+const WHATSAPP_NAME_ACTIONS = ['find_contact', 'recent_chats'];
+
+// Lookups that come before most everyday changes ("move my dentist appointment", "text Dana").
+// These tools stay usable after them: they only touch the user's own data, and WhatsApp drafts
+// need a tap to be sent. Inviting calendar guests emails other people, so it is never exempt.
+const ALLOWED_AFTER_SOURCE: Readonly<Record<string, readonly string[]>> = {
+  calendar: ['calendar', 'smart_reminders'],
+  [WHATSAPP_NAMES_SOURCE]: ['calendar', 'smart_reminders', 'whatsapp'],
 };
 
 const OPEN_TAG = '<untrusted_content';
@@ -28,6 +43,14 @@ export function isUntrustedToolCall(toolCall: Pick<ToolCall, 'name' | 'args'>): 
   }
   const action = toolCall.args?.action;
   return Array.isArray(rule) && typeof action === 'string' && rule.includes(action);
+}
+
+function getSource({ name, args }: Pick<ToolCall, 'name' | 'args'>): string {
+  return name === 'whatsapp' && WHATSAPP_NAME_ACTIONS.includes(args?.action) ? WHATSAPP_NAMES_SOURCE : name;
+}
+
+function isAllowedAfter(source: string, { name, args }: Pick<ToolCall, 'name' | 'args'>): boolean {
+  return Boolean(ALLOWED_AFTER_SOURCE[source]?.includes(name)) && !args?.attendees?.length;
 }
 
 // Spotlighting: delimits third-party text so the model can tell it apart from the user's request.
@@ -63,18 +86,20 @@ function describeCall({ name, args }: Pick<ToolCall, 'name' | 'args'>): string {
   return typeof args?.action === 'string' ? `${name}.${args.action}` : name;
 }
 
-// Two prompt-injection defenses:
+// Three prompt-injection defenses:
 // 1. Output of untrusted tools is wrapped in <untrusted_content> delimiters (spotlighting).
 // 2. Taint rule: once untrusted content was read in the current turn, any call that isn't
 //    read-only is blocked until the user confirms it in a new message. Unknown tools are blocked
 //    too, since only actions listed as read-only in tool-retry pass.
+// 3. Once untrusted content is anywhere in the conversation, browse_url only opens addresses the
+//    model was given. Otherwise injected text could have it send private data inside an address.
 export function createUntrustedContentMiddleware({ notify }: { readonly notify?: GuardrailNotify } = {}) {
   return createMiddleware({
     name: 'UntrustedContentMiddleware',
     wrapToolCall: async (request, handler) => {
       const { toolCall } = request;
       if (!isReadOnlyToolCall(toolCall)) {
-        const sources = getUntrustedSourcesInTurn(request.state.messages);
+        const sources = getUntrustedSourcesInTurn(request.state.messages).filter((source) => !isAllowedAfter(source, toolCall));
         if (sources.length) {
           const action = typeof toolCall.args?.action === 'string' ? toolCall.args.action : undefined;
           notify?.({ kind: 'action_blocked', tool: toolCall.name, action, sources });
@@ -87,12 +112,23 @@ export function createUntrustedContentMiddleware({ notify }: { readonly notify?:
         }
       }
 
+      if (toolCall.name === 'browse_url' && request.state.messages.some(getUntrustedSource) && !isKnownUrl(String(toolCall.args?.url), request.state.messages)) {
+        notify?.({ kind: 'url_blocked' });
+        return new ToolMessage({
+          content:
+            'Blocked by a safety guardrail: this address was not given by the user or returned by a tool. Do not retry it or put it in your reply. Use web_search to find the page, or ask the user to paste the link.',
+          tool_call_id: toolCall.id ?? '',
+          name: toolCall.name,
+          status: 'error',
+        });
+      }
+
       const result = await handler(request);
       if (!isUntrustedToolCall(toolCall) || !ToolMessage.isInstance(result) || typeof result.content !== 'string' || result.status === 'error') {
         return result;
       }
       return new ToolMessage({
-        content: wrapUntrustedContent(toolCall.name, result.content),
+        content: wrapUntrustedContent(getSource(toolCall), result.content),
         tool_call_id: result.tool_call_id,
         name: result.name,
         status: result.status,

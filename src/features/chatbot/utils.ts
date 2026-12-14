@@ -37,6 +37,15 @@ export async function fileToDataUrl(filePath: string): Promise<string> {
   return `data:${mimeType};base64,${buffer.toString('base64')}`;
 }
 
+// Telegram loads images and other media in a rich message as soon as it is sent, so injected text
+// could leak private data through one. They become plain links, which open only on a tap.
+export function replaceRemoteMedia(markdown: string): string {
+  return markdown
+    .replaceAll('![]', '[image]')
+    .replaceAll('![', '[')
+    .replace(/<(?=\/?(?:img|video|audio|source|iframe)\b)/gi, '&lt;');
+}
+
 const TRUNCATION_MARKER = '…(truncated)';
 
 export function getThreadId(chatId: number): string {

@@ -10,4 +10,5 @@ export { createMemoryContextMiddleware } from './memory-context';
 export { createGuardrailNotifier } from './guardrail-notifier';
 export type { GuardrailEvent, GuardrailNotify } from './guardrail-notifier';
 export { createPiiGuardMiddleware } from './pii-guard';
+export { PROACTIVE_MESSAGE_KWARGS } from './known-url';
 export { createUntrustedContentMiddleware, unwrapUntrustedContent } from './untrusted-content';

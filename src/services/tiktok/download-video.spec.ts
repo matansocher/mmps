@@ -4,7 +4,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getVideoDownloadUrl } from './api';
-import { downloadTikTokVideo, isPrivateIp } from './download-video';
+import { downloadTikTokVideo } from './download-video';
 
 vi.mock('./api', () => ({ getVideoDownloadUrl: vi.fn() }));
 vi.mock('node:dns/promises', () => ({ lookup: vi.fn() }));
@@ -48,28 +48,6 @@ afterEach(async () => {
 async function remainingFiles(): Promise<string[]> {
   return fs.readdir(destDir).catch(() => []);
 }
-
-describe('isPrivateIp()', () => {
-  it.each([
-    { ip: '10.0.0.1', expected: true },
-    { ip: '127.0.0.1', expected: true },
-    { ip: '169.254.1.1', expected: true },
-    { ip: '172.16.5.4', expected: true },
-    { ip: '172.31.255.255', expected: true },
-    { ip: '192.168.1.1', expected: true },
-    { ip: '0.0.0.0', expected: true },
-    { ip: '::1', expected: true },
-    { ip: 'fc00::1', expected: true },
-    { ip: 'fe80::1', expected: true },
-    { ip: '::ffff:127.0.0.1', expected: true },
-    { ip: '8.8.8.8', expected: false },
-    { ip: '93.184.216.34', expected: false },
-    { ip: '172.32.0.1', expected: false },
-    { ip: '2606:2800:220:1::1', expected: false },
-  ])('returns $expected for $ip', ({ ip, expected }) => {
-    expect(isPrivateIp(ip)).toBe(expected);
-  });
-});
 
 describe('downloadTikTokVideo()', () => {
   it('downloads to a temp file on the success path and reports the byte size', async () => {

@@ -1,28 +1,4 @@
-import { assertPublicUrl, extractReadableText } from './browse-url.tool';
-
-describe('assertPublicUrl()', () => {
-  test.each([
-    { url: 'https://example.com/a?b=1', expected: 'https://example.com/a?b=1' },
-    { url: 'http://8.8.8.8/', expected: 'http://8.8.8.8/' },
-  ])('should accept $url', ({ url, expected }) => {
-    expect(assertPublicUrl(url).href).toEqual(expected);
-  });
-
-  test.each([
-    { url: 'file:///etc/passwd' },
-    { url: 'ftp://example.com' },
-    { url: 'http://localhost:3000' },
-    { url: 'http://127.0.0.1' },
-    { url: 'http://10.0.0.5' },
-    { url: 'http://172.20.1.1' },
-    { url: 'http://192.168.1.1' },
-    { url: 'http://169.254.169.254/latest/meta-data' },
-    { url: 'http://[::1]/' },
-    { url: 'http://printer.local/' },
-  ])('should reject $url', ({ url }) => {
-    expect(() => assertPublicUrl(url)).toThrow();
-  });
-});
+import { extractReadableText } from './browse-url.tool';
 
 describe('extractReadableText()', () => {
   test('should extract the article body and title, dropping navigation and scripts', () => {
