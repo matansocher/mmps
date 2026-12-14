@@ -5,16 +5,17 @@ import { MY_USER_ID } from '@core/config';
 import { listEvents } from '@services/google-calendar';
 import { getResponse } from '@services/openai';
 import { listLinkedGroups } from '@services/whatsapp/linked-sender';
-import { getReminderById, type Reminder } from '@shared/reminders';
+import { getOpenRecipientReminders, getReminderById, type Reminder, updateReminderStatus } from '@shared/reminders';
 import { claimWhatsAppFollowUp, createWhatsAppNudge, findSavedPeople, getDueWhatsAppFollowUps, getPersonFacts, getWhatsAppContact, type WhatsAppContact } from '@shared/whatsapp-outbox';
 import { getTodayDirectMessages } from '../whatsapp/digest.repository';
+import { closeAnsweredReminders } from './answered-reminders';
 import { pickGroup, suggestEventMessages } from './event-messages';
 import { suggestFollowUps } from './follow-ups';
 import { addOpenChatButtons } from './reminder-message';
 
 vi.mock('@core/config', async (original) => ({ ...(await original<typeof import('@core/config')>()), MY_USER_ID: 7 }));
 vi.mock('@services/google-calendar', () => ({ listEvents: vi.fn() }));
-vi.mock('@shared/reminders', () => ({ createReminder: vi.fn(), getReminderById: vi.fn() }));
+vi.mock('@shared/reminders', () => ({ createReminder: vi.fn(), getOpenRecipientReminders: vi.fn(), getReminderById: vi.fn(), updateReminderStatus: vi.fn() }));
 vi.mock('@services/openai', () => ({ getResponse: vi.fn() }));
 vi.mock('@services/whatsapp/linked-sender', () => ({ listLinkedGroups: vi.fn(), sendLinkedMessage: vi.fn(), WhatsAppNotSentError: class extends Error {} }));
 vi.mock('../whatsapp/digest.repository', async (original) => ({ ...(await original<typeof import('../whatsapp/digest.repository')>()), getTodayDirectMessages: vi.fn() }));
@@ -130,7 +131,9 @@ describe('suggestEventMessages()', () => {
 describe('addOpenChatButtons()', () => {
   const reminder: Reminder = { _id: new ObjectId(), chatId: MY_USER_ID, message: 'Ask Dana about the keys', dueDate: NOW, status: 'pending', createdAt: NOW };
 
-  beforeEach(() => vi.mocked(getReminderById).mockResolvedValue(reminder));
+  beforeEach(() => {
+    vi.mocked(getReminderById).mockResolvedValue(reminder);
+  });
 
   it('should add the chat to the reminder and keep its own buttons', async () => {
     answer({ people: [{ names: ['Dana'] }] });
@@ -161,6 +164,36 @@ describe('addOpenChatButtons()', () => {
     vi.stubEnv('WHATSAPP_DIGEST_ENABLED', 'false');
     await addOpenChatButtons(bot, reminder, 5);
     expect(getResponse).not.toHaveBeenCalled();
+  });
+});
+
+describe('closeAnsweredReminders()', () => {
+  const [recipient] = person('Dana');
+  const reminder = { _id: new ObjectId(), chatId: MY_USER_ID, message: 'Write to Dana', dueDate: NOW, recipient, status: 'pending' as const, createdAt: NOW };
+
+  beforeEach(() => {
+    vi.mocked(getOpenRecipientReminders).mockResolvedValue([reminder]);
+  });
+
+  it('should close a reminder once the owner wrote to the person', async () => {
+    const ownerWroteAt = new Date(NOW.getTime() + 60_000);
+    vi.mocked(getWhatsAppContact).mockResolvedValue({ ...contact('Dana'), ownerWroteAt });
+    await closeAnsweredReminders();
+    expect(updateReminderStatus).toHaveBeenCalledExactlyOnceWith(reminder._id, MY_USER_ID, 'completed', ownerWroteAt);
+  });
+
+  it.each([
+    { name: 'the owner only wrote before it was set', activity: { ownerWroteAt: new Date(NOW.getTime() - 60_000) } },
+    { name: 'only the other person wrote', activity: { lastMessageAt: new Date(NOW.getTime() + 60_000) } },
+  ])('should keep it when $name', async ({ activity }) => {
+    vi.mocked(getWhatsAppContact).mockResolvedValue({ ...contact('Dana'), ...activity });
+    await closeAnsweredReminders();
+    expect(updateReminderStatus).not.toHaveBeenCalled();
+  });
+
+  it('should never stop other reminders from going out', async () => {
+    vi.mocked(getOpenRecipientReminders).mockRejectedValue(new Error('down'));
+    await expect(closeAnsweredReminders()).resolves.toBeUndefined();
   });
 });
 

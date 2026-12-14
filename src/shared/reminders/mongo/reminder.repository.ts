@@ -35,6 +35,12 @@ export async function getDueReminders(): Promise<Reminder[]> {
     .toArray();
 }
 
+export async function getOpenRecipientReminders(): Promise<(Reminder & Required<Pick<Reminder, 'recipient'>>)[]> {
+  return getCollection()
+    .find<Reminder & Required<Pick<Reminder, 'recipient'>>>({ status: { $in: ['pending', 'snoozed'] }, recipient: { $exists: true } })
+    .toArray();
+}
+
 export async function markReminderNotified(id: string | ObjectId, chatId: number): Promise<boolean> {
   const remindersCollection = getCollection();
   const result = await remindersCollection.updateOne({ _id: new ObjectId(id), chatId }, { $set: { notifiedAt: new Date() } });

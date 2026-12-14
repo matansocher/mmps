@@ -3,13 +3,14 @@ import { DEFAULT_TIMEZONE } from '@core/config';
 import { getErrorMessage, Logger } from '@core/utils';
 import { getDueReminders, markReminderNotified, reactivateSnoozedReminders, type Reminder } from '@shared/reminders';
 import type { ChatbotService } from '../chatbot.service';
-import { addOpenChatButtons } from '../whatsapp-suggestions';
+import { addOpenChatButtons, closeAnsweredReminders } from '../whatsapp-suggestions';
 import { buildReminderKeyboard } from './reminder-actions';
 
 const logger = new Logger('chatbot:scheduler:reminder-check');
 
 export async function reminderCheck(bot: Bot, chatbotService: ChatbotService): Promise<void> {
   try {
+    await closeAnsweredReminders();
     await reactivateSnoozedReminders();
 
     const dueReminders = await getDueReminders();
