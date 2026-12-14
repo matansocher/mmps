@@ -6,7 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { DEFAULT_TIMEZONE, MY_USER_ID } from '@core/config';
 import { Logger } from '@core/utils';
 import { listEvents } from '@services/google-calendar';
-import { getPersonFacts, getWhatsAppContact, hasWhatsAppFollowUp, setWhatsAppRepliesChecked } from '@shared/whatsapp-outbox';
+import { getPersonFacts, getWhatsAppContact, hasWhatsAppFollowUp } from '@shared/whatsapp-outbox';
 import { buildActionsKeyboard } from '../secretary/secretary-action.service';
 import { isFutureSuggestion, isSelectableSuggestion, suggestionLabel, WHATSAPP_ACTION_PREFIX } from './actions';
 import { type BriefingPage, buildBriefing, type CalendarEntry, earlierTranscripts } from './briefing';
@@ -88,9 +88,14 @@ async function withoutMuted<T extends { readonly contactId: string }>(items: rea
   return (await Promise.all(items.map(async (item) => ((await getWhatsAppContact(item.contactId))?.muted ? [] : [item])))).flat();
 }
 
-// Drops suggestions for muted contacts, and follow-ups the owner already asked for.
+// Only people the owner saved, which skips businesses, one-time codes and strangers.
+async function withoutStrangers<T extends { readonly contactId: string }>(items: readonly T[] = []): Promise<T[]> {
+  return (await Promise.all(items.map(async (item) => (item.contactId.endsWith('@g.us') || (await getWhatsAppContact(item.contactId))?.savedName ? [item] : [])))).flat();
+}
+
+// Drops suggestions for muted contacts and strangers, and follow-ups the owner already asked for.
 async function withoutUnwanted(page: BriefingPage): Promise<BriefingPage> {
-  const [messages, facts, candidates] = await Promise.all([withoutMuted(page.messages), withoutMuted(page.facts), withoutMuted(page.followUps)]);
+  const [messages, facts, candidates] = await Promise.all([withoutMuted(await withoutStrangers(page.messages)), withoutMuted(page.facts), withoutMuted(page.followUps)]);
   const followUps = await Promise.all(candidates.map(async (item) => ((await hasWhatsAppFollowUp(item.contactId, item.date)) ? [] : [item])));
   return { ...page, messages, facts, followUps: followUps.flat() };
 }
@@ -106,18 +111,6 @@ async function getKnownFacts(batch: Batch): Promise<Map<string, string[]>> {
 async function getEarlierMessages(day: string, batch: Batch): Promise<Map<string, string>> {
   const chatIds = new Set(batch.flatMap(({ chatId, contactId }) => (contactId ? [chatId, contactId] : [chatId])));
   return earlierTranscripts(await getDigestedMessages(day, [...chatIds]));
-}
-
-// Keeps the reply suggestions, which run soon after the digest, from suggesting the same message again.
-async function skipReplySuggestions(pages: readonly BriefingPage[], batch: Batch): Promise<void> {
-  await Promise.all(
-    pages
-      .flatMap(({ messages }) => messages ?? [])
-      .map(async ({ contactId }) => {
-        const times = batch.filter((row) => (row.contactId ?? row.chatId) === contactId).map(({ sentAt }) => sentAt.getTime());
-        if (times.length) await setWhatsAppRepliesChecked(contactId, new Date(Math.max(...times)));
-      }),
-  );
 }
 
 async function build(job: DigestJob, until: Date) {
@@ -145,7 +138,6 @@ async function build(job: DigestJob, until: Date) {
       }),
     );
     if (!pages.length) throw new Error('Empty WhatsApp plan');
-    await skipReplySuggestions(pages, batch);
     const persisted = await jobs.updateOne(filter, { $set: { state: 'ready', ids: batch.map((m) => m._id), pages, page: 0, ...(pages.some(({ idea }) => idea) && { hasIdea: true }) } });
     return persisted.modifiedCount > 0;
   } catch (err) {

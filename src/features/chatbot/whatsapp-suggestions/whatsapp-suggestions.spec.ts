@@ -5,21 +5,11 @@ import { MY_USER_ID } from '@core/config';
 import { listEvents } from '@services/google-calendar';
 import { getResponse } from '@services/openai';
 import { listLinkedGroups } from '@services/whatsapp/linked-sender';
-import {
-  claimWhatsAppFollowUp,
-  createWhatsAppDraft,
-  findSavedPeople,
-  getDueWhatsAppFollowUps,
-  getPersonFacts,
-  getWhatsAppContact,
-  setWhatsAppRepliesChecked,
-  type WhatsAppContact,
-} from '@shared/whatsapp-outbox';
+import { claimWhatsAppFollowUp, createWhatsAppDraft, findSavedPeople, getDueWhatsAppFollowUps, getPersonFacts, getWhatsAppContact, type WhatsAppContact } from '@shared/whatsapp-outbox';
 import { getTodayDirectMessages } from '../whatsapp/digest.repository';
 import { pickGroup, suggestEventMessages } from './event-messages';
 import { suggestFollowUps } from './follow-ups';
 import { suggestReminderMessage } from './reminder-message';
-import { findWaitingChats, suggestUnansweredReplies } from './unanswered-replies';
 
 vi.mock('@core/config', async (original) => ({ ...(await original<typeof import('@core/config')>()), MY_USER_ID: 7 }));
 vi.mock('@services/google-calendar', () => ({ listEvents: vi.fn() }));
@@ -34,7 +24,6 @@ vi.mock('@shared/whatsapp-outbox', async () => ({
   getDueWhatsAppFollowUps: vi.fn(),
   getPersonFacts: vi.fn(),
   getWhatsAppContact: vi.fn(),
-  setWhatsAppRepliesChecked: vi.fn(),
 }));
 
 const NOW = new Date('2026-12-14T08:00:00+02:00');
@@ -161,83 +150,6 @@ describe('suggestReminderMessage()', () => {
     vi.stubEnv('WHATSAPP_DIGEST_ENABLED', 'false');
     await suggestReminderMessage(bot, recorder, reminder);
     expect(getResponse).not.toHaveBeenCalled();
-  });
-});
-
-describe('unanswered messages', () => {
-  const evening = new Date('2026-12-14T19:00:00+02:00');
-  const PHONE = 'Dana@s.whatsapp.net';
-  const message = (time: string, fromOwner: boolean, ids: { chatId: string; contactId?: string }) => ({
-    ...ids,
-    chatName: 'Dana',
-    messageId: time,
-    sender: fromOwner ? 'Me' : 'Dana',
-    fromOwner,
-    sentAt: new Date(`2026-12-14T${time}:00+02:00`),
-    text: 'Coming Friday?',
-  });
-  const incoming = { chatId: '9@lid', contactId: PHONE };
-
-  it('should wait an hour before treating a chat as unanswered', () => {
-    expect(findWaitingChats([message('17:00', false, incoming)], evening).map(({ contactId }) => contactId)).toEqual([PHONE]);
-    expect(findWaitingChats([message('18:30', false, incoming)], evening)).toEqual([]);
-  });
-
-  it.each([{ chatId: PHONE, contactId: PHONE }, { chatId: '9@lid', contactId: '9@lid' }, { chatId: '9@lid' }])('should see an answer sent under another id: %o', (ids) => {
-    expect(findWaitingChats([message('16:00', false, incoming), message('17:00', true, ids)], evening)).toEqual([]);
-  });
-
-  it('should suggest a reply once per chat', async () => {
-    vi.mocked(getTodayDirectMessages).mockResolvedValue([message('17:00', false, incoming)]);
-    vi.mocked(getWhatsAppContact).mockResolvedValue(contact('Dana'));
-    const waiting = { chat: 'chat-1', about: 'Friday', reply: 'Will let you know' };
-    answer({ waiting: [waiting, waiting, { ...waiting, chat: 'chat-9' }] });
-    await suggestUnansweredReplies(bot, recorder, evening);
-    expect(sendMessage).toHaveBeenCalledOnce();
-    expect(sendMessage.mock.calls[0][1]).toEqual('📨 Dana is waiting for a reply about Friday');
-  });
-
-  it.each([null, { ...contact('Dana'), muted: true }, { ...contact('Dana'), savedName: undefined, pushName: 'Dana' }])('should skip strangers and muted contacts', async (stored) => {
-    vi.mocked(getTodayDirectMessages).mockResolvedValue([message('17:00', false, incoming)]);
-    vi.mocked(getWhatsAppContact).mockResolvedValue(stored);
-    await suggestUnansweredReplies(bot, recorder, evening);
-    expect(getResponse).not.toHaveBeenCalled();
-  });
-
-  it('should not check the same message again, but should check a newer one', async () => {
-    const checkedUntil = (time: string) => ({ ...contact('Dana'), repliesCheckedUntil: new Date(`2026-12-14T${time}:00+02:00`) });
-    answer({ waiting: [] });
-    vi.mocked(getTodayDirectMessages).mockResolvedValue([message('17:00', false, incoming)]);
-    vi.mocked(getWhatsAppContact).mockResolvedValue(checkedUntil('17:00'));
-    await suggestUnansweredReplies(bot, recorder, evening);
-    expect(getResponse).not.toHaveBeenCalled();
-    vi.mocked(getWhatsAppContact).mockResolvedValue(checkedUntil('16:00'));
-    await suggestUnansweredReplies(bot, recorder, evening);
-    expect(getResponse).toHaveBeenCalledOnce();
-    expect(setWhatsAppRepliesChecked).toHaveBeenCalledExactlyOnceWith(PHONE, new Date('2026-12-14T17:00:00+02:00'));
-  });
-
-  it('should leave chats over the limit for the next run', async () => {
-    const names = ['A', 'B', 'C', 'D', 'E'];
-    vi.mocked(getTodayDirectMessages).mockResolvedValue(names.map((name) => message('17:00', false, { chatId: `${name}@s.whatsapp.net` })));
-    vi.mocked(getWhatsAppContact).mockImplementation(async (chatId) => contact(chatId.split('@')[0]));
-    answer({ waiting: [1, 2, 3, 4].map((n) => ({ chat: `chat-${n}`, about: 'x', reply: 'y' })) });
-    await suggestUnansweredReplies(bot, recorder, evening);
-    expect(sendMessage).toHaveBeenCalledTimes(3);
-    expect(vi.mocked(setWhatsAppRepliesChecked).mock.calls.map(([chatId]) => chatId[0])).toEqual(['A', 'B', 'C', 'E']);
-  });
-
-  it('should ask for Hebrew in every kind of suggestion', async () => {
-    vi.mocked(getTodayDirectMessages).mockResolvedValue([message('17:00', false, incoming)]);
-    vi.mocked(getWhatsAppContact).mockResolvedValue(contact('Dana'));
-    vi.mocked(listEvents).mockResolvedValue([{ summary: 'Dinner', start: { dateTime: '2026-12-14T20:00:00+02:00' }, end: {} }]);
-    answer({ waiting: [], events: [], people: [], text: null });
-    await suggestUnansweredReplies(bot, recorder, evening);
-    await suggestEventMessages(bot, recorder, NOW);
-    await suggestReminderMessage(bot, recorder, { chatId: MY_USER_ID, message: 'Call Dana' });
-    const instructions = vi.mocked(getResponse).mock.calls.map(([options]) => options.instructions);
-    expect(instructions).toHaveLength(3);
-    for (const text of instructions) expect(text).toContain('Always write them in Hebrew');
   });
 });
 
