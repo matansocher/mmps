@@ -69,12 +69,12 @@ features/{bot-name}/
 
 ### Available Bots
 
-1. **Chatbot** - AI assistant with 31 tools
+1. **Chatbot** - AI assistant with 35 tools
 2. **Chilli** - Cat persona bot (Hebrew)
 3. **Coach** - Sports analytics and predictions
 4. **Wolt** - Restaurant notifications
 5. **Worldly** - Geography education
-6. **Learner** - Daily learning bites + mini-app
+6. **Learner** - Learning bites + mini-app
 
 ## Conditional Bot Loading
 

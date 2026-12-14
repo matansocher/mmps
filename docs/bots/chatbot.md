@@ -14,8 +14,9 @@ For a full walkthrough of the AI internals — the LangGraph ReAct agent, MongoD
 
 ### Core Features
 - **Conversational AI** - Natural language understanding and generation
-- **Tool Integration** - 31 tools for extending capabilities
-- **Memory** - Durable conversation history persisted to MongoDB (LangGraph checkpointer), with automatic summarization to keep context bounded
+- **Tool Integration** - 35 tools for extending capabilities
+- **Memory** - Durable conversation history persisted to MongoDB (LangGraph checkpointer), with automatic summarization to keep context bounded, plus long-term facts you can view and edit with `/memory`
+- **Guardrails** - Redacts secrets, treats third-party content as untrusted, and asks for confirmation before acting on it
 - **Observability** - Cross-bot token usage and cost are metered, logged, and persisted (90-day TTL), with a weekly summary
 - **Error Handling** - Graceful degradation and fallbacks
 
@@ -27,7 +28,7 @@ For a full walkthrough of the AI internals — the LangGraph ReAct agent, MongoD
 - 🔍 **Web Search** - Search the internet
 - 🌐 **Browse URL** - Open a link and read its main text (no JavaScript or clicking)
 - 🎮 **Game Scores** - Metacritic score, user score and details for a game, with fuzzy name matching and suggestions (IGDB fallback)
-- And 24 more tools (see [AI Tools](/development/ai-tools#available-tools))
+- And 28 more tools (see [AI Tools](/development/ai-tools#available-tools))
 
 ## Configuration
 
@@ -57,6 +58,7 @@ export const BOT_CONFIG = {
   token: 'CHATBOT_TELEGRAM_BOT_TOKEN',
   commands: {
     START: { command: '/start', description: 'Start over', hide: true },
+    MEMORY: { command: '/memory', description: 'See and edit what I remember about you' },
   },
 };
 ```
@@ -114,6 +116,7 @@ Open Telegram and search for your bot. Send `/start` to begin!
 | Command | Description |
 |---------|-------------|
 | `/start` | Start the bot |
+| `/memory` | See, edit and delete what the bot remembers about you |
 
 ## Architecture
 
@@ -132,33 +135,37 @@ Tools (weather, reminders, etc.)
 ### Scheduled Tasks
 
 - **Daily Summary** - Generates daily summary at 23:00
-- **Football Updates** - Updates sports data at 12:59 and 23:59
+- **Football Updates** - Sends a match-card image with a short caption at 12:59 and 23:59
 - **Flight Traffic Alerts** - Hourly at :05, counts airborne aircraft over Israel and Iran (ADS-B via adsb.lol with an adsb.fi fallback, filtered to the Worldly border polygon), and DMs the owner once when traffic drops to 25% or less of the same-hour median of the last 14 days. It sends a second message when traffic is back to at least 50%. Nothing fires during the first 7 days of history or in hours whose typical count is below 8 (`schedulers/flight-traffic-check.ts`, `shared/flight-traffic/`)
 - **Weekly Usage Summary** - Saturdays at 22:30, DMs the owner the past week's cross-bot LLM cost/usage breakdown (per bot + per user, from `aggregateUsage`)
 - **Email Cleanup** - 12:00 and 20:00 (Asia/Jerusalem). Checks up to 50 unread inbox emails from the last 24h using OpenAI `gpt-6-luna` structured responses, in batches of 20. Sends only Gmail ID, sender, subject, and snippet, treating email fields as untrusted data rather than instructions; response storage is disabled (`store: false`). Moves only `spam` or `advertisement` results with confidence > 0.75 to Gmail Trash; `keep` results stay untouched at any confidence. Confidence is model-assessed, not a calibrated probability. Before any trash action, validates the entire batch schema and requires every input ID exactly once (no missing, duplicate, or unknown IDs). Failed batches remain untouched and later batches still run; Gmail trash calls are limited to 5 at a time. Silent unless something was successfully trashed (then a report with confidence scores), or every classification batch failed (then a warning DM). Uses the existing `OPENAI_API_KEY`; no new credentials.
 
 ### Memory & Context
 
-Conversation memory is two complementary layers:
+Memory has three layers:
 
 - **Persistence (checkpointer)** — `agent/checkpointer.ts` provides a MongoDB-backed LangGraph checkpointer (`@langchain/langgraph-checkpoint-mongodb`, db `Chatbot`, 30-day TTL, older snapshots pruned so each thread keeps only its 2 newest checkpoints), injected into `ChatbotService` via `chatbot.init.ts`. Each user's history is keyed by `thread_id` (derived from `chatId`) and **survives restarts and deploys** — replacing the in-memory `MemorySaver`.
 - **Summarization** — `chatbot.service.ts` registers LangChain's `summarizationMiddleware`. When a thread grows past the trigger (~24k tokens, or ~40 messages holding at least ~16k tokens), the older turns are compressed into a running summary and the most recent ~8k tokens are kept verbatim. The summary is persisted by the checkpointer, so old context is **compressed in Mongo rather than dropped**. Summaries run on a separate `gpt-6-luna` instance without a custom temperature.
+- **Long-term memory** — durable facts about the user in `Chatbot.Memories`, saved by the `memory` tool and added to the system prompt on every model call. See the [deep dive](/bots/chatbot-deep-dive#long-term-memory).
 
 Tune via environment variables:
 
 ```bash
 # Optional: conversation summarization (defaults in code)
-# Optional: conversation summarization (defaults in code)
 CHATBOT_SUMMARY_TRIGGER_TOKENS=24000  # summarize once retained history passes this many tokens (primary bound)
 CHATBOT_SUMMARY_TRIGGER_MESSAGES=40   # also summarize once a thread passes this many messages (OR; needs 2x KEEP_TOKENS)
 CHATBOT_SUMMARY_KEEP_TOKENS=8000      # recent tokens kept verbatim after summarizing
+
+# Optional: long-term memory added to the system prompt
+CHATBOT_MEMORY_MAX_FACTS=100
+CHATBOT_MEMORY_MAX_CHARS=8000
 ```
 
 ### Token & Cost Observability
 
 Token/cost metering is **cross-bot**. The shared module lives in `shared/ai/usage/` and is used by every live AI call site in the repo. A `UsageCallbackHandler` (`shared/ai/utils/usage-callback-handler.ts`) is attached to each `invoke` as a runtime callback; it sums token usage across the whole call (ReAct loop, structured output, or summarization) and counts LLM/tool calls. `recordModelUsage({ source, chatId?, handler, durationMs })` then logs a `💰 usage` line and persists an aggregated record tagged with the originating bot.
 
-Instrumented sources: `chatbot` and `chilli`. Raw `@services/openai` helpers (embeddings, image, audio, plain completions) are **not** metered — they bill in different units.
+Instrumented sources: `chatbot`, `chatbot-secretary`, `chilli`, `rail`, `learner-practice` and `learner-tutor`. Raw `@services/openai` helpers (embeddings, image, audio, plain completions) are **not** metered — they bill in different units.
 
 - **Cost** is computed from a price map in `shared/ai/utils/model-pricing.ts` (USD per 1M tokens, with a separate cheaper `cachedInput` rate). Cached input tokens are a subset of the input count and are billed at the cache-hit rate. `resolveModelPrice` resolves dated snapshots (e.g. `gpt-4.1-mini-2025-04-14`) to their base model, but **not** sibling models — `gpt-5-mini` has its own entry rather than inheriting `gpt-5` pricing. Unknown models report cost `0` and log a warning.
 - **Pricing drift check** — a monthly scheduler (`schedulers/model-pricing-check.ts`, 1st of the month at 10:00) diffs `MODEL_PRICING` against OpenAI's published prices and DMs the owner **only when something drifted**, so silence means the table is still accurate.
@@ -179,6 +186,7 @@ CHATBOT_USAGE_TRACKING=false   # disable token/cost metering
 Collections:
 - LangGraph checkpoint collections (`checkpoints`, `checkpoint_writes`) - Durable conversation memory with 30-day TTL; pruned to the 2 newest checkpoints per thread (backfill: `npx tsx src/features/chatbot/scripts/prune-checkpoints.ts [--apply]`)
 - `usage` - Per-turn token/cost records with 90-day TTL
+- `Memories` - Long-term facts about the user (no TTL)
 
 Shared domains used by the tools (reminders, calendar events, trainer, cooker, friends, followers, watchers) also live in the `Chatbot` database; the tools additionally read the `Coach`, `Wolt` and `Worldly` databases.
 
@@ -208,7 +216,7 @@ export const myTool = tool(runner, {
 });
 ```
 
-3. Export it from `src/shared/ai/tools/index.ts` and register it in `src/features/chatbot/agent/agent.ts`
+3. Export it from `src/shared/ai/tools/index.ts` and register it in `src/features/chatbot/agent/agent.ts`. List its read-only actions in `READ_ONLY_TOOL_ACTIONS`, and add it to `UNTRUSTED_TOOL_ACTIONS` if it returns third-party text
 4. Test thoroughly
 
 ## Troubleshooting

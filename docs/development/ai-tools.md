@@ -104,17 +104,17 @@ describe('weatherTool', () => {
 
 ## Available Tools
 
-31 tools are registered in `src/features/chatbot/agent/agent.ts`, grouped by domain:
+35 tools are registered in `src/features/chatbot/agent/agent.ts` (`whatsapp` only when `WHATSAPP_DIGEST_ENABLED=true`), grouped by domain:
 
-- **Personal / productivity**: calendar (can invite guests by email via `attendees`), gmail, reminders, contacts, meetups, recipes, exercise, exercise-analytics
+- **Personal / productivity**: calendar (can invite guests by email via `attendees`), gmail, reminders, contacts, meetups, recipes, exercise, exercise-analytics, memory, whatsapp
 - **Media / social**: spotify, spotify-podcast, social (Twitter/X, TikTok, YouTube and public Telegram channels in one tool)
 - **Information / web**: weather, earthquake, web-search, browse-url, places
-- **Travel**: hotel-watcher
+- **Travel**: hotel-watcher, israel-rail, light-rail
 - **Sports / games**: competitions-list, competition-matches, competition-table, match-summary, top-matches-for-prediction, match-prediction, makavdia, wolt, worldly, game-releases, game-price-watcher, game-scores
 - **Markets**: polymarket
 - **Dev tooling**: github
 
-Some tools are exported from `src/shared/ai/tools/` but not currently registered (rain-radar, and the google-maps-place / google-place-details tools in `maps/`).
+Some tools are exported from `src/shared/ai/tools/` but not registered in the chatbot (rain-radar, rail-trip, and the google-maps-place / google-place-details tools in `maps/`).
 
 ## GitHub Tool
 
