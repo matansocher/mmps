@@ -24,7 +24,7 @@ Map the integration onto the repo's actual structure:
 - **External API/SDK/scraper** → new `src/services/{name}/` (use `/scaffold-service`). Note the env var(s) needed.
 - **Chatbot capability** → new tool in `src/shared/ai/tools/` (use `/scaffold-ai-tool`).
 - **Scheduled behavior** → a `*-scheduler.service.ts` cron job in the relevant feature.
-- **MCP server** → how it'd connect (see how `connectGithubMcp` is wired in `chatbot.init.ts`).
+- **MCP server** → how it'd connect. The chatbot has no MCP client wired today, so count that as new work (`src/features/mcp/` is MMPS's own MCP server, not a client).
 - **Infra/hosting** (e.g. Cloudflare, Grafana) → call out what changes in deploy/runtime, not app code.
 Identify which existing service is the closest analog to copy.
 
