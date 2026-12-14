@@ -234,6 +234,8 @@ export const LEARNER_QUESTION_DIFFICULTY: Readonly<Record<string, PracticeDiffic
   'ai-engineering:mmps-agents#q9': 'medium',
   'ai-engineering:mmps-agents#q10': 'hard',
   'ai-engineering:mmps-agents#q11': 'hard',
+  'ai-engineering:mmps-agents#q12': 'medium',
+  'ai-engineering:mmps-agents#q13': 'hard',
   'ai-engineering:multimodal#q1': 'easy',
   'ai-engineering:multimodal#q2': 'medium',
   'ai-engineering:multimodal#q3': 'hard',

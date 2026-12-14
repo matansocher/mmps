@@ -16,7 +16,7 @@ features:
   
   - icon: 📚
     title: Chatbot Assistant
-    details: Advanced conversational AI with 31 tools including weather, reminders, and GitHub integration
+    details: Advanced conversational AI with 35 tools including weather, reminders, and GitHub integration
   
   - icon: ⚽
     title: Sports Analytics

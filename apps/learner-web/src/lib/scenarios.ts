@@ -93,7 +93,7 @@ export const SCENARIOS: ReadonlyArray<Scenario> = [
     biteId: 'ai-engineering:mmps-agents',
     title: 'Prediction quality is slipping',
     prompt:
-      'Football predictions from the MMPS chatbot are inconsistent. They would benefit from temperature 0 and a stronger model, but the single agent runs gpt-4.1-mini at 0.2 for everything. What do you do?',
+      'Football predictions from the MMPS chatbot are inconsistent. They would benefit from temperature 0 and a stronger model, but the single agent runs gpt-6-luna at 0.2 for everything. What do you do?',
     choices: [
       {
         label: 'Split the whole bot into a router plus one agent per domain',

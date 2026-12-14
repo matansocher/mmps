@@ -55,7 +55,7 @@ export function computeStreak(prev: Pick<LearnerProgress, 'streak' | 'lastStudyD
   return 1;
 }
 
-// The single next bite to surface in a reminder: due first, then brand-new, then still-learning,
+// The single next bite to send: due first, then brand-new, then still-learning,
 // in curriculum order. Returns null when everything is mastered / nothing is due.
 export function selectNextBite(progress: Pick<LearnerProgress, 'states'>, now: Date = new Date()): string | null {
   let firstNew: string | null = null;

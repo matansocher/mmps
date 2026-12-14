@@ -5,9 +5,8 @@ import { notify } from '@services/notifier';
 import { getCallbackQueryData, getMessageData } from '@services/telegram';
 import { getCatalogEntry } from './learner-catalog';
 import { ANALYTIC_EVENT_NAMES, BOT_ACTIONS, BOT_CONFIG, INLINE_KEYBOARD_SEPARATOR } from './learner.config';
-import { selectNextBite } from './learner-scheduler';
-import { applyRatingServerSide, getProgress, markAnsweredByMessage, upsertSubscription } from './mongo';
-import type { LearnerSchedulerService } from './learner-scheduler.service';
+import { emptyProgress, selectNextBite } from './learner-scheduler';
+import { applyRatingServerSide, getProgress } from './mongo';
 import type { LearnerRating } from './types';
 
 const LEARNER_APP_URL = `${MMPS_BASE_URL}/learner`;
@@ -40,43 +39,46 @@ export function buildBiteMessage(biteId: string): { readonly text: string; reado
 export class LearnerController {
   private readonly logger = new Logger('learner:controller');
 
-  constructor(
-    private readonly bot: Bot,
-    private readonly scheduler: LearnerSchedulerService,
-  ) {}
+  constructor(private readonly bot: Bot) {}
 
   init(): void {
-    const { START, TODAY, APP, STOP } = BOT_CONFIG.commands;
+    const { START, TODAY, APP } = BOT_CONFIG.commands;
     this.bot.command(START.command.replace('/', ''), (ctx) => this.startHandler(ctx));
     this.bot.command(TODAY.command.replace('/', ''), (ctx) => this.todayHandler(ctx));
     this.bot.command(APP.command.replace('/', ''), (ctx) => this.appHandler(ctx));
-    this.bot.command(STOP.command.replace('/', ''), (ctx) => this.stopHandler(ctx));
     this.bot.on('callback_query:data', (ctx) => this.callbackQueryHandler(ctx));
     this.bot.catch((err) => this.logger.error(getErrorMessage(err)));
   }
 
   private async startHandler(ctx: Context): Promise<void> {
     const { chatId, userDetails } = getMessageData(ctx);
-    await upsertSubscription(chatId, true);
     const text = [
       'היי 👋',
-      'I turn two study guides — System Design 📐 and AI Engineering 🧠 — into small daily bites.',
-      "I'll send you one short reminder a day. Rate each bite and I'll space out reviews so it actually sticks 🧠",
-      'Open the full app any time with /app, or grab a bite now with /today.',
+      'I turn two study guides — System Design 📐 and AI Engineering 🧠 — into small bites.',
+      "Rate each bite and I'll space out reviews so it actually sticks 🧠",
+      'Open the full app any time with /app, or get your next bite with /today.',
     ].join('\n\n');
     const keyboard = new InlineKeyboard().webApp('🚀 Open the app', LEARNER_APP_URL);
     await ctx.reply(text, { reply_markup: keyboard });
     notify(BOT_CONFIG, { action: ANALYTIC_EVENT_NAMES.START }, userDetails);
-    // Deliver the first bite right away so a new subscriber doesn't wait for the next daily tick.
-    await this.scheduler.sendFirstBiteNow(chatId).catch((err) => this.logger.error(getErrorMessage(err)));
+    await this.sendFirstBite(ctx, chatId).catch((err) => this.logger.error(getErrorMessage(err)));
+  }
+
+  private async sendFirstBite(ctx: Context, chatId: number): Promise<void> {
+    const biteId = await this.getNextBiteId(chatId);
+    const message = biteId ? buildBiteMessage(biteId) : null;
+    if (!message) return;
+    await ctx.reply(message.text, { reply_markup: message.keyboard, parse_mode: 'Markdown' });
+  }
+
+  private async getNextBiteId(chatId: number): Promise<string | null> {
+    return selectNextBite((await getProgress(chatId)) ?? emptyProgress());
   }
 
   private async todayHandler(ctx: Context): Promise<void> {
     const { chatId, userDetails } = getMessageData(ctx);
     try {
-      const doc = await getProgress(chatId);
-      const progress = doc ?? { states: {}, streak: 0, lastStudyDate: null, updatedAt: null };
-      const biteId = selectNextBite(progress);
+      const biteId = await this.getNextBiteId(chatId);
       if (!biteId) {
         await ctx.reply('🎉 You are all caught up — nothing due right now. Come back later or explore in /app.');
         return;
@@ -101,13 +103,6 @@ export class LearnerController {
     notify(BOT_CONFIG, { action: ANALYTIC_EVENT_NAMES.APP }, userDetails);
   }
 
-  private async stopHandler(ctx: Context): Promise<void> {
-    const { chatId, userDetails } = getMessageData(ctx);
-    await upsertSubscription(chatId, false);
-    await ctx.reply(["No problem — I'll stop the daily reminders 🛑", 'You can still open the app any time with /app.'].join('\n\n'));
-    notify(BOT_CONFIG, { action: ANALYTIC_EVENT_NAMES.STOP }, userDetails);
-  }
-
   private async callbackQueryHandler(ctx: Context): Promise<void> {
     const { chatId, userDetails, data } = getCallbackQueryData(ctx);
     const [action, biteId] = data.split(INLINE_KEYBOARD_SEPARATOR);
@@ -120,9 +115,6 @@ export class LearnerController {
     const rating = action as LearnerRating;
     try {
       await applyRatingServerSide(chatId, biteId, rating);
-
-      const messageId = ctx.callbackQuery?.message?.message_id;
-      if (messageId) await markAnsweredByMessage(chatId, messageId, rating).catch(() => null);
 
       await ctx.editMessageReplyMarkup({ reply_markup: undefined }).catch(() => {});
       await ctx.answerCallbackQuery({ text: `Saved: ${RATING_LABELS[rating]}` }).catch(() => {});

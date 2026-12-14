@@ -1181,7 +1181,7 @@ export const QUIZZES: QuizQuestion[] = [
     question: 'What was the "scheduler thread bug" in the single-agent design?',
     options: ['Scheduled prompts landed in the user thread', 'Schedulers ran in the wrong timezone', 'Schedulers called a different model', 'Schedulers silently never fired after deploys'],
     answerIndex: 0,
-    explanation: 'Reusing the agent and sharing the thread were the same line of code. A separate threadId per scheduler (or isolated agents) prevents it.',
+    explanation: 'Reusing the agent and sharing the thread were the same line of code. Schedulers now build the message outside the agent and append only the final text to the thread.',
   },
   {
     biteId: 'ai-engineering:mmps-agents',

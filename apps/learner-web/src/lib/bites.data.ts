@@ -2694,20 +2694,20 @@ const supervisor = createAgent({ model: miniModel, tools: [askSports, askMusic],
     html: `<h2>The 60-second pitch</h2>
       <div class="callout key">
         <span class="label">Say this out loud</span>
-        "It's a Telegram AI assistant built as a LangGraph ReAct agent. A user message enters through a grammY controller, gets enriched with user-id and local time, and is passed to a single agent wired with 31 Zod-schema tools. The agent runs a reason→act loop: the LLM decides whether to call tools, the tool node executes them, results re-enter the loop until it answers.<br><br>
-        State lives in a MongoDB checkpointer keyed per user, so memory survives restarts, with a 30-day TTL. To stay within the context window I use summarization middleware that compresses old turns into a running summary while keeping recent ones verbatim — durable but bounded memory. Every turn is metered by a callback handler that sums tokens per model and stores cost in Mongo, with a weekly report.<br><br>
-        It's multimodal — images and voice are transcribed to text first — and proactive, with cron schedulers that reuse the exact same agent to push nightly summaries, predictions, and reminders. Adding a capability is just a new tool file plus one line in the agent descriptor."
+        "It's a Telegram AI assistant built as a LangGraph ReAct agent. A user message enters through a grammY controller, gets enriched with user-id and local time, and is passed to a single agent wired with about 35 Zod-schema tools. The agent runs a reason→act loop: the LLM decides whether to call tools, the tool node executes them, results re-enter the loop until it answers.<br><br>
+        State lives in a MongoDB checkpointer keyed per user, so memory survives restarts, with a 30-day TTL. To stay within the context window I use summarization middleware that compresses old turns into a running summary while keeping recent ones verbatim — durable but bounded memory. Durable facts about the user live in a separate long-term memory that is added to the system prompt on every model call. Every turn is metered by a callback handler that sums tokens per model and stores cost in Mongo, with a weekly report.<br><br>
+        It's multimodal — photos go straight to the model as image blocks, voice is transcribed first — and proactive: cron schedulers push nightly summaries, digests, and reminders, and record what they sent in the same thread so follow-up questions work. Guardrail middleware redacts secrets, marks third-party content as untrusted, and blocks side effects in a turn that read it. Adding a capability is a new tool file, one line in the agent descriptor, and an entry in the read-only list."
       </div>
 
       <h2>Architecture: one message, end to end</h2>
       <ol>
-        <li><strong>Entry.</strong> <code>ChatbotController</code> (grammY) receives a text, voice, or photo message. Voice is transcribed first with <code>getTranscriptFromAudio</code>.</li>
+        <li><strong>Entry.</strong> <code>ChatbotController</code> (grammY) receives a text, voice, photo, or document message and ignores anyone but the owner. Voice is transcribed first with <code>getTranscriptFromAudio</code>; photos are passed on as image blocks. If the user replied to an earlier message, its text is prepended as <code>[Replying to: "..."]</code>.</li>
         <li><strong>Enrichment.</strong> <code>ChatbotService</code> prefixes the text with <code>[Context: User ID: xxx, Time: xxx]</code>, so the agent knows who is asking and the local time (<code>Asia/Jerusalem</code>).</li>
-        <li><strong>Agent.</strong> <code>ChatbotService.processMessage(text, chatId, schema?)</code> invokes one agent built by <code>createAgentService(agent(), opts)</code>. That factory is a thin wrapper around LangChain's <code>createAgent({ model, tools, systemPrompt, checkpointer, middleware })</code>.</li>
+        <li><strong>Agent.</strong> <code>ChatbotService.processMessage(text, chatId, schema?, options?)</code> invokes one agent built by <code>createAgentService(agent(), opts)</code>. That factory is a thin wrapper around LangChain's <code>createAgent({ model, tools, systemPrompt, checkpointer, middleware })</code>.</li>
         <li><strong>Loop.</strong> The compiled LangGraph graph runs LLM node → tool node → LLM node … until the model answers without tool calls.</li>
-        <li><strong>Memory.</strong> After each step the Mongo checkpointer snapshots the state under <code>thread_id</code>, which is derived from <code>chatId</code>.</li>
+        <li><strong>Memory.</strong> After each step the Mongo checkpointer snapshots the state under <code>thread_id</code>, which is derived from <code>chatId</code>, and prunes all but the 2 newest snapshots of the thread.</li>
         <li><strong>Metering.</strong> A per-turn <code>UsageCallbackHandler</code> sums tokens, and <code>recordModelUsage</code> prices them and persists a record.</li>
-        <li><strong>Reply.</strong> The controller sends the answer back through <code>MessageLoader</code> (reaction, "typing…", and a delayed loader message).</li>
+        <li><strong>Reply.</strong> While the agent runs, <code>MessageLoader</code> shows a reaction, "typing…", and a delayed loader message, and <code>ToolStatusReporter</code> (a per-turn callback) shows which tool is running. The controller then sends any images built from tool results, followed by the formatted text.</li>
       </ol>
 
       <h3>The files that matter</h3>
@@ -2716,24 +2716,50 @@ const supervisor = createAgent({ model: miniModel, tools: [askSports, askMusic],
         <tr><td><code>features/chatbot/agent/agent.ts</code></td><td>The <strong>AgentDescriptor</strong>: name, system prompt, description, and the <code>tools</code> array</td></tr>
         <tr><td><code>features/chatbot/agent/factory.ts</code></td><td><code>createAgentService()</code> wraps <code>createAgent</code> and attaches the <code>ToolCallbackHandler</code></td></tr>
         <tr><td><code>features/chatbot/agent/service.ts</code></td><td><code>AiService</code> invokes the graph with thread id, recursion limit, callbacks, and images</td></tr>
-        <tr><td><code>features/chatbot/agent/checkpointer.ts</code></td><td><code>createChatbotCheckpointer()</code> is the MongoDBSaver (db <code>Chatbot</code>, 30-day TTL)</td></tr>
-        <tr><td><code>features/chatbot/chatbot.service.ts</code></td><td>Builds the model (<code>gpt-4.1-mini</code> at <code>0.2</code>) and the middleware stack</td></tr>
+        <tr><td><code>features/chatbot/agent/checkpointer.ts</code></td><td><code>createChatbotCheckpointer()</code> returns a <code>PruningMongoDBSaver</code> (db <code>Chatbot</code>, 30-day TTL, 2 snapshots per thread)</td></tr>
+        <tr><td><code>features/chatbot/agent/*.ts</code> (the rest)</td><td>One file per custom middleware: <code>safe-summarization</code>, <code>memory-context</code>, <code>pii-guard</code>, <code>untrusted-content</code>, <code>tool-retry</code>, <code>dangling-tool-calls</code>, <code>structured-response</code></td></tr>
+        <tr><td><code>features/chatbot/chatbot.service.ts</code></td><td>Builds the model (<code>gpt-6-luna</code>, reasoning effort <code>none</code>, temperature <code>0.2</code>) and the middleware stack</td></tr>
         <tr><td><code>shared/ai/tools/*</code></td><td>One folder per tool: Zod schema + runner + <code>tool()</code></td></tr>
-        <tr><td><code>shared/ai/usage/*</code></td><td>Usage records, aggregation, and the pricing table</td></tr>
+        <tr><td><code>shared/ai/usage/*</code></td><td>Usage records and aggregation (the pricing table is in <code>shared/ai/utils/model-pricing.ts</code>)</td></tr>
+        <tr><td><code>test/eval/chatbot/*</code></td><td>The routing eval: real prompt and tool schemas, fake tool bodies (<code>npm run eval:chatbot</code>)</td></tr>
       </table>
 
       <h3>The middleware stack (order matters)</h3>
       <pre><code class="ts">middleware: [
-  summarization,        // compress old turns into a running summary (small model: gpt-5-nano, low effort)
+  summarization,        // compress old turns into a running summary; a failed summary never replaces the history
+  memoryContext,        // append long-term memory facts to the system prompt of every model call
   modelCallLimit,       // max model requests per turn (default 8), exits gracefully
   toolCallLimit,        // max tool calls per turn (default 12), blocks more tools but lets the model answer
+  piiGuard,             // redact credit cards in user input and credentials in tool results
+  untrustedContent,     // wrap third-party tool output, block side effects after reading it
   toolRetry,            // retry READ-ONLY calls on transient errors; turn exceptions into error ToolMessages
+  danglingToolCalls,    // patch tool calls left without a result (e.g. a restart mid-turn) so the thread keeps working
   createStructuredResponseMiddleware(), // optional schema'd final reply via a final_reply tool call
 ]
+// For tool calls the first middleware is the outermost: retry runs closest to the tool,
+// then the result is wrapped as untrusted, then credentials are redacted.
 // Plus: recursionLimit on the graph and a wall-clock turn deadline (default 180s) via AbortSignal.</code></pre>
 
+      <h3>Two kinds of memory</h3>
+      <table>
+        <tr><th></th><th>Thread state</th><th>Long-term memory</th></tr>
+        <tr><td><strong>Holds</strong></td><td>The conversation: messages, tool results, running summary</td><td>Short standalone facts about the user</td></tr>
+        <tr><td><strong>Written by</strong></td><td>The checkpointer, after every graph step</td><td>The <code>memory</code> tool (<code>remember</code> / <code>update</code> / <code>forget</code>), or the user through <code>/memory</code></td></tr>
+        <tr><td><strong>Read by</strong></td><td>Reloading the thread</td><td><code>createMemoryContextMiddleware()</code>, which adds up to 100 facts (8,000 characters, newest first) to the system prompt</td></tr>
+        <tr><td><strong>Lifetime</strong></td><td>30-day TTL, compressed by summarization</td><td>Until it is edited or deleted</td></tr>
+      </table>
+      <p>The facts are added per request and never stored as messages, so they can't be summarized away and an edit applies on the next model call.</p>
+
+      <h3>Guardrails</h3>
+      <ul>
+        <li><strong>Redaction.</strong> <code>createPiiGuardMiddleware()</code> replaces credit card numbers in the user's message and credentials (API keys, tokens, private keys) in tool results before the model sees them. Emails and phone numbers stay, because Gmail and contacts need them.</li>
+        <li><strong>Spotlighting.</strong> <code>createUntrustedContentMiddleware()</code> wraps the output of web, social, Gmail, WhatsApp, and GitHub reads in <code>&lt;untrusted_content&gt;</code>. The system prompt says to treat it as data only.</li>
+        <li><strong>Taint rule.</strong> Once a turn has read untrusted content, every call that isn't listed as read-only is blocked until the user confirms in a new message. This one is enforced in code, so it holds even if the model falls for an injection.</li>
+        <li><strong>Out-of-band alerts.</strong> Each trigger messages the owner on Telegram directly, so injected text can't make the model hide it.</li>
+      </ul>
+
       <h2>Adding a capability</h2>
-      <pre><code class="ts">// src/shared/ai/tools/weather/weather.tool.ts
+      <pre><code class="ts">// src/shared/ai/tools/weather/weather.tool.ts (simplified)
 const schema = z.object({
   action: z.enum(['current', 'forecast']).describe('Action to perform'),
   location: z.string().describe('The city or location'),
@@ -2751,47 +2777,49 @@ export const weatherTool = tool(runner, { name: 'weather', description: 'Get wea
 
 // 1. export it from src/shared/ai/tools/index.ts
 // 2. add weatherTool to the tools array in agent.ts
-// 3. list its read-only actions in READ_ONLY_TOOL_ACTIONS (tool-retry.ts)
+// 3. list its read-only actions in READ_ONLY_TOOL_ACTIONS (tool-retry.ts):
+//    they get retried, and they stay allowed after untrusted content was read
+// 4. if it returns third-party text, add it to UNTRUSTED_TOOL_ACTIONS (untrusted-content.ts)
 // No graph changes: the ReAct loop picks it up automatically.</code></pre>
 
       <h2>Single agent: pros &amp; cons (the MMPS design review)</h2>
-      <p>These numbers come from a design review of the chatbot, taken when it had 29 tools and a 365-line prompt. The reasoning holds even as the exact counts drift.</p>
+      <p>An early design review looked at a chatbot with 29 tools and a 365-line prompt. The tradeoffs still hold. The points below describe the code as it is now, and say where the review led to a change.</p>
       <div class="grid">
         <div class="card"><h4>Advantages</h4><ul>
           <li><strong>Unified state.</strong> One thread, one checkpointer, one summary. Cross-domain requests need zero plumbing.</li>
           <li><strong>Lowest latency.</strong> One hop per turn, with no router call on the critical path. That matters for a Telegram bot where the user is watching a "typing…" indicator.</li>
           <li><strong>Cheapest for shallow turns.</strong> 1–2 tool hops beat any routed alternative.</li>
-          <li><strong>Trivially small code.</strong> <code>agent.ts</code> + <code>factory.ts</code> + <code>service.ts</code> = 438 lines, and 365 of those are the prompt. The <em>machinery</em> is about 73 lines.</li>
-          <li><strong>Free reuse.</strong> Schedulers and the API controller get all 29 tools by calling one method.</li>
+          <li><strong>Trivially small code.</strong> <code>agent.ts</code> + <code>factory.ts</code> + <code>service.ts</code> = about 245 lines, mostly the tool list and run config. The prompt is about 20 of them.</li>
+          <li><strong>Free reuse.</strong> Any caller gets every tool by calling one method, <code>processMessage()</code>.</li>
           <li><strong>One failure domain.</strong> No partial-failure states where agent A succeeded and agent B timed out.</li>
           <li><strong>Emergent combinations work.</strong> The model can chain tools in pairings you never anticipated.</li>
         </ul></div>
         <div class="card"><h4>Disadvantages</h4><ul>
-          <li><strong>Fixed 17.8k/turn tax</strong>, paid again on every tool hop in the loop.</li>
-          <li><strong>Attention dilution.</strong> 8k of prose on a mini model. Domain rules compete with each other, and the middle gets ignored.</li>
-          <li><strong>The prompt is a monolith.</strong> 365 lines, with confirmed verbatim duplicates (the GitHub NL list at lines 120 &amp; 122, the 18:00 rule at 202 &amp; 252, "implement this issue" at 181 &amp; 182).</li>
-          <li><strong>Tool-selection accuracy degrades with count.</strong> 29 tools with overlapping surfaces. <code>twitter</code> / <code>tiktok</code> / <code>youtube</code> / <code>telegram_channels</code> all expose <code>subscribe</code> / <code>unsubscribe</code> / <code>list</code>, which invites mis-selection.</li>
-          <li><strong>No per-domain tuning.</strong> Betting predictions want <code>temperature 0</code> and a stronger model. Casual chat wants neither. You're locked to one <code>gpt-4.1-mini</code> at <code>0.2</code>.</li>
-          <li><strong>Changes are global.</strong> Editing the prompt to fix Spotify behaviour can regress reminders. Nothing is isolated.</li>
-          <li><strong>Untestable in units.</strong> You can't test "the sports brain" separately from everything else.</li>
+          <li><strong>Fixed tax of roughly 17k tokens</strong>, paid again on every tool hop in the loop. It used to be split between a long prompt and the tool schemas. Now the prompt is about 550 tokens and the tool schemas and descriptions are nearly all of it. Prompt caching makes repeats cheaper (a cached token costs a tenth), but they still fill the context.</li>
+          <li><strong>Attention dilution.</strong> Rules for every domain are in front of the model on every turn, even for "good morning".</li>
+          <li><strong>Tool-selection accuracy degrades with count.</strong> There are about 35 tools, and neighbours overlap: six football tools, three for games, and <code>contacts</code> next to <code>meetups</code>.</li>
+          <li><strong>No per-domain tuning.</strong> Betting predictions want <code>temperature 0</code> and a stronger model. Casual chat wants neither. You're locked to one <code>gpt-6-luna</code> at <code>0.2</code>.</li>
+          <li><strong>Changes are global.</strong> Every tool description is in every request, so rewording one can change when another gets picked.</li>
+          <li><strong>Hard to test in units.</strong> You can't test "the sports brain" separately from everything else. The routing eval covers the whole agent instead.</li>
           <li><strong>Coupling is easy to write.</strong> See the scheduler thread bug below. The design made it a one-liner.</li>
         </ul></div>
       </div>
 
       <div class="callout warn">
-        <span class="label">The scheduler thread bug</span>
-        Schedulers reuse the same agent by calling <code>chatbotService.processMessage(prompt, MY_USER_ID)</code>. The thread id is derived from the chat id, so every scheduled prompt (football update, email summary, exercise reminder) runs <strong>inside the user's personal conversation thread</strong>. Scheduler prompts and their tool output land in the user's history, count toward summarization, and can steer the next real reply. Nothing in the design stops it, because "reuse the agent" and "share the thread" are the same line of code. A multi-agent design, or even a separate <code>threadId</code> per scheduler, prevents this by construction.
-      </div>
+        <span class="label">The scheduler thread bug (mostly fixed)</span>
+        Schedulers used to reuse the agent by calling <code>chatbotService.processMessage(prompt, MY_USER_ID)</code>. The thread id is derived from the chat id, so every scheduled prompt ran <strong>inside the user's personal conversation thread</strong>. Prompts and tool output landed in the history, counted toward summarization, and could steer the next real reply. "Reuse the agent" and "share the thread" were the same line of code.<br><br>
+        Now schedulers build their message <strong>outside the agent</strong>, with plain code or a one-off model call, and send it. Then <code>recordProactiveMessage()</code> appends only the final text to the thread, tagged <code>[Scheduled message: source, sent time]</code> and cut at 6,000 characters. No agent run, no prompt in the history, and "tell me more about #3" still works. One scheduled job still uses the old pattern: the daily exercise reminder.
+            </div>
 
       <h2>Multi agent: pros &amp; cons (for this repo)</h2>
       <div class="grid">
         <div class="card"><h4>Advantages</h4><ul>
           <li><strong>Focused context.</strong> A sports agent sees 6 tools and 40 lines of sports rules. Instruction adherence gets dramatically better.</li>
-          <li><strong>Per-agent model &amp; temperature.</strong> <code>gpt-5-nano</code> for the trivial <code>wolt_summary</code>, and a stronger model for prediction reasoning.</li>
+          <li><strong>Per-agent model &amp; temperature.</strong> A cheaper model for the trivial <code>wolt_summary</code>, and a stronger one for prediction reasoning.</li>
           <li><strong>Real isolation.</strong> Changing the Spotify agent provably can't regress reminders.</li>
           <li><strong>Independently testable.</strong> Each agent gets its own spec, which matches the existing <code>*.spec.ts</code> conventions.</li>
           <li><strong>Scales past the ceiling.</strong> At 50+ tools a flat surface stops working. A routed one keeps going.</li>
-          <li><strong>Parallelism.</strong> A daily summary could fan out weather + calendar + reminders concurrently.</li>
+          <li><strong>Parallelism.</strong> Sub-agents can work on several domains at once. (When the steps are fixed you don't need agents for this: the daily summary fetches weather, calendar, and reminders with a plain <code>Promise.all</code>.)</li>
           <li><strong>Prevents accidental coupling</strong> by construction, like the scheduler thread bug.</li>
         </ul></div>
         <div class="card"><h4>Disadvantages</h4><ul>
@@ -2809,52 +2837,61 @@ export const weatherTool = tool(runner, { name: 'weather', description: 'Get wea
       <h2>What the repo actually did (and what's next)</h2>
       <p>Rather than jumping to multi-agent, the chatbot fixed the single agent's biggest pain points inside the harness:</p>
       <ul>
-        <li><strong>Prompt monolith → tool descriptions.</strong> Per-tool rules (trigger phrases, call sequences, confirmations, defaults, reply formatting) moved out of <code>AGENT_PROMPT</code> into each tool's <code>description</code>. The system prompt now holds only general behaviour, which removes the duplicates and much of the attention dilution.</li>
+        <li><strong>Prompt monolith → tool descriptions.</strong> Per-tool rules (trigger phrases, call sequences, confirmations, defaults, reply formatting) moved out of <code>AGENT_PROMPT</code> into each tool's <code>description</code>. The system prompt now holds only general behaviour, which removed the duplicates and put each rule next to the tool it describes. The tokens moved rather than disappeared, so the fixed tax is still there.</li>
         <li><strong>Overlapping social tools → one <code>social</code> tool.</strong> The four follow/subscribe surfaces were merged, cutting mis-selection.</li>
         <li><strong>Bounded turns.</strong> A model-call limit (8), a tool-call limit (12), a recursion limit, and a 180s wall-clock deadline.</li>
         <li><strong>Resilient tools.</strong> <code>createToolRetryMiddleware()</code> retries only allow-listed read-only actions (<code>READ_ONLY_TOOL_ACTIONS</code>) on transient errors (timeouts, <code>ECONNRESET</code>, 408/425/429, 5xx) with exponential backoff, and never retries side effects.</li>
-        <li><strong>A cheaper model where it's safe.</strong> Summarization runs on <code>gpt-5-nano</code> (low reasoning effort), not the main model. That's a first step toward per-task model choice.</li>
+        <li><strong>Failure-proof history.</strong> LangChain's summarizer returns an error string when the model fails, and would replace the whole thread with it. <code>createSafeSummarizationMiddleware()</code> drops that update and keeps the original messages.</li>
+        <li><strong>Long-term memory and guardrails</strong>, both added as middleware with no graph changes.</li>
+        <li><strong>A separate summary model.</strong> Summarization has its own <code>ChatOpenAI</code> instance. It once ran on a smaller model and today uses the same <code>gpt-6-luna</code> as the main agent, so it's a seam for per-task model choice rather than a saving.</li>
+        <li><strong>A routing eval.</strong> <code>npm run eval:chatbot</code> checks tool choice, arguments, and multi-step workflows on golden cases, using the production prompt and real tool schemas.</li>
       </ul>
       <div class="callout tip">
         <span class="label">The seam for going multi-agent</span>
-        <code>types.ts</code> already defines an <code>OrchestratorDescriptor</code> (a descriptor with <code>agents: AgentDescriptor[]</code>), and <code>createAgentService()</code> already accepts it. The low-risk path is a <strong>supervisor</strong>: keep the main agent and thread, and expose a domain agent (sports predictions first, since it wants <code>temperature 0</code> and a stronger model) as a single tool. Cross-domain requests keep working, memory stays in one thread, and the new agent gets its own spec. Pair it with a routing eval before moving more domains.
+        <code>types.ts</code> already defines an <code>OrchestratorDescriptor</code> (a descriptor with <code>agents: AgentDescriptor[]</code>), and <code>createAgentService()</code> already accepts it. The low-risk path is a <strong>supervisor</strong>: keep the main agent and thread, and expose a domain agent (sports predictions first, since it wants <code>temperature 0</code> and a stronger model) as a single tool. Cross-domain requests keep working, memory stays in one thread, and the new agent gets its own spec. The type is only a placeholder: the factory ignores <code>agents</code> today, so the routing itself still has to be written. Extend the existing routing eval to cover the new agent before moving more domains.
       </div>
 
       <h2>Interview Q&amp;A: the MMPS chatbot</h2>
-      <p>Each answer is the spoken version. The "in the code today" notes list where the current implementation has moved beyond it. Mention them to show you know the system as it is now.</p>
+      <p>Each answer is the spoken version and describes the code as it is now.</p>
 
       <details class="qa"><summary>In the MMPS chatbot: what is a ReAct agent and how does it differ from a single LLM call? Describe the loop and how LangGraph structures it, and also the limits the current code puts on each turn (recursion, model calls, tool calls, time).</summary>
-        <div class="answer">A single call returns one answer. A ReAct agent loops: it reasons, decides to call a tool, reads the tool result, and repeats until it can answer. LangGraph compiles this into a state graph with an LLM node, a tool node, and a conditional edge, bounded by a recursion limit.<br><br><em>In the code today:</em> besides <code>recursionLimit</code> (default 100 graph steps), each turn is capped by <code>modelCallLimitMiddleware</code> (8 model calls), <code>toolCallLimitMiddleware</code> (12 tool calls), and a 180s wall-clock deadline.</div></details>
+        <div class="answer">A single call returns one answer. A ReAct agent loops: it reasons, decides to call a tool, reads the tool result, and repeats until it can answer. LangGraph compiles this into a state graph with an LLM node, a tool node, and a conditional edge.<br><br>Each turn is bounded four ways: <code>recursionLimit</code> (default 100 graph steps), <code>modelCallLimitMiddleware</code> (8 model calls, then a graceful exit), <code>toolCallLimitMiddleware</code> (12 tool calls, after which the model can still answer), and a 180s wall-clock deadline.</div></details>
 
-      <details class="qa"><summary>In the MMPS chatbot, how does the bot remember conversations across restarts? Explain the checkpointer, what the thread is keyed by, how stale threads expire, and how the code keeps local dev runs off the production thread.</summary>
-        <div class="answer">A LangGraph MongoDBSaver checkpointer snapshots graph state after each step, keyed by thread_id (the Telegram chatId). On the next message it reloads that thread's state. A 30-day TTL expires stale threads.<br><br><em>In the code today:</em> <code>createChatbotCheckpointer()</code> in <code>agent/checkpointer.ts</code>, database <code>Chatbot</code>. Outside production the thread id is <code>dev-&lt;chatId&gt;</code>, so local runs don't touch the production thread.</div></details>
+      <details class="qa"><summary>In the MMPS chatbot, how does the bot remember conversations across restarts? Explain the checkpointer, what the thread is keyed by, how old snapshots and stale threads are removed, and how the code keeps local dev runs off the production thread.</summary>
+        <div class="answer">A LangGraph MongoDB checkpointer snapshots graph state after each step, keyed by <code>thread_id</code> (the Telegram chatId). On the next message it reloads that thread's latest state.<br><br>Resuming only needs the latest snapshot, so <code>PruningMongoDBSaver</code> deletes older ones after each save and keeps 2 per thread. A 30-day TTL expires stale threads. Outside production the thread id is <code>dev-&lt;chatId&gt;</code>, so local runs don't touch the production thread.</div></details>
 
-      <details class="qa"><summary>In the MMPS chatbot, the context window is limited. How are long conversations handled? Explain the summarization middleware (what it compresses and keeps), and in the current code why it bounds by tokens instead of message count, the trigger thresholds, how much it keeps verbatim, and which model summarizes.</summary>
-        <div class="answer">summarizationMiddleware: past ~40 messages it compresses the oldest turns into a running summary and keeps the last ~20 verbatim. The summary is persisted by the checkpointer, so we bound tokens without dropping important facts.<br><br><em>In the code today:</em> bounding is by <strong>tokens</strong>, because one retained turn can carry a base64 image or a full transcript, and a message count doesn't bound the context window or the 16 MiB Mongo document. The trigger is an OR: over ~24k tokens, <em>or</em> over ~40 messages holding at least ~16k tokens. That floor stops a tail of short messages from re-summarizing every turn. It keeps ~8k tokens verbatim, and the summary runs on <code>gpt-5-nano</code>.</div></details>
+      <details class="qa"><summary>In the MMPS chatbot, the context window is limited. How are long conversations handled? Explain the summarization middleware (what it compresses and keeps), why it bounds by tokens instead of message count, the trigger thresholds, how much it keeps verbatim, and what happens if the summary fails.</summary>
+        <div class="answer"><code>summarizationMiddleware</code> compresses the oldest turns into a running summary and keeps about 8k tokens of recent messages verbatim. The checkpointer persists the result.<br><br>It bounds by <strong>tokens</strong>, because one retained turn can carry a base64 image or a full transcript, so a message count doesn't bound the context window or the 16 MiB Mongo document. The trigger is an OR: about 24k tokens, <em>or</em> about 40 messages holding at least 16k tokens. That floor stops a tail of short messages from re-summarizing every turn.<br><br>If the summary call fails, a safe wrapper drops the update and keeps the original history. Without it, LangChain would replace the thread with an error string.</div></details>
 
-      <details class="qa"><summary>In the MMPS chatbot, how are tools defined and how does the model know when to use them? Cover the tool() + Zod definition, how descriptions reach the model and a call gets executed, and where trigger phrases and per-tool rules live in the current code.</summary>
-        <div class="answer">Each tool is <code>tool(runner, { name, description, schema })</code> with a Zod schema where every field is <code>.describe()</code>d. Those descriptions + the system prompt (which lists trigger phrases per tool) are converted to JSON schema for OpenAI function-calling; the model emits a tool call, the runtime executes it, and the result re-enters the loop.<br><br><em>In the code today:</em> trigger phrases and per-tool rules now live in each tool's <code>description</code>, and the system prompt keeps only general behaviour.</div></details>
+      <details class="qa"><summary>In the MMPS chatbot, how are tools defined and how does the model know when to use them? Cover the tool() + Zod definition, how descriptions reach the model and a call gets executed, and where trigger phrases and per-tool rules live.</summary>
+        <div class="answer">Each tool is <code>tool(runner, { name, description, schema })</code> with a Zod schema where every field is <code>.describe()</code>d. The schema and descriptions are converted to JSON schema for OpenAI function calling. The model emits a tool call, the runtime validates and executes it, and the result re-enters the loop.<br><br>Trigger phrases, call order, confirmations, and reply format live in each tool's <code>description</code>. The system prompt keeps only general behaviour.</div></details>
 
-      <details class="qa"><summary>In the MMPS chatbot, how is LLM cost tracked? Explain the per-turn token counting, how price is computed and stored, the reporting, and current-code details: how model snapshots are matched to prices (and why not a general prefix match), cached tokens, the collection/TTL, report schedule, and the price drift check.</summary>
-        <div class="answer">A per-turn <code>UsageCallbackHandler</code> sums <code>usage_metadata</code> tokens per model across every LLM call in the loop. <code>recordModelUsage</code> multiplies by a per-model price table (longest-prefix match for dated snapshots) and fire-and-forget stores a record in Mongo. A weekly cron DMs a breakdown.<br><br><em>In the code today:</em> <code>resolveModelPrice()</code> maps <strong>only exact dated snapshots</strong> (<code>gpt-4.1-mini-2025-04-14</code> → <code>gpt-4.1-mini</code>). A general prefix match would misprice siblings like <code>gpt-5-mini</code> as <code>gpt-5</code> (5×). Cached input tokens are billed at the cache-hit rate. Records go to <code>Chatbot.usage</code> (90-day TTL), and the report runs Saturdays at 22:30. A monthly job also diffs the price table against OpenAI's pricing docs.</div></details>
+      <details class="qa"><summary>In the MMPS chatbot, how is LLM cost tracked? Explain the per-turn token counting, how price is computed and stored, how model snapshots are matched to prices (and why not a general prefix match), cached tokens, the collection/TTL, report schedule, and the price drift check.</summary>
+        <div class="answer">A per-turn <code>UsageCallbackHandler</code> sums <code>usage_metadata</code> tokens per model across every LLM call in the loop, including summarization. The cost comes from a per-model price table, with cached input tokens billed at the cheaper cache-hit rate. <code>recordModelUsage</code> then stores a record in <code>Chatbot.usage</code> (90-day TTL) without blocking the reply.<br><br><code>resolveModelPrice()</code> maps <strong>only dated snapshots</strong> (<code>gpt-4.1-mini-2025-04-14</code> → <code>gpt-4.1-mini</code>). A general prefix match would misprice siblings like <code>gpt-5-mini</code> as <code>gpt-5</code> (5×).<br><br>A report goes out on Saturdays at 22:30 with a spend chart and a comparison to the previous 3 weeks. A monthly job diffs the price table against OpenAI's pricing docs.</div></details>
 
-      <details class="qa"><summary>In the MMPS chatbot, how would you add a new capability (tool)? List the steps (file, barrel, registration), whether the graph changes, and in the current code where the tool's usage rules go and which retry list to update.</summary>
-        <div class="answer">Create <code>src/shared/ai/tools/{name}/{name}.tool.ts</code> with a Zod schema + runner, export it from the barrel, add it to the tools array in <code>agent.ts</code>, and describe it in the system prompt. No graph changes needed — the ReAct loop picks it up automatically.<br><br><em>In the code today:</em> describe it in the tool's own <code>description</code> rather than the system prompt, and add its read-only actions to <code>READ_ONLY_TOOL_ACTIONS</code> so transient failures get retried.</div></details>
+      <details class="qa"><summary>In the MMPS chatbot, how would you add a new capability (tool)? List the steps (file, barrel, registration), whether the graph changes, where the tool's usage rules go, and which safety lists to update.</summary>
+        <div class="answer">Create <code>src/shared/ai/tools/{name}/{name}.tool.ts</code> with a Zod schema and a runner, export it from the barrel, and add it to the tools array in <code>agent.ts</code>. Usage rules go in the tool's own <code>description</code>. No graph changes are needed, because the ReAct loop picks it up automatically.<br><br>Add its read-only actions to <code>READ_ONLY_TOOL_ACTIONS</code>, so transient failures are retried and the actions stay allowed after untrusted content was read. If it returns third-party text, add it to <code>UNTRUSTED_TOOL_ACTIONS</code> too.</div></details>
 
       <details class="qa"><summary>In the MMPS chatbot, what's the difference between the checkpointer and the summarization middleware? Explain the concern each handles and how they combine.</summary>
-        <div class="answer">Checkpointer = persistence (durable, resumable state per thread). Summarization = context bounding (keeps the state small &amp; cheap). Orthogonal concerns that combine into durable-but-bounded memory.</div></details>
+        <div class="answer">Checkpointer = persistence (durable, resumable state per thread). Summarization = context bounding (keeps the state small &amp; cheap). They are separate concerns that combine into durable-but-bounded memory.</div></details>
 
-      <details class="qa"><summary>In the MMPS chatbot, how are images and voice messages handled? Explain the original convert-to-text approach for each, and how the current code handles photos differently from voice.</summary>
-        <div class="answer">Non-text is converted to text first: photos via OpenAI vision (<code>analyzeImage</code>), audio via transcription (<code>getTranscriptFromAudio</code>). The resulting text is fed into the same agent — the agent itself is text-in/text-out.<br><br><em>In the code today:</em> voice is still transcribed with <code>getTranscriptFromAudio</code>. Photos are now passed straight to the agent as multimodal image blocks (<code>processMessage(prompt, chatId, { images })</code>), so the main model sees the image itself instead of a description of it.</div></details>
+      <details class="qa"><summary>In the MMPS chatbot, how are images and voice messages handled? Explain what happens to each before it reaches the agent, and why photos are not converted to text first.</summary>
+        <div class="answer">Voice is transcribed with <code>getTranscriptFromAudio</code>, and the text goes to the agent like a typed message. Photos are passed straight to the agent as multimodal image blocks (<code>processMessage(prompt, chatId, { images })</code>).<br><br>An earlier version described the photo with a separate vision call and forwarded the description. Sending the image itself lets the main model look at it with the user's question in mind, and saves that extra call.</div></details>
 
-      <details class="qa"><summary>In the MMPS chatbot, what happens if a tool fails? Explain the original try/catch and logging approach, and in the current code: the retry middleware (which calls, how many retries, backoff), why it is required with LangChain's ToolNode, and how side-effecting calls are treated.</summary>
-        <div class="answer">Tools wrap their body in try/catch and return <code>{ success:false, error }</code> as a string; a <code>ToolCallbackHandler.onToolError</code> logs it. The agent sees the error as an observation and can apologize or try another approach — the turn doesn't crash.<br><br><em>In the code today:</em> tools that <em>throw</em> are handled by <code>createToolRetryMiddleware()</code>. It retries read-only calls on transient errors (up to 2 retries, 500ms → 1s backoff) and converts exceptions into error <code>ToolMessage</code>s. That's required, because once any middleware defines <code>wrapToolCall</code>, LangChain's <code>ToolNode</code> re-raises exceptions. For side-effecting calls the message tells the model the outcome is unknown and not to repeat the call.</div></details>
+      <details class="qa"><summary>In the MMPS chatbot, what happens if a tool fails? Explain how tools report their own errors, the retry middleware (which calls, how many retries, backoff), why it is required with LangChain's ToolNode, and how side-effecting calls are treated.</summary>
+        <div class="answer">Many tools catch their own errors and return <code>{ success: false, error }</code> as a string, so the agent reads the failure as an observation and can apologize or try something else.<br><br>Tools that <em>throw</em> are handled by <code>createToolRetryMiddleware()</code>. It retries read-only calls on transient errors (up to 2 retries, 500ms → 1s backoff) and converts exceptions into error <code>ToolMessage</code>s. That's required, because once any middleware defines <code>wrapToolCall</code>, LangChain's <code>ToolNode</code> re-raises exceptions and the turn would fail.<br><br>Side-effecting calls are never retried. On a transient error the message tells the model the outcome is unknown and not to repeat the call.</div></details>
 
       <details class="qa"><summary>Why is the MMPS chatbot a single agent rather than a multi-agent system? Cover the usage profile and single-agent benefits, the costs multi-agent would add, how the real pain points were fixed instead, and what the next step would be if needed.</summary>
         <div class="answer">For one user with many shallow, often cross-domain requests, a single agent gives unified state, the lowest latency, and one failure domain. Multi-agent would cost 1.5–3× the tokens and about 2× the latency, add silent mis-routes, and lose context at handoffs. The real pain points (prompt monolith, overlapping tools) were fixed inside the harness instead. If prediction quality needs a stronger model at <code>temperature 0</code>, the next step is a supervisor that exposes a sports sub-agent as one tool.</div></details>
 
-      <details class="qa"><summary>In the MMPS chatbot, what's the scheduler thread bug and how would you fix it? Explain what the schedulers call, why that pollutes the user's history, and the possible fixes.</summary>
-        <div class="answer">Schedulers call <code>processMessage(prompt, MY_USER_ID)</code>, so scheduled prompts run in the user's own conversation thread and pollute its history. The fix is to give schedulers their own <code>threadId</code> (or a stateless invocation), or to isolate them structurally with dedicated agents.</div></details>`,
+      <details class="qa"><summary>In the MMPS chatbot, what was the scheduler thread bug and how was it fixed? Explain what the schedulers called, why that polluted the user's history, what they do now, and how follow-up questions about a scheduled message still work.</summary>
+        <div class="answer">Schedulers called <code>processMessage(prompt, MY_USER_ID)</code>, so scheduled prompts and their tool output ran in the user's own conversation thread and polluted its history.<br><br>Now they build the message outside the agent and send it. Then <code>recordProactiveMessage()</code> appends only the final text to the thread, tagged as a scheduled message, without running the agent. The history stays clean, and the user can still ask about what was sent. The daily exercise reminder is the one scheduled job that still calls <code>processMessage()</code>.</div></details>
+
+      <details class="qa"><summary>In the MMPS chatbot, how does long-term memory differ from the conversation thread? Explain how facts are saved, how they reach the model, and why they are not stored as messages.</summary>
+        <div class="answer">The thread holds the conversation. It gets summarized and expires after 30 days. Long-term memory holds short facts about the user in their own collection with no expiry. The model saves them with the <code>memory</code> tool, and the user can edit them with <code>/memory</code>.<br><br><code>createMemoryContextMiddleware()</code> appends the facts to the system prompt on every model call, newest first, up to 100 facts or 8,000 characters. Because they are never messages, they aren't checkpointed or summarized away, and edits apply immediately.</div></details>
+
+      <details class="qa"><summary>How does the MMPS chatbot defend against prompt injection from web pages, emails, and social posts? Explain the two layers in the untrusted-content middleware, which one is enforced in code, and how the owner finds out.</summary>
+        <div class="answer">First, <strong>spotlighting</strong>: output from tools that return third-party text is wrapped in <code>&lt;untrusted_content&gt;</code>, and the system prompt says to treat it as data only. This relies on the model cooperating.<br><br>Second, a <strong>taint rule</strong> enforced in code: once untrusted content was read in the current turn, any call not listed as read-only is blocked. The model has to explain what it wanted to do, and the user's confirmation in a new message starts a clean turn.<br><br>Each block also sends the owner a Telegram alert directly, so injected text can't make the model hide it.</div></details>`,
   },
   {
     id: 'ai-engineering:multimodal',
