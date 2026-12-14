@@ -1,8 +1,8 @@
 import { tool } from '@langchain/core/tools';
 import { Readability } from '@mozilla/readability';
 import { parseHTML } from 'linkedom';
-import { isIP } from 'node:net';
 import { z } from 'zod';
+import { fetchPublicUrl } from '@core/utils';
 
 const FETCH_TIMEOUT_MS = 15_000;
 const MAX_CONTENT_CHARS = 15_000;
@@ -35,33 +35,6 @@ export type ReadablePage = {
   readonly content: string;
 };
 
-function isPrivateHost(hostname: string): boolean {
-  const host = hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
-    return true;
-  }
-  const ipVersion = isIP(host);
-  if (ipVersion === 4) {
-    const [a, b] = host.split('.').map(Number);
-    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
-  }
-  if (ipVersion === 6) {
-    return host === '::1' || host === '::' || host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80') || host.startsWith('::ffff:');
-  }
-  return false;
-}
-
-export function assertPublicUrl(rawUrl: string): URL {
-  const url = new URL(rawUrl);
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new Error(`Unsupported protocol: ${url.protocol}`);
-  }
-  if (isPrivateHost(url.hostname)) {
-    throw new Error('Refusing to open a local or private network address');
-  }
-  return url;
-}
-
 function normalizeWhitespace(text: string): string {
   return text
     .replace(/[ \t\u00a0]+/g, ' ')
@@ -85,14 +58,11 @@ export function extractReadableText(html: string): ReadablePage {
 }
 
 async function runner({ url }: z.infer<typeof schema>) {
-  const target = assertPublicUrl(url);
-  const response = await fetch(target, {
+  const response = await fetchPublicUrl(url, {
     headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.5' },
-    redirect: 'follow',
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
-  const finalUrl = response.url || target.href;
-  assertPublicUrl(finalUrl);
+  const finalUrl = response.url || url;
 
   if (!response.ok) {
     return { url, finalUrl, error: `Request failed with HTTP ${response.status}` };

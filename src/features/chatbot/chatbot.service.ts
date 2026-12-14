@@ -23,6 +23,7 @@ import {
   createToolRetryMiddleware,
   createUntrustedContentMiddleware,
   describeMissingStructuredResponse,
+  PROACTIVE_MESSAGE_KWARGS,
 } from './agent';
 import { CHATBOT_CONFIG, CHATBOT_SUMMARIZATION_TRIGGER, CHATBOT_SUMMARY_PROMPT } from './chatbot.config';
 import { ChatbotResponse, ProcessMessageOptions, StructuredChatbotResponse } from './types';
@@ -184,7 +185,10 @@ export class ChatbotService {
     }
     try {
       const content = buildProactiveMessageContent(text, source, CHATBOT_CONFIG.proactiveMemory.maxChars);
-      await this.aiService.appendMessages([new AIMessage(content)], { threadId: getThreadId(chatId), invocationSource: `chatbot-proactive-${source}` });
+      await this.aiService.appendMessages([new AIMessage({ content, additional_kwargs: PROACTIVE_MESSAGE_KWARGS })], {
+        threadId: getThreadId(chatId),
+        invocationSource: `chatbot-proactive-${source}`,
+      });
     } catch (err) {
       this.logger.warn(`Failed to record ${source} message in memory for chat ${chatId}: ${getErrorMessage(err)}`);
     }

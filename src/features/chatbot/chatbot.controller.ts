@@ -17,14 +17,7 @@ import { EMAIL_CLEANUP_CALLBACK_PREFIX, handleEmailCleanupCallback } from './ema
 import { buildCalendarEvent, claimEmailEvent, resolveEmailEvent } from './email-events';
 import { FileSummaryService, getFileSummaryRejection } from './file-summary';
 import { buildCancelEditKeyboard, buildClearConfirmKeyboard, buildMemoryView, MEMORY_CALLBACK_PREFIX, parseMemoryCallbackData } from './memory';
-import {
-  describeSnoozeOption,
-  parseEmailEventCallbackData,
-  parseExerciseCallbackData,
-  parseReminderCallbackData,
-  resolveSnoozeUntil,
-  sendExerciseReminder,
-} from './schedulers';
+import { describeSnoozeOption, parseEmailEventCallbackData, parseExerciseCallbackData, parseReminderCallbackData, resolveSnoozeUntil, sendExerciseReminder } from './schedulers';
 import {
   ACTION_CALLBACK_PREFIX,
   buildActionsKeyboard,
@@ -41,7 +34,7 @@ import {
 import { buildToolImages } from './tool-images';
 import { ToolStatusReporter } from './tool-status';
 import type { ChatbotResponse, ProcessMessageOptions } from './types';
-import { fileToDataUrl, getReplyContextText, withReplyContext } from './utils';
+import { fileToDataUrl, getReplyContextText, replaceRemoteMedia, withReplyContext } from './utils';
 import { handleDigestCallback, handleDigestTimeReply } from './whatsapp/digest-view';
 import { DRAFT_CALLBACK_PREFIX, handleDraftCallback, handleDraftEditReply, sendDraftApprovals } from './whatsapp/draft-approval';
 import { handleNudgeCallback, NUDGE_CALLBACK_PREFIX } from './whatsapp/nudge';
@@ -505,7 +498,7 @@ export class ChatbotController {
   private async handleBotResponse(chatId: number, { message: replyText, toolResults }: ChatbotResponse): Promise<void> {
     this.logger.log(`bot response for chatId ${chatId}: ${replyText}`);
     await this.sendToolImages(chatId, toolResults, replyText);
-    await sendRichMessage(this.bot, chatId, replyText);
+    await sendRichMessage(this.bot, chatId, replaceRemoteMedia(replyText));
     await sendDraftApprovals(this.bot, chatId, toolResults);
   }
 

@@ -2,6 +2,7 @@ export { chunk } from './chunk';
 export { deleteFile } from './delete-file';
 export { escapeRegExp } from './escape-reg-exp';
 export { extractAudioFromVideo } from './extract-audio-from-video';
+export { assertPublicUrl, fetchPublicUrl, isPrivateIp } from './fetch-public-url';
 export { formatNumber } from './format-number';
 export { generateRandomString } from './generate-random-string';
 export { getErrorMessage } from './get-error-message';

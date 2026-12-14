@@ -38,6 +38,10 @@ describe('createGuardrailNotifier()', () => {
 });
 
 describe('formatGuardrailEvent()', () => {
+  it('should not put an address in the blocked-address alert', () => {
+    expect(formatGuardrailEvent({ kind: 'url_blocked' })).not.toMatch(/https?:|www\./);
+  });
+
   it('should name the blocked action and the untrusted sources', () => {
     expect(formatGuardrailEvent({ kind: 'action_blocked', tool: 'github', action: 'merge_pr', sources: ['web_search', 'browse_url'] })).toContain(
       'blocked github.merge_pr because untrusted content (web_search, browse_url)',

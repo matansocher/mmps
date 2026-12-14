@@ -12,7 +12,7 @@ export async function sendStyledMessage(bot: Bot, chatId: number, message: strin
   try {
     return await bot.api.sendMessage(chatId, message, { parse_mode: parseMode as any, ...form });
   } catch {
-    return await bot.api.sendMessage(chatId, message);
+    return await bot.api.sendMessage(chatId, message, form);
   }
 }
 
@@ -21,6 +21,6 @@ export async function sendRichMessage(bot: Bot, chatId: number, markdown: string
   try {
     return await bot.api.sendRichMessage(chatId, { markdown }, form);
   } catch {
-    return await sendStyledMessage(bot, chatId, markdown, 'Markdown', form);
+    return await sendStyledMessage(bot, chatId, markdown, 'Markdown', { link_preview_options: { is_disabled: true }, ...form });
   }
 }
