@@ -1,2 +1,2 @@
 export { BaseCache } from './base-cache';
-export { closeRedisConnection, getRedisConnection } from './redis';
+export { closeRedisConnection, getRedisConnection, waitForRedisReady } from './redis';
