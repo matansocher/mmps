@@ -24,7 +24,7 @@ cp .env.example .env
 Fill in `.env` with at least:
 
 - `MONGO_DB_URL`
-- `LOCAL_ACTIVE_BOT_ID` — UPPERCASE bot id (`CHATBOT`, `CHILLI`, `COACH`, `WOLT`, `WORLDLY`)
+- `LOCAL_ACTIVE_BOT_ID` — UPPERCASE bot id (`CHATBOT`, `CHILLI`, `COACH`, `WOLT`, `WORLDLY`, `LEARNER`, `RAIL`)
 - the matching `*_TELEGRAM_BOT_TOKEN`
 - `OPENAI_API_KEY`
 
@@ -35,7 +35,7 @@ npm run dev          # tsx watch — boots only LOCAL_ACTIVE_BOT_ID
 npm run dev:debug    # same, with --inspect
 ```
 
-In production all bots boot (`IS_PROD=true`); locally `LOCAL_ACTIVE_BOT_ID` selects exactly one. The `savings` and `zika` web features initialize regardless of bot selection.
+In production all bots boot (`IS_PROD=true`); locally `LOCAL_ACTIVE_BOT_ID` selects exactly one. The web features (Savings, Zika, Claims, the WhatsApp webhook and the MCP server) initialize regardless of bot selection.
 
 Mini-apps are npm workspaces under `apps/` and run separately:
 

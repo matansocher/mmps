@@ -46,6 +46,7 @@ COACH_TELEGRAM_BOT_TOKEN=...
 WOLT_TELEGRAM_BOT_TOKEN=...
 WORLDLY_TELEGRAM_BOT_TOKEN=...
 LEARNER_TELEGRAM_BOT_TOKEN=...
+RAIL_TELEGRAM_BOT_TOKEN=...
 ```
 
 ## Environment Variables by Bot
@@ -89,6 +90,15 @@ WORLDLY_TELEGRAM_BOT_TOKEN=required
 
 ```bash
 LEARNER_TELEGRAM_BOT_TOKEN=required
+```
+
+### Rail
+
+```bash
+RAIL_TELEGRAM_BOT_TOKEN=required
+OPENAI_API_KEY=required
+GOOGLE_MAPS_API_KEY=optional   # places, nearest stations and walking routes
+REDIS_URL=optional             # search cache and rate limits (in-memory without it)
 ```
 
 ## Getting Telegram Bot Tokens

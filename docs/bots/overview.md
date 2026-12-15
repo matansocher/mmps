@@ -1,6 +1,6 @@
 # Bots Overview
 
-MMPS includes 6 Telegram bots plus bot-less web features. Each bot lives in `src/features/{name}/` and is initialized only when `IS_PROD=true` or `LOCAL_ACTIVE_BOT_ID` matches its uppercase ID. Savings, Zika, Claims and the WhatsApp webhook are initialized independently of bot selection.
+MMPS includes 7 Telegram bots plus bot-less web features. Each bot lives in `src/features/{name}/` and is initialized only when `IS_PROD=true` or `LOCAL_ACTIVE_BOT_ID` matches its uppercase ID. Savings, Zika, Claims, the WhatsApp webhook and the MCP server are initialized independently of bot selection.
 
 ## The Bots
 
@@ -39,6 +39,12 @@ Telegram bot plus a mini-app (`apps/learner-web`, served at `/learner/*`) that d
 - **Database**: `Learner` (`Progress`, `PracticeAttempts`, `PracticeStats`)
 - **[Learn more →](/bots/learner)**
 
+### 7. **Rail** - Israel Rail Trip Planner
+A public Hebrew/English bot that answers train questions by text, voice or shared location: Israel Railways, the Tel Aviv light rail Red Line, and trips that combine the two. Each result has buttons for later trains, the way back and a live train map.
+- **Features**: LangGraph agent with the `israel_rail`, `light_rail`, `rail_trip` and `web_search` tools, onboarding, per-user and global rate limits
+- **Database**: `Rail`
+- **[Learn more →](/bots/rail)**
+
 ### **Savings** - Shared Portfolio Rebalancer
 Password-protected React application served at `/savings/*` for managing one shared family portfolio with real ILS values.
 - **Features**: Reactive rebalancing, explicit saves, revision conflict protection, shared-password authentication
@@ -60,6 +66,11 @@ Static React showcase at `/zika/*` with three redesign options (bold, catalog, f
 - **Database**: none
 - **[Learn more →](/bots/zika)**
 
+### **MCP Server** - Calendar and Reminders over MCP
+A remote [Model Context Protocol](https://modelcontextprotocol.io) endpoint at `POST /mcp` that exposes the chatbot's `calendar` and `smart_reminders` tools to MCP clients. Enabled only when `MCP_API_KEY` is set.
+- **Database**: `Chatbot` (reminders)
+- **[Learn more →](/bots/mcp)**
+
 ## Running Bots
 
 ### Development Mode (One Bot)
@@ -68,7 +79,7 @@ Static React showcase at `/zika/*` with three redesign options (bold, catalog, f
 LOCAL_ACTIVE_BOT_ID=CHATBOT npm run dev
 ```
 
-Replace `CHATBOT` with one of: `CHILLI`, `COACH`, `WOLT`, `WORLDLY`, `LEARNER`.
+Replace `CHATBOT` with one of: `CHILLI`, `COACH`, `WOLT`, `WORLDLY`, `LEARNER`, `RAIL`.
 
 ### Production Mode (All Bots)
 
@@ -76,7 +87,7 @@ Replace `CHATBOT` with one of: `CHILLI`, `COACH`, `WOLT`, `WORLDLY`, `LEARNER`.
 IS_PROD=true npm start
 ```
 
-Production initializes all 6 Telegram bots. Savings, Zika, Claims and the WhatsApp webhook initialize in development and production.
+Production initializes all 7 Telegram bots. Savings, Zika, Claims, the WhatsApp webhook and the MCP server initialize in development and production.
 
 ## Bot Architecture
 
@@ -118,6 +129,7 @@ Current bot databases:
 - `Chatbot` - Chatbot LangGraph checkpoints, token/cost usage records, and the shared domains its tools use (reminders, calendar events, trainer, cooker, followers, …)
 - `Coach` - Coach users and subscriptions
 - `Learner` - Learner progress, practice attempts and practice stats
+- `Rail` - Rail bot users (language, onboarding) and bot profile state
 - `Savings` - Shared portfolio settings and holdings
 - `Whatsapp` - WhatsApp sticker vault
 - `Wolt` - Wolt users and subscriptions
@@ -138,11 +150,15 @@ COACH_TELEGRAM_BOT_TOKEN=...
 WOLT_TELEGRAM_BOT_TOKEN=...
 WORLDLY_TELEGRAM_BOT_TOKEN=...
 LEARNER_TELEGRAM_BOT_TOKEN=...
+RAIL_TELEGRAM_BOT_TOKEN=...
 
 NOTIFIER_TELEGRAM_BOT_TOKEN=...
 
 # Bot-less Savings app
 SAVINGS_APP_PASSWORD=...
+
+# MCP server (unset disables /mcp)
+MCP_API_KEY=...
 ```
 
 ## Next Steps
@@ -154,9 +170,11 @@ Select a bot to explore:
 - **[Wolt](/bots/wolt)** - Restaurant alerts
 - **[Worldly](/bots/worldly)** - Geography education
 - **[Learner](/bots/learner)** - Learning bites
+- **[Rail](/bots/rail)** - Israel Rail trip planner
 - **[Savings](/bots/savings)** - Shared portfolio rebalancer
 - **[Earth](/bots/earth)** - Find-the-country globe quiz
 - **[Stickers](/bots/stickers)** - WhatsApp sticker vault
+- **[MCP Server](/bots/mcp)** - Calendar and reminders over MCP
 
 Or explore:
 - **[Architecture](/architecture/overview)** - System design

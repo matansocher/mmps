@@ -14,7 +14,7 @@ MONGO_DB_URL=mongodb+srv://user:pass@cluster.mongodb.net/
 ### Application
 ```bash
 IS_PROD=false                 # Set to true in production (boots all bots)
-LOCAL_ACTIVE_BOT_ID=CHATBOT   # Local only: CHATBOT | CHILLI | COACH | WOLT | WORLDLY | LEARNER
+LOCAL_ACTIVE_BOT_ID=CHATBOT   # Local only: CHATBOT | CHILLI | COACH | WOLT | WORLDLY | LEARNER | RAIL
 PORT=3000                     # Defaults to 3000
 MMPS_BASE_URL=https://...     # Public base URL used for mini-app links (defaults to the Heroku app)
 REDIS_URL=redis://...         # Optional; rate limiting and caching fall back to memory without it
@@ -60,6 +60,7 @@ WOLT_TELEGRAM_BOT_TOKEN=...
 WOLT_RELAY_URL=...                 # Optional relay for the Wolt restaurants fetch
 WORLDLY_TELEGRAM_BOT_TOKEN=...
 LEARNER_TELEGRAM_BOT_TOKEN=...
+RAIL_TELEGRAM_BOT_TOKEN=...       # Rail bot; uses REDIS_URL for its search cache and rate limits
 NOTIFIER_TELEGRAM_BOT_TOKEN=...    # Cross-bot admin notifications
 ```
 
@@ -67,6 +68,7 @@ NOTIFIER_TELEGRAM_BOT_TOKEN=...    # Cross-bot admin notifications
 ```bash
 SAVINGS_APP_PASSWORD=...           # Shared password for /savings
 CALENDAR_SYNC_SECRET=...           # Secret for POST /api/calendar-events/sync
+MCP_API_KEY=...                    # Bearer token for POST /mcp; unset disables the MCP server
 ```
 
 ### WhatsApp Webhook
@@ -76,6 +78,14 @@ PHONE_NUMBER_ID=...       # WhatsApp Business phone number id
 VERIFY_TOKEN=...          # Any string; must match the Meta dashboard verify token
 WHATSAPP_APP_SECRET=...   # Optional; enables X-Hub-Signature-256 validation
 WHATSAPP_ALLOWED_PHONES=...  # Optional; comma-separated allowlist (empty = everyone)
+```
+
+### Personal WhatsApp (Chatbot)
+The chatbot's WhatsApp digest, suggestions and `whatsapp` tool use your personal number as a linked device, separate from the webhook above.
+
+```bash
+WHATSAPP_DIGEST_ENABLED=false          # "true" turns on the linked device, the digest jobs and the whatsapp tool
+WHATSAPP_SESSION_ENCRYPTION_KEY=...    # openssl rand -base64 32; changing it makes the saved session unreadable
 ```
 
 ## Production Variables

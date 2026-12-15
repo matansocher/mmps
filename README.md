@@ -1,6 +1,6 @@
 # MMPS — Multi-Purpose Telegram Bots
 
-A TypeScript Node.js 24 app hosting **8 AI-powered Telegram bots** plus an Express HTTP server (Swagger, mini-app endpoints). No framework — plain TS with manual DI.
+A TypeScript Node.js 24 app hosting **7 Telegram bots** plus an Express HTTP server (Swagger, mini-app SPAs, webhooks, an MCP endpoint). No framework — plain TS with manual DI.
 
 **📚 [Full Documentation](https://matansocher.github.io/mmps/)** &nbsp;·&nbsp; **🤖 [AGENTS.md](./AGENTS.md)** (canonical onboarding for AI agents and humans) &nbsp;·&nbsp; **⚡ [Quick Start](#quick-start)**
 
@@ -16,7 +16,7 @@ cp .env.example .env          # then fill in values you need
 # At minimum: MONGO_DB_URL, LOCAL_ACTIVE_BOT_ID, the bot's *_TELEGRAM_BOT_TOKEN,
 # and OPENAI_API_KEY.
 
-# Run a single bot locally (IDs are UPPERCASE: CHATBOT, CHILLI, COACH, SECRETARY, WOLT, WORLDLY)
+# Run a single bot locally (IDs are UPPERCASE: CHATBOT, CHILLI, COACH, WOLT, WORLDLY, LEARNER, RAIL)
 LOCAL_ACTIVE_BOT_ID=CHATBOT npm run dev
 ```
 
@@ -24,21 +24,25 @@ LOCAL_ACTIVE_BOT_ID=CHATBOT npm run dev
 
 | ID          | Description                                                                 |
 |-------------|-----------------------------------------------------------------------------|
-| `CHATBOT`   | AI assistant with 27 tools (weather, calendar, gmail, reminders, sports, github, polymarket, spotify, etc.) |
+| `CHATBOT`   | AI assistant with 35 tools (weather, calendar, gmail, reminders, sports, github, polymarket, spotify, whatsapp, etc.) |
 | `CHILLI`    | Persona bot — replies as the user's cat in Hebrew                           |
 | `COACH`     | Sports analytics, predictions, schedules                                    |
-| `SECRETARY` | Personal secretary over a Telegram business connection — transcription, AI draft replies, daily summaries |
 | `WOLT`      | Wolt restaurant availability watcher + notifications                        |
-| `WORLDLY`   | Geography quiz / education                                                  |
+| `WORLDLY`   | Geography quiz / education; also serves the Earth globe quiz mini app       |
+| `LEARNER`   | Learning bites — short lessons from study guides with spaced-repetition reviews |
+| `RAIL`      | Public Israel Rail + Tel Aviv light rail trip planner (Hebrew/English, text and voice) |
 
-Plus bot-less web features:
-- **Savings** — a password-protected shared portfolio rebalancer (`apps/savings-web`) backed by MongoDB and served at `/savings/*`.
+Plus bot-less web features, which boot regardless of `LOCAL_ACTIVE_BOT_ID`:
+- **Savings** — a password-protected shared portfolio rebalancer (`apps/savings-web`) served at `/savings/*`.
+- **Zika** and **Claims** — mini apps served at `/zika/*` and `/claims/*`.
+- **Stickers** — a WhatsApp sticker vault on the `/whatsapp-webhook` Cloud API webhook.
+- **MCP server** — the chatbot's calendar and reminders tools over MCP at `/mcp` (enabled by `MCP_API_KEY`).
 
 Bot guides on the docs site: <https://matansocher.github.io/mmps/bots/overview>.
 
 ## Architecture
 
-- **Node.js 24.x** runtime, **TypeScript 5.9** (non-strict, ES2022).
+- **Node.js 24.x** runtime, **TypeScript 5.9** (strict, ES2022).
 - **grammY** for Telegram. All bot code uses `@services/telegram`.
 - **LangChain / LangGraph** for agent + tool orchestration; the chatbot persists conversation memory in a Mongo-backed checkpointer.
 - **MongoDB** native driver (no ODM). Each bot has its own database (`Chatbot`, `Coach`, `Wolt`, …).
@@ -53,7 +57,10 @@ Full architecture overview: <https://matansocher.github.io/mmps/architecture/ove
 ```bash
 npm run dev                # tsx watch — local dev (single bot via LOCAL_ACTIVE_BOT_ID)
 npm run dev:debug          # with --inspect
-npm test                   # Vitest
+npm test                   # Vitest unit specs
+npm run test:integration   # test/integration
+npm run test:e2e           # grammY mock harness
+npm run typecheck          # tsc --noEmit over src + tests
 npm run lint               # ESLint
 npm run lint:fix
 npm run format             # Prettier
@@ -61,13 +68,12 @@ npm run build              # tsc + tsc-alias + mini-app builds
 npm run docs:dev           # VitePress docs locally
 
 # Mini-app workspaces
-npm run dev:chatbot-web
-npm run dev:savings-web
+npm run dev:savings-web     # also: dev:learner-web, dev:earth-web, dev:zika-web, dev:claims-web, dev:coach-web
 ```
 
 ### For AI agents (Claude Code, Copilot, Cursor, …)
 
-`AGENTS.md` at the repo root is the canonical onboarding doc — conventions, patterns, file layout, env vars, common gotchas. `CLAUDE.md` and `.github/copilot-instructions.md` are symlinks to it, so all agents read the same source.
+`AGENTS.md` at the repo root is the canonical onboarding doc — conventions, patterns, file layout, env vars, common gotchas. `CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructions.md` are symlinks to it, so all agents read the same source.
 
 If you change conventions or architecture, **update `AGENTS.md`** (the symlinks pick it up automatically).
 
