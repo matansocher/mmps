@@ -42,7 +42,7 @@ src/
 │   │   └── ...
 │   └── ...                # express, openapi, queue, services
 │
-├── features/              # Bot implementations (6 bots + web features)
+├── features/              # Bot implementations (7 bots + web features)
 │   ├── chatbot/           # AI-powered assistant bot
 │   │   ├── agent/         # AI agent configuration
 │   │   ├── schedulers/    # Scheduler implementations
@@ -55,10 +55,17 @@ src/
 │   │   └── index.ts                     # Exports
 │   │
 │   ├── chilli/            # Cat persona bot (Hebrew)
+│   ├── claims/            # Claims static app
 │   ├── coach/             # Sports bot
+│   ├── learner/           # Learning bites bot + mini-app
+│   ├── mcp/               # Remote MCP server (calendar + reminders)
+│   ├── portfolio/         # Portfolio site contact form
+│   ├── rail/              # Israel Rail trip planner bot
 │   ├── savings/           # Shared MongoDB-backed portfolio SPA
+│   ├── stickers/          # WhatsApp sticker vault (webhook)
 │   ├── wolt/              # Restaurant bot
-│   └── worldly/           # Geography bot
+│   ├── worldly/           # Geography bot + Earth globe mini-app
+│   └── zika/              # Zika redesign showcase
 │
 ├── services/              # External service integrations (30+ services)
 │   ├── telegram/          # grammY bot utilities (THE telegram service)
@@ -154,9 +161,12 @@ services/github/
 | `gmail` | Gmail send/list/delete |
 | `google-calendar` | Calendar CRUD |
 | `google-places` | Place search + details (Places API New) |
+| `http-retry` | `fetchText` and `retryTransient` helpers for transient HTTP failures |
 | `igdb` | IGDB game data (Twitch auth) |
 | `imgur` | Image upload |
 | `ims` | Israel Meteorological Service |
+| `israel-rail` | Israel Railways routes, stations, crowding, last train and train-map images |
+| `light-rail` | Tel Aviv light rail Red Line timetable (GTFS), departures and nearest stations |
 | `metacritic` | Game critic/user scores via Metacritic's undocumented web backend (no key) |
 | `notifier` | Cross-bot notifier (`NOTIFIER_TELEGRAM_BOT_TOKEN`) |
 | `openai` | OpenAI API helpers (not usage-metered) |
@@ -174,18 +184,18 @@ services/github/
 | `twitter-scraper` | Key-less X/Twitter scraper (anonymous GraphQL + fallbacks) |
 | `weather` | Weather aggregator over `weather-api` and `ims` |
 | `weather-api` | weatherapi.com |
-| `whatsapp` | WhatsApp Cloud API (Graph v20.0) + shared webhook helpers |
+| `whatsapp` | WhatsApp Cloud API (Graph v20.0) + shared webhook helpers, plus the linked-device client (collector, contacts, sender, voice notes) for the chatbot's WhatsApp digest |
 | `youtube` | YouTube transcripts + RSS |
 
 ## Shared Modules
 
-`src/shared/` holds business logic reused across bots: `ai/` (agents, tools, usage, utils), `calendar-events`, `coach`, `cooker`, `flight-traffic`, `friends`, `game-price-watcher`, `game-releases`, `hotel-watcher`, `map-service`, `meet-friends`, `polymarket-follower`, `reminders`, `social-follower`, `sports`, `spotify-follower`, `telegram-mini-app-auth`, `trainer`, `transfer-tracker`, `wolt`, `worldly`.
+`src/shared/` holds business logic reused across bots: `agenda-image`, `ai/` (agents, tools, usage, utils), `calendar-events`, `coach`, `cooker`, `flight-traffic`, `friends`, `game-price-watcher`, `game-releases`, `hotel-watcher`, `image-card`, `map-service`, `meet-friends`, `memories`, `polymarket-follower`, `rail-trip`, `reminders`, `social-follower`, `sports`, `spotify-follower`, `telegram-mini-app-auth`, `trainer`, `transfer-tracker`, `whatsapp-outbox`, `wolt`, `worldly`.
 
 ## AI Tools Structure
 
 ```
 shared/ai/
-├── tools/                             # All AI tools (27+ tool directories)
+├── tools/                             # All AI tools (30+ tool directories)
 │   ├── weather/
 │   │   └── weather.tool.ts
 │   ├── reminders/

@@ -74,6 +74,8 @@ export default defineConfig({
             { text: 'Coach', link: '/bots/coach' },
             { text: 'Earth', link: '/bots/earth' },
             { text: 'Learner', link: '/bots/learner' },
+            { text: 'MCP Server', link: '/bots/mcp' },
+            { text: 'Rail', link: '/bots/rail' },
             { text: 'Savings', link: '/bots/savings' },
             { text: 'Stickers', link: '/bots/stickers' },
             { text: 'Wolt', link: '/bots/wolt' },

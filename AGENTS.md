@@ -8,7 +8,7 @@ This file holds **conventions and workflow only**. Feature behaviour (what each 
 
 ## TL;DR for a fresh agent
 
-- **What this is:** Plain TypeScript (no framework) Node.js 24 app hosting **6 Telegram bots** + an Express HTTP server (Swagger, mini-app SPAs, webhooks). Built on grammY, LangGraph, MongoDB native driver.
+- **What this is:** Plain TypeScript (no framework) Node.js 24 app hosting **7 Telegram bots** + an Express HTTP server (Swagger, mini-app SPAs, webhooks). Built on grammY, LangGraph, MongoDB native driver.
 - **Entry point:** `src/index.ts` (not `main.ts`). Bots boot when `IS_PROD=true` or `LOCAL_ACTIVE_BOT_ID` matches.
 - **Local dev:** `LOCAL_ACTIVE_BOT_ID=<BOT_ID>` (UPPERCASE, e.g. `COACH`) in `.env`, then `npm run dev`.
 - **Telegram:** always `@services/telegram`. `@services/telegram-grammy` does NOT exist.
@@ -67,7 +67,7 @@ This file holds **conventions and workflow only**. Feature behaviour (what each 
 
 ## Tech Stack
 
-- **Plain TypeScript 5.9**, ES2022, **non-strict**; Node.js 24; Express 5; `node-cron`.
+- **Plain TypeScript 5.9**, ES2022, **strict** (`"strict": true`); Node.js 24; Express 5; `node-cron`.
 - **AI:** `langchain`, `@langchain/langgraph` (+ `@langchain/langgraph-checkpoint-mongodb`), `@langchain/openai`, `openai`.
 - **Data/bots:** `mongodb` (no ODM), `grammy` (+ `@grammyjs/hydrate`), `telegram` (MTProto client mode).
 - **Utils:** `date-fns` / `date-fns-tz` (default tz `Asia/Jerusalem`), `zod`.
@@ -137,6 +137,7 @@ src/services/{name}/
 | `WOLT` | `src/features/wolt/` | [wolt](docs/bots/wolt.md) |
 | `WORLDLY` | `src/features/worldly/` | [worldly](docs/bots/worldly.md); also serves the [Earth](docs/bots/earth.md) globe quiz mini app at `/earth/*` |
 | `LEARNER` | `src/features/learner/` | [learner](docs/bots/learner.md) |
+| `RAIL` | `src/features/rail/` | [rail](docs/bots/rail.md) |
 
 Token env var for each bot: `{ID}_TELEGRAM_BOT_TOKEN`.
 
@@ -147,6 +148,7 @@ Token env var for each bot: `{ID}_TELEGRAM_BOT_TOKEN`.
 | Savings | `/savings/*`, `/api/savings/*` | [savings](docs/bots/savings.md) |
 | Zika | `/zika/*` | [zika](docs/bots/zika.md) |
 | Claims | `/claims/*` | [claims](docs/bots/claims.md) |
+| MCP server | `POST /mcp` (only when `MCP_API_KEY` is set) | [mcp](docs/bots/mcp.md) |
 | Stickers (WhatsApp) | `GET/POST /whatsapp-webhook` | [stickers](docs/bots/stickers.md) |
 | Portfolio | `POST /portfolio/contact` | — |
 

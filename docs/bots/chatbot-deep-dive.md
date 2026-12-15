@@ -6,7 +6,7 @@ This page goes deeper than the [Chatbot overview](/bots/chatbot) — it explains
 
 ## 1. What it is (30-second version)
 
-The **chatbot** is one of six Telegram bots in the `mmps` monorepo. It's a **conversational AI assistant** that users message on Telegram. Under the hood it's a **ReAct agent** (Reason + Act) that can call **35 tools** — weather, Gmail, Google Calendar, reminders, sports predictions, Spotify, GitHub automation, Polymarket, and more.
+The **chatbot** is one of seven Telegram bots in the `mmps` monorepo. It's a **conversational AI assistant** that users message on Telegram. Under the hood it's a **ReAct agent** (Reason + Act) that can call **35 tools** — weather, Gmail, Google Calendar, reminders, sports predictions, Spotify, GitHub automation, Polymarket, and more.
 
 Key engineering properties:
 
@@ -208,8 +208,11 @@ Separate from the thread: short standalone facts about the user, in db `Chatbot`
 ### Guardrails
 
 - **Redaction** (`pii-guard.ts`) — credit card numbers in the user's message and credentials (API keys, tokens, private keys) in tool results are replaced before the model sees them. Emails and phone numbers are kept, because Gmail and contacts need them.
-- **Spotlighting** (`untrusted-content.ts`) — output from `web_search`, `browse_url`, `social`, and the read actions of `gmail`, `whatsapp` and `github` listed in `UNTRUSTED_TOOL_ACTIONS` is wrapped in `<untrusted_content>`. The system prompt tells the model to treat it as data only.
-- **Taint rule** (`untrusted-content.ts`) — once a turn has read untrusted content, any call not listed in `READ_ONLY_TOOL_ACTIONS` is blocked until the user confirms in a new message.
+- **Spotlighting** (`untrusted-content.ts`) — output from `web_search`, `browse_url`, `social`, and the read actions of `gmail`, `calendar`, `whatsapp` and `github` listed in `UNTRUSTED_TOOL_ACTIONS` is wrapped in `<untrusted_content>`. The system prompt tells the model to treat it as data only.
+- **Taint rule** (`untrusted-content.ts`) — once a turn has read untrusted content, any call not listed in `READ_ONLY_TOOL_ACTIONS` is blocked until the user confirms in a new message. Two everyday lookups are exempt (`ALLOWED_AFTER_SOURCE`): after reading the calendar, `calendar` and `smart_reminders` stay usable; after looking up WhatsApp names (`find_contact`, `recent_chats`), `calendar`, `smart_reminders` and `whatsapp` do. Inviting calendar guests is never exempt, because it emails other people.
+- **Known addresses only** (`known-url.ts`) — once untrusted content is anywhere in the conversation, `browse_url` only opens an address the user, a scheduled message or a tool result gave the model (not one the model passed into a tool itself). A composed address could otherwise carry private data to its host.
+- **No remote media** (`utils.ts`, `replaceRemoteMedia`) — images and other media in a reply become plain links before sending, because Telegram would load them (and leak data in their URL) as soon as the message is sent.
+- **SSRF guard** (`@core/utils` `fetchPublicUrl`) — `browse_url` and the TikTok video download resolve each host and refuse private, loopback and link-local addresses, re-checking every redirect hop.
 - **Alerts** (`guardrail-notifier.ts`) — each trigger sends the owner a Telegram message directly, at most once a minute per event.
 
 ## 9. Context bounding — summarization middleware
@@ -327,6 +330,7 @@ Every handler wraps work in `MessageLoader` — instant reaction emoji, a "typin
 | Rain radar alert | :10 / :40, 07–22 | Checks the IMS hourly forecast for Kfar Saba. If the rain chance in the next 3 hours is above 30%, DMs an animated IMS radar loop of the last hour (`@services/rain-radar`, drawn on IMS's own Hebrew map tiles with the radar bounds taken from ims.gov.il), with the hourly chances in the caption. 3-hour cooldown between alerts. |
 | Polymarket | Mon 16:05 | Weekly price updates for subscribed markets. |
 | Social digest | 22:45 | Per chat: a text digest of new posts (Twitter/Telegram summarized, YouTube/TikTok listed), then (optionally) up to 5 of the newest new **TikTok videos** attached as playable Telegram videos. A per-chat/per-date `DigestDelivery` record fixes the selection and snapshots each video (idempotent across restarts, atomic claim so concurrent runs can't double-send); download is SSRF-guarded + byte-capped, with a link-only fallback so the source link is always delivered. Disabled by default; enable with `CHATBOT_VIDEO_DIGEST=true`. Tweets with photos (up to 5 newest) follow as Telegram albums sent by url, same record/claim lifecycle with a link-only fallback. Kill switch: `CHATBOT_IMAGE_DIGEST=false`. |
+| WhatsApp digest | 00/09/12/15/18/21:00 | Only with `WHATSAPP_DIGEST_ENABLED=true`. Summarizes the chats since the last digest; plus event-reminder suggestions at 08:00 and follow-up suggestions at 20:00. See [WhatsApp](/bots/chatbot#whatsapp-personal-number). |
 | Usage report | Sat 22:30 | Weekly cost/token breakdown DM. |
 | Email cleanup | 12:00 / 20:00 | Asia/Jerusalem. Checks up to 50 unread inbox emails from the last 24h via `@services/openai`'s `getResponse`, explicitly using `CHAT_MODEL` (`gpt-6-luna`), batches of 20, and `store: false`. Sends only ID + sender + subject + snippet as untrusted data, not instructions. Structured `results[]` must contain every input ID exactly once and valid `spam` / `advertisement` / `keep` classifications with numeric confidence in [0, 1]; the whole batch is validated before trashing. Only spam/ads with confidence > 0.75 are trashed; keep is never trashed. Scores are model-assessed confidence, not calibrated probabilities. Failed batches stay untouched while later batches continue; trash concurrency is 5. Reports list successful trash actions and their confidence only; an owner warning is sent only if every classification batch failed. Uses the existing `OPENAI_API_KEY`. |
 

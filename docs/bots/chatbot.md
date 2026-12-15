@@ -16,7 +16,7 @@ For a full walkthrough of the AI internals — the LangGraph ReAct agent, MongoD
 - **Conversational AI** - Natural language understanding and generation
 - **Tool Integration** - 35 tools for extending capabilities
 - **Memory** - Durable conversation history persisted to MongoDB (LangGraph checkpointer), with automatic summarization to keep context bounded, plus long-term facts you can view and edit with `/memory`
-- **Guardrails** - Redacts secrets, treats third-party content as untrusted, and asks for confirmation before acting on it
+- **Guardrails** - Redacts secrets, treats third-party content as untrusted, asks for confirmation before acting on it, and won't open web addresses the model made up
 - **Observability** - Cross-bot token usage and cost are metered, logged, and persisted (90-day TTL), with a weekly summary
 - **Error Handling** - Graceful degradation and fallbacks
 
@@ -139,6 +139,24 @@ Tools (weather, reminders, etc.)
 - **Flight Traffic Alerts** - Hourly at :05, counts airborne aircraft over Israel and Iran (ADS-B via adsb.lol with an adsb.fi fallback, filtered to the Worldly border polygon), and DMs the owner once when traffic drops to 25% or less of the same-hour median of the last 14 days. It sends a second message when traffic is back to at least 50%. Nothing fires during the first 7 days of history or in hours whose typical count is below 8 (`schedulers/flight-traffic-check.ts`, `shared/flight-traffic/`)
 - **Weekly Usage Summary** - Saturdays at 22:30, DMs the owner the past week's cross-bot LLM cost/usage breakdown (per bot + per user, from `aggregateUsage`)
 - **Email Cleanup** - 12:00 and 20:00 (Asia/Jerusalem). Checks up to 50 unread inbox emails from the last 24h using OpenAI `gpt-6-luna` structured responses, in batches of 20. Sends only Gmail ID, sender, subject, and snippet, treating email fields as untrusted data rather than instructions; response storage is disabled (`store: false`). Moves only `spam` or `advertisement` results with confidence > 0.75 to Gmail Trash; `keep` results stay untouched at any confidence. Confidence is model-assessed, not a calibrated probability. Before any trash action, validates the entire batch schema and requires every input ID exactly once (no missing, duplicate, or unknown IDs). Failed batches remain untouched and later batches still run; Gmail trash calls are limited to 5 at a time. Silent unless something was successfully trashed (then a report with confidence scores), or every classification batch failed (then a warning DM). Uses the existing `OPENAI_API_KEY`; no new credentials.
+
+### WhatsApp (personal number)
+
+Off by default. With `WHATSAPP_DIGEST_ENABLED=true` the chatbot links to the owner's personal WhatsApp as a linked device (independent of the [Stickers](/bots/stickers) webhook) and adds:
+
+- **Digest** - at 00:00, 09:00, 12:00, 15:00, 18:00 and 21:00, a paged summary of the chats since the last digest, with voice notes transcribed. Each chat can carry a reason to write back, new lasting facts about the person (saved to `WhatsAppPersonFacts`) and something to ask about later (a follow-up). The digest may also add one idea the owner didn't think of; disliked ideas are remembered. Only saved contacts get suggestions, which skips businesses, one-time codes and strangers.
+- **Suggestions, not drafts** - suggestions name whom to write to: a **💬 Open chat** button opens the WhatsApp chat, time buttons set a reminder to write later (in 1 hour, 2 hours before the event, this morning, this evening, tomorrow), and **🔕 Don't suggest** mutes the contact. With several recipients the owner picks one first.
+  - **08:00** - for today's calendar events with other participants, suggests reminding them (the smallest matching WhatsApp group when there is one), with saved facts about them.
+  - **20:00** - follow-ups that are due ("ask Dana how the interview went"), skipped when today's chat shows it was already discussed.
+  - **Due reminders** - a reminder that is done by writing to someone gets an Open chat button.
+- **`whatsapp` tool** - find contacts and recent chats, search today's messages, list or delete saved facts, turn voice-note transcription on for one chat, and prepare a message. A prepared message is never sent by the agent: it arrives as a separate message with the exact text and **Send / Cancel** buttons, and only the owner's tap sends it.
+
+Message text is erased every night soon after midnight, so search only covers today. Collections (db `Chatbot`): `WhatsAppTranscript`, `WhatsAppDailyDigest`, `WhatsAppDigestViews`, `WhatsAppDislikedIdeas`, `WhatsAppContacts`, `WhatsAppDrafts`, `WhatsAppPersonFacts`, `WhatsAppNudges`, `WhatsAppFollowUps`.
+
+```bash
+WHATSAPP_DIGEST_ENABLED=true
+WHATSAPP_SESSION_ENCRYPTION_KEY=...   # openssl rand -base64 32; changing it makes the saved session unreadable
+```
 
 ### Memory & Context
 

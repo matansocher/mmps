@@ -114,7 +114,7 @@ describe('weatherTool', () => {
 - **Markets**: polymarket
 - **Dev tooling**: github
 
-Some tools are exported from `src/shared/ai/tools/` but not registered in the chatbot (rain-radar, rail-trip, and the google-maps-place / google-place-details tools in `maps/`).
+Some tools are exported from `src/shared/ai/tools/` but not registered in the chatbot (rain-radar, rail-trip, and the google-maps-place / google-place-details tools in `maps/`). The [Rail bot](/bots/rail) registers its own set (`israel_rail`, `light_rail`, `rail_trip`, `web_search`), and the [MCP server](/bots/mcp) exposes `calendar` and `smart_reminders`.
 
 ## GitHub Tool
 

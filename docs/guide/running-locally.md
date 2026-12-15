@@ -20,7 +20,7 @@ By default, all bots run in production mode. In development, run one bot at a ti
 LOCAL_ACTIVE_BOT_ID=CHATBOT npm run dev
 ```
 
-Available bot IDs: `CHATBOT`, `CHILLI`, `COACH`, `WOLT`, `WORLDLY`, `LEARNER`
+Available bot IDs: `CHATBOT`, `CHILLI`, `COACH`, `WOLT`, `WORLDLY`, `LEARNER`, `RAIL`
 
 ### Watch Mode for TypeScript Only
 

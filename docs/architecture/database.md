@@ -51,6 +51,7 @@ Databases are PascalCase and named in each module's `mongo/constants.ts` or `con
 - `Chatbot` - checkpoints and usage, plus the shared domains the chatbot tools use (reminders, calendar events, friends, trainer, cooker, followers, watchers, …)
 - `Coach`
 - `Learner`
+- `Rail`
 - `Savings`
 - `Whatsapp`
 - `Wolt`

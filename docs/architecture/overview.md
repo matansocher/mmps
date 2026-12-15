@@ -7,7 +7,7 @@ MMPS uses a **plain TypeScript architecture** with manual dependency injection a
 - **No frameworks** - Direct Node.js and TypeScript
 - **Manual DI** - Simple and explicit dependency injection
 - **Modular design** - Each bot is independent
-- **Type safety** - Full TypeScript with non-strict mode
+- **Type safety** - Full TypeScript with strict mode
 - **Tested** - Vitest 4.x for comprehensive testing
 
 ## Tech Stack
@@ -75,6 +75,7 @@ features/{bot-name}/
 4. **Wolt** - Restaurant notifications
 5. **Worldly** - Geography education
 6. **Learner** - Learning bites + mini-app
+7. **Rail** - Israel Rail and light rail trip planner
 
 ## Conditional Bot Loading
 
@@ -107,7 +108,7 @@ const initBot = async (config: { id: string }, init: () => Promise<void>): Promi
 await initBot(chatbotConfig, () => initChatbot(app));
 ```
 
-The web features (`initStickers`, `initSavings`, `initZika`) boot regardless of `LOCAL_ACTIVE_BOT_ID`, each in its own try/catch.
+The web features (`initStickers`, `initSavings`, `initZika`, `initClaims`, `initMcp`) boot regardless of `LOCAL_ACTIVE_BOT_ID`, each in its own try/catch.
 
 ## HTTP Surface
 
@@ -126,6 +127,7 @@ An Express server runs alongside the bots:
 | `POST /api/calendar-events/sync` | Calendar events sync (shared secret), registered by `initChatbot` |
 | `POST /portfolio/contact` | Portfolio site contact form (rate-limited) |
 | `GET/POST /whatsapp-webhook` | [Stickers](/bots/stickers) WhatsApp webhook |
+| `POST /mcp` | [MCP server](/bots/mcp): calendar and reminders tools (only when `MCP_API_KEY` is set) |
 
 Bots may register their own routes too (mini-app data endpoints, webhooks). `initStickers(app)` must run **before** the global `express.json()` because the webhook needs the raw body for its HMAC signature check.
 

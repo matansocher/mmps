@@ -4,7 +4,7 @@ layout: home
 hero:
   name: "MMPS"
   text: "Multi-Purpose Telegram Bots"
-  tagline: "A comprehensive TypeScript application hosting 6 AI-powered Telegram bots"
+  tagline: "A comprehensive TypeScript application hosting 7 Telegram bots"
   image:
     src: /logo.svg
     alt: MMPS
@@ -12,7 +12,7 @@ hero:
 features:
   - icon: 🤖
     title: AI-Powered Bots
-    details: 6 specialized Telegram bots powered by OpenAI and LangChain
+    details: 7 specialized Telegram bots powered by OpenAI and LangChain
   
   - icon: 📚
     title: Chatbot Assistant
@@ -24,7 +24,7 @@ features:
   
   - icon: 🌍
     title: Multi-Purpose
-    details: Language learning, course management, restaurant finder, geography education, and more
+    details: Learning bites, train trip planning, restaurant alerts, geography education, and more
   
   - icon: 🏗️
     title: Clean Architecture
@@ -40,7 +40,7 @@ features:
 
 - **[Getting Started](/guide/getting-started)** - Set up MMPS in 5 minutes
 - **[Architecture](/architecture/overview)** - Understand the system design
-- **[Available Bots](/bots/overview)** - Explore all 6 bots and their features
+- **[Available Bots](/bots/overview)** - Explore all 7 bots and their features
 - **[Contributing](/development/contributing)** - Help improve MMPS
 - **[Deployment](/deployment/production)** - Deploy to production
 
