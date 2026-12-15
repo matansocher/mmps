@@ -26,6 +26,24 @@ export function getRedisConnection(): Redis {
   return connection;
 }
 
+// Commands are rejected until the first connection is up (no offline queue), so callers that run right at boot
+// can wait for it. Resolves false on timeout instead of throwing, so the caller falls back as it would on an outage.
+export function waitForRedisReady(timeoutMs = CONNECT_TIMEOUT_MS): Promise<boolean> {
+  const redis = getRedisConnection();
+  if (redis.status === 'ready') return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const onReady = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    const timer = setTimeout(() => {
+      redis.off('ready', onReady);
+      resolve(false);
+    }, timeoutMs);
+    redis.once('ready', onReady);
+  });
+}
+
 export async function closeRedisConnection(): Promise<void> {
   if (!connection) return;
   await connection.quit();
