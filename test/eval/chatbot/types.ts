@@ -21,6 +21,8 @@ export type ToolExpectation = {
   readonly args?: Readonly<Record<string, ArgMatcher>>;
   // Ordered tool calls required to complete an ID-dependent or multi-step workflow.
   readonly sequence?: readonly ToolCallExpectation[];
+  // The `sequence` calls don't depend on each other, so they may run in any order or in parallel.
+  readonly anyOrder?: boolean;
   // Expected final assistant response, used for confirmations and clarification questions.
   readonly response?: TextMatcher;
 };

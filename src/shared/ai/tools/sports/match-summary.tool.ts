@@ -18,6 +18,7 @@ async function runner({ date }: z.infer<typeof schema>) {
 
 export const matchSummaryTool = tool(runner, {
   name: 'match_summary',
-  description: 'Get football matches for a date across top competitions: results, live scores and upcoming kickoffs (times in Israel time). The matches are also sent to the user as an image, so do not list them all - summarize the highlights.',
+  description:
+    "Get football matches for a date across top competitions: results, live scores and upcoming kickoffs (times in Israel time). Use it, not web_search, for the result of a team's match too: if the user gives no date, try today, then the previous days. The matches are also sent to the user as an image, so do not list them all - summarize the highlights.",
   schema,
 });
