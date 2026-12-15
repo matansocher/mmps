@@ -4,11 +4,17 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { ZodObject, ZodRawShape } from 'zod';
 import { getErrorMessage } from '@core/utils';
 import { calendarTool, reminderTool } from '@shared/ai/tools';
+import { upcomingBirthdaysTool, weeklyUsageTool } from './tools';
 
 // The chatbot's calendar description promises an auto-sent agenda image, which MCP clients don't get
 const CALENDAR_MCP_NOTE = '\n\nNote: in this context no agenda image is sent, so include the relevant events in your reply.';
 
-const MCP_TOOLS: readonly { readonly tool: StructuredTool; readonly extraDescription?: string }[] = [{ tool: calendarTool, extraDescription: CALENDAR_MCP_NOTE }, { tool: reminderTool }];
+const MCP_TOOLS: readonly { readonly tool: StructuredTool; readonly extraDescription?: string }[] = [
+  { tool: calendarTool, extraDescription: CALENDAR_MCP_NOTE },
+  { tool: reminderTool },
+  { tool: upcomingBirthdaysTool },
+  { tool: weeklyUsageTool },
+];
 
 function toText(result: unknown): string {
   return typeof result === 'string' ? result : JSON.stringify(result);
