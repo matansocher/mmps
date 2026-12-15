@@ -81,6 +81,40 @@ jobs:
           git -c credential.helper= -c credential.helper='!f() { test "$1" = get && echo username=heroku && echo "password=${HEROKU_API_KEY}"; }; f' \
             push --force "https://git.heroku.com/${HEROKU_APP_NAME}.git" "${DEPLOY_SHA}:refs/heads/main"
 
+      # A successful build doesn't mean the app booted: poll it until it answers
+      # several times in a row, so a crash on startup fails the job (and the alert).
+      - name: Verify app is up
+        run: |
+          APP_URL="$(jq -r '.web_url' /tmp/heroku-app.json)"
+          if [ -z "$APP_URL" ] || [ "$APP_URL" = "null" ]; then
+            echo "::error::Could not resolve the app URL from the Heroku API."
+            exit 1
+          fi
+
+          # Give the old dyno time to stop so we don't get a 200 from it.
+          sleep 20
+
+          required=3
+          streak=0
+          deadline=$((SECONDS + 180))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            code="$(curl --silent --output /dev/null --max-time 10 --write-out '%{http_code}' "$APP_URL" || true)"
+            echo "GET ${APP_URL} -> ${code}"
+            if [ "$code" = "200" ]; then
+              streak=$((streak + 1))
+              if [ "$streak" -ge "$required" ]; then
+                echo "App is up."
+                exit 0
+              fi
+            else
+              streak=0
+            fi
+            sleep 10
+          done
+
+          echo "::error::App did not respond with 200 ${required} times in a row within 3 minutes. It probably crashed on boot; check the Heroku logs."
+          exit 1
+
       - name: Record deployment
         if: always()
         env:
