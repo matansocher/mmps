@@ -1,9 +1,18 @@
 import { exit } from 'node:process';
+import { stopTelemetry } from '@core/telemetry';
 import { getErrorMessage } from '@core/utils';
 import { Logger } from './logger';
 
 let shuttingDown = false;
+let exiting = false;
 const HARD_TIMEOUT_MS = 10_000;
+
+// Telemetry stops last, so the logs above (including the crash error) reach Grafana before the process exits.
+const exitAfterFlush = (exitCode: number): void => {
+  if (exiting) return; // the hard timeout and a late close() must not both exit
+  exiting = true;
+  void stopTelemetry().finally(() => exit(exitCode));
+};
 
 const shutdown = (logger: Logger, reason: string, err: unknown, close: () => Promise<void>, exitCode: number) => {
   if (shuttingDown) return;
@@ -16,13 +25,13 @@ const shutdown = (logger: Logger, reason: string, err: unknown, close: () => Pro
 
   const timer = setTimeout(() => {
     logger.error(`Hard-exiting after timeout by '${reason}'!`);
-    exit(1);
+    exitAfterFlush(1);
   }, HARD_TIMEOUT_MS);
   timer.unref();
 
   close().finally(() => {
     clearTimeout(timer);
-    exit(exitCode);
+    exitAfterFlush(exitCode);
   });
 };
 

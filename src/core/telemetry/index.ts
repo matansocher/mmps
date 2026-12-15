@@ -1,1 +1,1 @@
-export { startTelemetry } from './otel';
+export { startTelemetry, stopTelemetry } from './otel';

@@ -6,6 +6,7 @@ import { isProd } from '@core/config';
 import { closeMongoConnections } from '@core/mongo';
 import { registerSwaggerRoutes } from '@core/openapi';
 import { closeRedisConnection } from '@core/services';
+import { stopTelemetry } from '@core/telemetry';
 import { getErrorMessage, gracefulShutdown, Logger } from '@core/utils';
 import { BOT_CONFIG as chatbotConfig, initChatbot, stopWhatsAppCollector } from '@features/chatbot';
 import { BOT_CONFIG as chilliConfig, initChilli } from '@features/chilli';
@@ -120,5 +121,5 @@ async function main() {
 
 main().catch((err) => {
   new Logger('bootstrap').error(`Fatal error during startup: ${getErrorMessage(err)}`);
-  process.exit(1);
+  void stopTelemetry().finally(() => process.exit(1));
 });

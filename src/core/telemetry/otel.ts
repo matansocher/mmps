@@ -11,6 +11,7 @@ import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic
 import { env } from 'node:process';
 
 let sdk: NodeSDK | null = null;
+const SHUTDOWN_TIMEOUT_MS = 3_000;
 
 export function buildAuthHeaders(): Record<string, string> | undefined {
   const { GRAFANA_OTLP_INSTANCE_ID, GRAFANA_OTLP_TOKEN } = env;
@@ -50,14 +51,23 @@ export function startTelemetry(): void {
   });
 
   sdk.start();
+}
 
-  const shutdown = async (): Promise<void> => {
-    try {
-      await sdk?.shutdown();
-    } catch {
-      // ignore shutdown errors — process is exiting anyway
-    }
-  };
-  process.once('SIGTERM', shutdown);
-  process.once('SIGINT', shutdown);
+// Sends any batched logs, traces and metrics. Waits at most `timeoutMs`, so a slow collector can't block exiting.
+export async function stopTelemetry(timeoutMs = SHUTDOWN_TIMEOUT_MS): Promise<void> {
+  const current = sdk;
+  if (!current) return;
+  sdk = null;
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, timeoutMs);
+  });
+  try {
+    await Promise.race([current.shutdown(), timeout]);
+  } catch {
+    // ignore export errors — the process is exiting anyway
+  } finally {
+    clearTimeout(timer);
+  }
 }
