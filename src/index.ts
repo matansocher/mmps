@@ -2,6 +2,7 @@ import axios from 'axios';
 import dotenv from 'dotenv';
 import express, { Request, Response } from 'express';
 import { env } from 'node:process';
+import sharp from 'sharp';
 import { isProd } from '@core/config';
 import { closeMongoConnections } from '@core/mongo';
 import { registerSwaggerRoutes } from '@core/openapi';
@@ -25,6 +26,7 @@ import { stopAllTelegramBots } from '@services/telegram';
 dotenv.config();
 
 axios.defaults.timeout = 30_000; // bound all outbound HTTP calls
+sharp.cache(false); // images are one-off renders; libvips' operation cache only holds memory the dyno can't spare
 
 async function main() {
   const app = express();
