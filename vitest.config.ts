@@ -8,10 +8,7 @@ export default defineConfig({
     include: [
       'src/**/*.spec.ts',
       'src/**/*.test.ts',
-      'apps/savings-web/src/**/*.spec.ts',
-      'apps/earth-web/src/**/*.spec.ts',
-      'apps/coach-web/src/**/*.spec.ts',
-      'apps/learner-web/src/**/*.spec.ts',
+      'apps/*/src/**/*.spec.ts',
       'test/eval/**/*.spec.ts',
     ],
     exclude: ['node_modules', 'test/integration'],
