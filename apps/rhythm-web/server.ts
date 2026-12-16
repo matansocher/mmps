@@ -13,6 +13,7 @@ import { createServer as vite } from 'vite';
 import { z } from 'zod';
 import { closeMongoConnections, createMongoConnection, getMongoCollection } from '../../src/core/mongo/mongo-connection';
 import { type Analysis, DEFAULTS, LEVELS, type Settings, type Song } from './src/types';
+import { downloadYoutube, youtubeId } from './youtube';
 
 const run = promisify(execFile);
 const root = join(homedir(), '.mmps-rhythm');
@@ -42,11 +43,13 @@ const formats = new Map([
   ['.wav', 'wav'],
   ['.flac', 'flac'],
   ['.m4a', 'mov'],
+  ['.mp4', 'mov'],
 ]);
 const media = (id: string) => join(root, `${id}.wav`);
 const chart = (id: string) => join(root, `${id}.json`);
 
-async function prepare(id: string, title: string, publish: (message: string) => void, data?: Buffer, format?: string) {
+type ImportSource = { readonly data: Buffer; readonly format: string } | { readonly videoId: string };
+async function prepare(id: string, title: string, publish: (message: string) => void, origin?: ImportSource) {
   const cached = await songs.findOne({ _id: id });
   if (cached?.drumCounts && existsSync(media(id)) && existsSync(chart(id))) return cached;
   const input = join(root, `${id}.input`);
@@ -54,9 +57,15 @@ async function prepare(id: string, title: string, publish: (message: string) => 
   const output = `${chart(id)}.pending`;
   try {
     const reuse = cached && existsSync(media(id));
-    if (!reuse && data && format) {
+    if (!reuse && origin) {
+      let format: string;
+      if ('videoId' in origin) {
+        ({ title, format } = await downloadYoutube(origin.videoId, input, publish));
+      } else {
+        format = origin.format;
+        await writeFile(input, origin.data);
+      }
       publish('Decoding audio');
-      await writeFile(input, data);
       await run('ffmpeg', [
         '-nostdin',
         '-v',
@@ -96,7 +105,7 @@ async function prepare(id: string, title: string, publish: (message: string) => 
     if (LEVELS.some((level) => counts[level] < 2)) throw new Error('No clear beats found. Try another track.');
     if (!reuse) await rename(audio, media(id));
     await rename(output, chart(id));
-    const song = { _id: id, title, bpm, seconds, counts, drumCounts, drumBest: cached?.drumBest ?? {}, best: cached?.best ?? {} };
+    const song = { _id: id, title: cached?.title ?? title, bpm, seconds, counts, drumCounts, drumBest: cached?.drumBest ?? {}, best: cached?.best ?? {} };
     await songs.replaceOne({ _id: id }, song, { upsert: true });
     return song;
   } finally {
@@ -116,16 +125,31 @@ app.get('/api/library', async (_, res) => {
   res.json({ songs: await songs.find().toArray(), settings: prefs?.settings ?? DEFAULTS });
 });
 let importing = false;
-app.post('/api/import', express.raw({ type: 'application/octet-stream', limit: '120mb' }), async (req, res) => {
-  const name = z.string().max(255).parse(req.query.name);
-  const format = formats.get(extname(name).toLowerCase());
-  if (!format || !Buffer.isBuffer(req.body)) return res.status(400).send('Choose an MP3, WAV, FLAC or M4A file.');
+app.post('/api/import', express.json({ limit: '8kb' }), express.raw({ type: 'application/octet-stream', limit: '120mb' }), async (req, res) => {
+  let source: ImportSource;
+  let title: string;
+  if (req.is('application/json')) {
+    const parsed = z.object({ url: z.string().max(2048), authorized: z.literal(true) }).safeParse(req.body);
+    if (!parsed.success) return res.status(400).send('Confirm that you have permission to import this video.');
+    const videoId = youtubeId(parsed.data.url);
+    if (!videoId) return res.status(400).send('Paste a link to one YouTube video, not a channel or playlist.');
+    source = { videoId };
+    title = videoId;
+  } else {
+    const name = z.string().max(255).parse(req.query.name);
+    const format = formats.get(extname(name).toLowerCase());
+    if (!format || !Buffer.isBuffer(req.body)) return res.status(400).send('Choose an MP3, WAV, FLAC, M4A or MP4 file.');
+    source = { data: req.body, format };
+    title = name.slice(0, -extname(name).length);
+  }
   if (importing) return res.status(409).send('Another track is being analyzed. Try again shortly.');
   importing = true;
   res.type('application/x-ndjson');
   try {
-    const id = createHash('sha256').update(req.body).digest('hex');
-    const song = await prepare(id, name.slice(0, -extname(name).length), (message) => res.write(JSON.stringify({ message }) + '\n'), req.body, format);
+    const id = createHash('sha256')
+      .update('videoId' in source ? `youtube:${source.videoId}` : source.data)
+      .digest('hex');
+    const song = await prepare(id, title, (message) => res.write(JSON.stringify({ message }) + '\n'), source);
     res.end(JSON.stringify({ song }) + '\n');
   } catch (error) {
     console.error(error);

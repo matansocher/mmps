@@ -44,6 +44,8 @@ function App() {
   const [instrument, selectInstrument] = useState<Instrument>('Drums');
   const drums = instrument === 'Drums';
   const [dragging, drag] = useState(false);
+  const [link, setLink] = useState('');
+  const [authorized, authorize] = useState(false);
   const [level, choose] = useState<Level>('Easy');
   const [editing, edit] = useState(false);
   const [practice, train] = useState(false);
@@ -78,13 +80,17 @@ function App() {
   function update(track: Song) {
     setSongs((list) => [track, ...list.filter((s) => s._id !== track._id)]);
   }
-  async function upload(file: File) {
+  async function upload(file?: File) {
     if (busy) return;
     fail('');
-    status('Reading file');
+    status(file ? 'Reading file' : 'Checking YouTube link');
     try {
-      if (file.size > 120 * 1024 ** 2) throw new Error('Choose a file smaller than 120 MB.');
-      const response = await fetch(`/api/import?name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+      if (file && file.size > 120 * 1024 ** 2) throw new Error('Choose a file smaller than 120 MB.');
+      const response = await fetch(file ? `/api/import?name=${encodeURIComponent(file.name)}` : '/api/import', {
+        method: 'POST',
+        headers: { 'Content-Type': file ? 'application/octet-stream' : 'application/json' },
+        body: file ?? JSON.stringify({ url: link.trim(), authorized }),
+      });
       if (!response.ok) throw new Error(await response.text());
       const stream = response.body!.getReader();
       const decoder = new TextDecoder();
@@ -98,6 +104,10 @@ function App() {
           const item = JSON.parse(line);
           if (item.error) throw new Error(item.error);
           if (item.song) {
+            if (!file) {
+              setLink('');
+              authorize(false);
+            }
             update(item.song);
             pick(item.song);
             return;
@@ -202,7 +212,7 @@ function App() {
                 type="file"
                 aria-label="Import song"
                 disabled={!!busy}
-                accept=".mp3,.wav,.flac,.m4a"
+                accept=".mp3,.wav,.flac,.m4a,.mp4"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) void upload(file);
@@ -212,8 +222,40 @@ function App() {
             </label>
           </div>
           <div className={`drop ${dragging ? 'dragging' : ''}`}>
-            Drop an MP3, WAV, FLAC or M4A here.<small>Up to 120 MB · Stays on this computer</small>
+            Drop an MP3, WAV, FLAC, M4A or MP4 here.<small>Up to 120 MB · Stays on this computer</small>
           </div>
+          <form
+            className="youtube"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void upload();
+            }}
+          >
+            <label htmlFor="video">YouTube link</label>
+            <div>
+              <input
+                id="video"
+                type="url"
+                required
+                maxLength={2048}
+                placeholder="https://youtu.be/…"
+                value={link}
+                disabled={!!busy}
+                onChange={(e) => {
+                  setLink(e.target.value);
+                  authorize(false);
+                  fail('');
+                }}
+              />
+              <button disabled={!!busy || !link.trim() || !authorized}>Import</button>
+            </div>
+            {link.trim() && (
+              <label className="permission">
+                <input type="checkbox" required checked={authorized} disabled={!!busy} onChange={(e) => authorize(e.target.checked)} />
+                <span>I have permission from YouTube and the rights holder to download and process this video.</span>
+              </label>
+            )}
+          </form>
           <div role="status">{busy}</div>
           {error && <p role="alert">{error}</p>}
           <div className="songs">

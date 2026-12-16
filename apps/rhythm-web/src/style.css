@@ -161,6 +161,43 @@ button[aria-pressed='true'] {
   color: var(--cream);
   background: #38251f;
 }
+.youtube {
+  margin-bottom: 22px;
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+.youtube > div,
+.permission {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.youtube input[type='url'] {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #646975;
+  border-radius: 7px;
+  padding: 10px;
+  background: var(--ink);
+  font-weight: 400;
+}
+.youtube input::placeholder,
+.permission {
+  color: var(--dim);
+}
+.permission {
+  align-items: flex-start;
+  font-size: 0.82rem;
+  font-weight: 400;
+  cursor: pointer;
+}
+.youtube button:disabled {
+  cursor: not-allowed;
+}
+.youtube button:enabled {
+  background: var(--orange);
+  color: var(--ink);
+}
 .keys .kit {
   gap: clamp(7px, 1vw, 16px);
 }
