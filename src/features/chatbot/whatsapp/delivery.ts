@@ -84,8 +84,9 @@ async function getCalendar(now: Date): Promise<CalendarEntry[]> {
   }
 }
 
-async function withoutMuted<T extends { readonly contactId: string }>(items: readonly T[] = []): Promise<T[]> {
-  return (await Promise.all(items.map(async (item) => ((await getWhatsAppContact(item.contactId))?.muted ? [] : [item])))).flat();
+// Suggestions are opt-in per chat: the owner turns them on through the chatbot.
+async function onlySuggested<T extends { readonly contactId: string }>(items: readonly T[] = []): Promise<T[]> {
+  return (await Promise.all(items.map(async (item) => ((await getWhatsAppContact(item.contactId))?.suggestMessages ? [item] : [])))).flat();
 }
 
 // Only people the owner saved, which skips businesses, one-time codes and strangers.
@@ -93,9 +94,9 @@ async function withoutStrangers<T extends { readonly contactId: string }>(items:
   return (await Promise.all(items.map(async (item) => (item.contactId.endsWith('@g.us') || (await getWhatsAppContact(item.contactId))?.savedName ? [item] : [])))).flat();
 }
 
-// Drops suggestions for muted contacts and strangers, and follow-ups the owner already asked for.
+// Keeps suggestions only for chats the owner turned them on for, never strangers, and drops follow-ups the owner already asked for.
 async function withoutUnwanted(page: BriefingPage): Promise<BriefingPage> {
-  const [messages, facts, candidates] = await Promise.all([withoutMuted(await withoutStrangers(page.messages)), withoutMuted(page.facts), withoutMuted(page.followUps)]);
+  const [messages, facts, candidates] = await Promise.all([onlySuggested(await withoutStrangers(page.messages)), onlySuggested(page.facts), onlySuggested(page.followUps)]);
   const followUps = await Promise.all(candidates.map(async (item) => ((await hasWhatsAppFollowUp(item.contactId, item.date)) ? [] : [item])));
   return { ...page, messages, facts, followUps: followUps.flat() };
 }
@@ -133,7 +134,7 @@ async function build(job: DigestJob, until: Date) {
       briefing.map(async ({ chats, ...content }) => {
         const page = await withoutUnwanted(content);
         const idea = !job.hasIdea ? await findIdea(chats, page, calendar, now) : undefined;
-        const [allowed] = idea?.kind === 'message' ? await withoutMuted([idea]) : [idea];
+        const [allowed] = idea?.kind === 'message' ? await onlySuggested([idea]) : [idea];
         return { ...page, ...(allowed && { idea: allowed }) };
       }),
     );

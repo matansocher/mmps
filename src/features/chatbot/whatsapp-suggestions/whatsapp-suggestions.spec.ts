@@ -75,6 +75,7 @@ describe('suggestEventMessages()', () => {
   beforeEach(() => {
     vi.mocked(listEvents).mockResolvedValue([{ summary: 'Dinner', start: { dateTime: '2026-12-14T20:00:00+02:00' }, end: {} }]);
     vi.mocked(listLinkedGroups).mockResolvedValue([group('Friends', 'Dana', 'Yossi')]);
+    vi.mocked(getWhatsAppContact).mockResolvedValue({ ...contact('Friends'), suggestMessages: true });
   });
 
   it('should suggest the shared group instead of each person', async () => {
@@ -111,9 +112,9 @@ describe('suggestEventMessages()', () => {
     expect(sendMessage).not.toHaveBeenCalled();
   });
 
-  it('should respect a muted group', async () => {
+  it('should skip a group the owner did not turn suggestions on for', async () => {
     plan('Dana', 'Yossi');
-    vi.mocked(getWhatsAppContact).mockResolvedValue({ ...contact('Friends'), muted: true });
+    vi.mocked(getWhatsAppContact).mockResolvedValue(contact('Friends'));
     await suggestEventMessages(bot, recorder, NOW);
     expect(sendMessage).not.toHaveBeenCalled();
   });
@@ -206,6 +207,7 @@ describe('suggestFollowUps()', () => {
     vi.mocked(getDueWhatsAppFollowUps).mockResolvedValue([{ _id: new ObjectId(), recipient, event: 'ראיון עבודה', date: '2026-12-15', done: false, expiresAt: evening }]);
     vi.mocked(getTodayDirectMessages).mockResolvedValue([said(recipient.chatId, 'mine'), said('other@s.whatsapp.net', 'private')]);
     vi.mocked(claimWhatsAppFollowUp).mockResolvedValue(true);
+    vi.mocked(getWhatsAppContact).mockResolvedValue({ ...contact('Yossi'), suggestMessages: true });
   });
 
   it('should suggest writing on the day itself, reading only that chat', async () => {
@@ -225,10 +227,10 @@ describe('suggestFollowUps()', () => {
     expect(sendMessage).not.toHaveBeenCalled();
   });
 
-  it('should keep it for the next evening when the model fails, and skip muted contacts', async () => {
+  it('should keep it for the next evening when the model fails, and skip contacts without suggestions', async () => {
     vi.mocked(getResponse).mockRejectedValue(new Error('down'));
     await suggestFollowUps(bot, recorder, evening);
-    vi.mocked(getWhatsAppContact).mockResolvedValue({ ...contact('Yossi'), muted: true });
+    vi.mocked(getWhatsAppContact).mockResolvedValue(contact('Yossi'));
     await suggestFollowUps(bot, recorder, evening);
     expect(getResponse).toHaveBeenCalledOnce();
     expect(claimWhatsAppFollowUp).not.toHaveBeenCalled();

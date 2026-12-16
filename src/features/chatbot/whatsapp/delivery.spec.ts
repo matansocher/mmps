@@ -104,22 +104,22 @@ describe('WhatsApp digest outbox', () => {
     expect(readBatch).toHaveBeenCalledWith(day, now);
     expect(eraseDigestedBefore).toHaveBeenCalledExactlyOnceWith(day);
   });
-  it('passes earlier messages to the briefing and suggests writing only to saved people who are not muted', async () => {
+  it('passes earlier messages to the briefing and suggests writing only in saved chats the owner turned suggestions on for', async () => {
     const message = (contactId: string, time: string, text: string) => ({
       ...{ _id: text, day, done: false, expiresAt: new Date(), chatId: `${contactId}@lid`, contactId, chatName: contactId, sender: contactId, fromOwner: false, messageId: text },
       ...{ text, sentAt: new Date(`${day}T${time}Z`) },
     });
     job = { ...job, state: 'idle', pages: undefined, page: undefined, ids: undefined };
-    vi.mocked(readBatch).mockResolvedValueOnce([message('dana', '10:10:00', 'yes'), message('dana', '10:20:00', 'when?'), message('muted', '10:30:00', 'hi'), message('stranger', '10:40:00', 'sale')]);
+    vi.mocked(readBatch).mockResolvedValueOnce([message('dana', '10:10:00', 'yes'), message('dana', '10:20:00', 'when?'), message('off', '10:30:00', 'hi'), message('stranger', '10:40:00', 'sale')]);
     vi.mocked(getDigestedMessages).mockResolvedValue([message('dana', '09:50:00', 'dinner?')]);
-    vi.mocked(getWhatsAppContact).mockImplementation(async (id) => ({ _id: id, muted: id === 'muted', updatedAt: new Date(), ...(id !== 'stranger' && { savedName: id }) }));
+    vi.mocked(getWhatsAppContact).mockImplementation(async (id) => ({ _id: id, suggestMessages: id !== 'off', updatedAt: new Date(), ...(id !== 'stranger' && { savedName: id }) }));
     const suggestion = (contactId: string) => ({ contactId, name: contactId, about: 'x' });
     vi.mocked(buildBriefing).mockResolvedValue([
-      { text: '', actions: [], recaps: ['recap'], messages: [suggestion('dana'), suggestion('muted'), suggestion('stranger'), suggestion('1@g.us')], chats: [] },
+      { text: '', actions: [], recaps: ['recap'], messages: [suggestion('dana'), suggestion('off'), suggestion('stranger'), suggestion('1@g.us')], chats: [] },
     ]);
     views.findOneAndUpdate.mockImplementation(async (_, update) => update.$setOnInsert);
     await sendPendingWhatsAppDigests(bot);
-    expect(getDigestedMessages).toHaveBeenCalledWith(day, ['dana@lid', 'dana', 'muted@lid', 'muted', 'stranger@lid', 'stranger']);
+    expect(getDigestedMessages).toHaveBeenCalledWith(day, ['dana@lid', 'dana', 'off@lid', 'off', 'stranger@lid', 'stranger']);
     expect(vi.mocked(buildBriefing).mock.calls[0][6]?.get('dana')).toContain('dinner?');
     expect(views.findOneAndUpdate.mock.calls[0][1].$setOnInsert.messages).toEqual([suggestion('dana'), suggestion('1@g.us')]);
     expect(markBatchDigested).toHaveBeenCalledWith(['yes', 'when?', 'hi', 'sale']);

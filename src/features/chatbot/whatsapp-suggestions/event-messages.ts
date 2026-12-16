@@ -107,7 +107,7 @@ export async function suggestEventMessages(bot: Bot, recorder: ProactiveRecorder
       const reason = `📅 ${eventTime(event)} · ${title}\n${await describeFacts(participants)}Remind them on WhatsApp?`;
       const details = { about: event.start.dateTime ? `${title} (${eventTime(event)})` : title, ...(event.start.dateTime && { deadline: new Date(event.start.dateTime) }) };
       if (group) {
-        if ((await getWhatsAppContact(group.chatId))?.muted) continue;
+        if (!(await getWhatsAppContact(group.chatId))?.suggestMessages) continue;
         await sendSuggestion(bot, recorder, reason, [{ recipient: toRecipient({ _id: group.chatId, savedName: group.name }), ...details }]);
       } else {
         await sendSuggestion(
