@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { Game, type Session } from './game';
 import { Controls } from './settings';
 import { COLORS } from './stage';
-import { clock, DEFAULTS, type Instrument, KIT, label, laneCount, LEVELS, type Level, type Settings, type Song } from './types';
+import { clock, DEFAULTS, type Instrument, KIT, label, laneCount, LEVELS, type Level, type Settings, type Song, visibleLanes } from './types';
 import './style.css';
 
 async function request(path: string, value?: unknown) {
@@ -43,9 +43,6 @@ function App() {
   const [settings, configure] = useState<Settings>(DEFAULTS);
   const [instrument, selectInstrument] = useState<Instrument>('Drums');
   const drums = instrument === 'Drums';
-  const [dragging, drag] = useState(false);
-  const [link, setLink] = useState('');
-  const [authorized, authorize] = useState(false);
   const [level, choose] = useState<Level>('Easy');
   const [editing, edit] = useState(false);
   const [practice, train] = useState(false);
@@ -79,47 +76,6 @@ function App() {
   }, []);
   function update(track: Song) {
     setSongs((list) => [track, ...list.filter((s) => s._id !== track._id)]);
-  }
-  async function upload(file?: File) {
-    if (busy) return;
-    fail('');
-    status(file ? 'Reading file' : 'Checking YouTube link');
-    try {
-      if (file && file.size > 120 * 1024 ** 2) throw new Error('Choose a file smaller than 120 MB.');
-      const response = await fetch(file ? `/api/import?name=${encodeURIComponent(file.name)}` : '/api/import', {
-        method: 'POST',
-        headers: { 'Content-Type': file ? 'application/octet-stream' : 'application/json' },
-        body: file ?? JSON.stringify({ url: link.trim(), authorized }),
-      });
-      if (!response.ok) throw new Error(await response.text());
-      const stream = response.body!.getReader();
-      const decoder = new TextDecoder();
-      let pending = '';
-      while (true) {
-        const { done, value } = await stream.read();
-        if (done) throw new Error('Import interrupted. Please retry.');
-        const lines = (pending + decoder.decode(value, { stream: true })).split('\n');
-        pending = lines.pop()!;
-        for (const line of lines) {
-          const item = JSON.parse(line);
-          if (item.error) throw new Error(item.error);
-          if (item.song) {
-            if (!file) {
-              setLink('');
-              authorize(false);
-            }
-            update(item.song);
-            pick(item.song);
-            return;
-          }
-          status(item.message);
-        }
-      }
-    } catch (e) {
-      fail(String(e));
-    } finally {
-      status('');
-    }
   }
   async function launch() {
     if (!song || busy) return;
@@ -163,22 +119,7 @@ function App() {
       />
     );
   return (
-    <main
-      className="library"
-      onDragOver={(e) => {
-        e.preventDefault();
-        drag(true);
-      }}
-      onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) drag(false);
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        drag(false);
-        const file = e.dataTransfer.files[0];
-        if (file) void upload(file);
-      }}
-    >
+    <main className="library">
       <header>
         <div className="brand">
           <svg viewBox="0 0 64 48" aria-hidden="true">
@@ -204,58 +145,7 @@ function App() {
       </header>
       <div className="layout">
         <aside>
-          <div className="row">
-            <h2>Library</h2>
-            <label className="import">
-              Import song
-              <input
-                type="file"
-                aria-label="Import song"
-                disabled={!!busy}
-                accept=".mp3,.wav,.flac,.m4a,.mp4"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) void upload(file);
-                  e.target.value = '';
-                }}
-              />
-            </label>
-          </div>
-          <div className={`drop ${dragging ? 'dragging' : ''}`}>
-            Drop an MP3, WAV, FLAC, M4A or MP4 here.<small>Up to 120 MB · Stays on this computer</small>
-          </div>
-          <form
-            className="youtube"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void upload();
-            }}
-          >
-            <label htmlFor="video">YouTube link</label>
-            <div>
-              <input
-                id="video"
-                type="url"
-                required
-                maxLength={2048}
-                placeholder="https://youtu.be/…"
-                value={link}
-                disabled={!!busy}
-                onChange={(e) => {
-                  setLink(e.target.value);
-                  authorize(false);
-                  fail('');
-                }}
-              />
-              <button disabled={!!busy || !link.trim() || !authorized}>Import</button>
-            </div>
-            {link.trim() && (
-              <label className="permission">
-                <input type="checkbox" required checked={authorized} disabled={!!busy} onChange={(e) => authorize(e.target.checked)} />
-                <span>I have permission from YouTube and the rights holder to download and process this video.</span>
-              </label>
-            )}
-          </form>
+          <h2>Library</h2>
           <div role="status">{busy}</div>
           {error && <p role="alert">{error}</p>}
           <div className="songs">
@@ -292,9 +182,9 @@ function App() {
             </div>
             <div className="row keys">
               <div className={drums ? 'kit' : 'frets'}>
-                {settings.keys.slice(0, laneCount(level)).map((key, i) => (
-                  <span key={key}>
-                    <kbd style={{ color: COLORS[i] }}>{label(key)}</kbd>
+                {visibleLanes(laneCount(level)).map((i) => (
+                  <span key={i}>
+                    <kbd style={{ color: COLORS[i] }}>{label(settings.keys[i])}</kbd>
                     {drums && <small>{KIT[i]}</small>}
                   </span>
                 ))}

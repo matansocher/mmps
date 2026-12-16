@@ -25,6 +25,7 @@ export const DEFAULTS: Settings = { keys: ['b', 'v', 'c', 'x', 'z', ' '], strum:
 export const label = (key: string) => (key === ' ' ? 'Space' : key.toUpperCase());
 export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export const laneCount = (level: Level) => Math.min(5, LEVELS.indexOf(level) + 3);
+export const visibleLanes = (count: number) => Array.from({ length: count }, (_, i) => count - 1 - i);
 export function physicalKey(event: Pick<KeyboardEvent, 'key' | 'code'>) {
   if (/^(Key[A-Z]|Digit[0-9])$/.test(event.code)) return event.code.slice(-1).toLowerCase();
   return event.key.toLowerCase();

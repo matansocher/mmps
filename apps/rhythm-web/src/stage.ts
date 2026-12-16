@@ -34,7 +34,8 @@ export function stage(canvas: HTMLCanvasElement, keys: string[], beats: number[]
     const size = Math.min(w * 0.86, h * 1.1, lanes * (drums ? 185 : 160));
     const top = drums ? 0.32 : 0.115;
     const half = (y: number) => size * (top + ((0.5 - top) * (y - horizon)) / (target - horizon));
-    const x = (i: number, y: number) => half(y) * ((i * 2) / lanes - 1);
+    // Lane zero sits under the left index finger, on the right.
+    const x = (i: number, y: number) => half(y) * (1 - (i * 2) / lanes);
     const yAt = (t: number) => {
       const f = (t - time) / (1.72 * Math.sqrt(speed));
       return horizon + ((target - horizon) * (1 - f)) / (1 + (drums ? 0.32 : 0.93) * f);
@@ -83,7 +84,7 @@ export function stage(canvas: HTMLCanvasElement, keys: string[], beats: number[]
     for (let i = 0; i < lanes; i++) {
       const color = COLORS[i];
       const gap = drums ? 4 : 0;
-      const track = (fill: string) => shape(fill, x(i, horizon) + gap, horizon, x(i + 1, horizon) - gap, horizon, x(i + 1, bottom) - gap, bottom, x(i, bottom) + gap, bottom);
+      const track = (fill: string) => shape(fill, x(i, horizon) - gap, horizon, x(i + 1, horizon) + gap, horizon, x(i + 1, bottom) + gap, bottom, x(i, bottom) - gap, bottom);
       track(drums ? '#11141dec' : i % 2 ? '#38252a' : '#432c2d');
       if (drums) track(color + '10');
       if (run.down.has(i)) track(color + '36');

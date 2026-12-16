@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { tone } from './audio';
 import { COLORS } from './stage';
-import { DEFAULTS, KIT, label, physicalKey, type Settings } from './types';
+import { DEFAULTS, KIT, label, physicalKey, type Settings, visibleLanes } from './types';
 
 export function Controls({ drums, initial, close, save }: { readonly drums: boolean; readonly initial: Settings; readonly close: () => void; readonly save: (s: Settings) => Promise<void> }) {
   const [s, set] = useState(initial);
@@ -100,12 +100,14 @@ export function Controls({ drums, initial, close, save }: { readonly drums: bool
             : 'Tap keys together for chords. Hold long notes to the end.'}
       </p>
       <div className="bindings">
-        {s.keys.slice(0, drums ? 5 : 6).map((key, i) => (
-          <button key={i} onClick={() => bind(i)} style={{ color: COLORS[i] ?? 'inherit' }}>
-            {drums ? KIT[i] : i === 5 ? 'Strum' : `Lane ${i + 1}`}
-            <b>{binding === i ? '…' : label(key)}</b>
-          </button>
-        ))}
+        {visibleLanes(5)
+          .concat(drums ? [] : [5])
+          .map((i) => (
+            <button key={i} onClick={() => bind(i)} style={{ color: COLORS[i] ?? 'inherit' }}>
+              {drums ? KIT[i] : i === 5 ? 'Strum' : `Lane ${i + 1}`}
+              <b>{binding === i ? '…' : label(s.keys[i])}</b>
+            </button>
+          ))}
       </div>
       <p>{binding === -1 ? 'Select a key to change it.' : 'Press a letter, number or Space. Esc cancels.'}</p>
       {(['music', 'effects', 'offset'] as const).map((field) => (
