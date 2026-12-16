@@ -1,4 +1,5 @@
-import { diag, DiagConsoleLogger, DiagLogLevel } from '@opentelemetry/api';
+import { diag, DiagConsoleLogger, DiagLogLevel, metrics } from '@opentelemetry/api';
+import type { Meter } from '@opentelemetry/api';
 import { getNodeAutoInstrumentations } from '@opentelemetry/auto-instrumentations-node';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
@@ -8,7 +9,7 @@ import { BatchLogRecordProcessor } from '@opentelemetry/sdk-logs';
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic-conventions';
-import { env } from 'node:process';
+import { env, memoryUsage } from 'node:process';
 
 let sdk: NodeSDK | null = null;
 const SHUTDOWN_TIMEOUT_MS = 3_000;
@@ -18,6 +19,11 @@ export function buildAuthHeaders(): Record<string, string> | undefined {
   if (!GRAFANA_OTLP_INSTANCE_ID || !GRAFANA_OTLP_TOKEN) return undefined;
   const credentials = Buffer.from(`${GRAFANA_OTLP_INSTANCE_ID}:${GRAFANA_OTLP_TOKEN}`).toString('base64');
   return { Authorization: `Basic ${credentials}` }; // built in code to avoid fragile OTEL_EXPORTER_OTLP_HEADERS parsing
+}
+
+// Total process memory (RSS): what Heroku compares against the dyno quota. The runtime metrics only cover the V8 heap.
+export function registerProcessMemoryGauge(meter: Meter): void {
+  meter.createObservableGauge('process.memory.usage', { unit: 'By', description: 'Resident set size of the process' }).addCallback((result) => result.observe(memoryUsage.rss()));
 }
 
 export function startTelemetry(): void {
@@ -51,6 +57,7 @@ export function startTelemetry(): void {
   });
 
   sdk.start();
+  registerProcessMemoryGauge(metrics.getMeter('mmps'));
 }
 
 // Sends any batched logs, traces and metrics. Waits at most `timeoutMs`, so a slow collector can't block exiting.
