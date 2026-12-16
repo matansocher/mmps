@@ -1,0 +1,27 @@
+export const LEVELS = ['Easy', 'Medium', 'Hard', 'Expert'] as const;
+export type Level = (typeof LEVELS)[number];
+export type Note = { readonly time: number; readonly lanes: number[]; readonly duration: number };
+export type Analysis = { readonly beats: number[]; readonly charts: Record<Level, Note[]>; readonly bpm: number };
+export type Song = {
+  readonly _id: string;
+  readonly title: string;
+  readonly seconds: number;
+  readonly bpm: number;
+  readonly counts: Record<Level, number>;
+  readonly best: Partial<Record<Level, number>>;
+};
+export type Settings = {
+  readonly keys: string[];
+  readonly strum: boolean;
+  readonly offset: number;
+  readonly music: number;
+  readonly effects: number;
+};
+export const DEFAULTS: Settings = { keys: ['d', 'f', 'j', 'k', 'l', ' '], strum: false, offset: 0, music: 80, effects: 45 };
+export const label = (key: string) => (key === ' ' ? 'Space' : key.toUpperCase());
+export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+export const laneCount = (level: Level) => Math.min(5, LEVELS.indexOf(level) + 3);
+export function physicalKey(event: Pick<KeyboardEvent, 'key' | 'code'>) {
+  if (/^(Key[A-Z]|Digit[0-9])$/.test(event.code)) return event.code.slice(-1).toLowerCase();
+  return event.key.toLowerCase();
+}

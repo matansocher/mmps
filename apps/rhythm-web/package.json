@@ -1,0 +1,22 @@
+{
+  "name": "@mmps/rhythm-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx server.ts",
+    "build": "tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.4",
+    "mongodb-memory-server-core": "^11.0.0",
+    "typescript": "~6.0.2",
+    "vite": "^8.2.2"
+  }
+}
