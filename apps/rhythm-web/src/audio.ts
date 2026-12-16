@@ -23,6 +23,19 @@ export function cue(ctx: AudioContext, volume: number, grade: number) {
   }
 }
 
+export function pianoHit(ctx: AudioContext, volume: number, pitches: number[], speed: number, duration: number) {
+  if (!volume) return;
+  const level = (volume * 0.0012) / Math.sqrt(pitches.length);
+  const now = ctx.currentTime;
+  for (const pitch of pitches) {
+    const hz = 440 * 2 ** ((pitch - 69) / 12) * speed;
+    tone(ctx, hz, level, Math.min(1.6, 0.58 + duration / speed), now);
+    tone(ctx, hz * 2.002, level * 0.44, 0.36, now);
+    tone(ctx, hz * 3.008, level * 0.21, 0.19, now);
+    tone(ctx, hz * 5.03, level * 0.09, 0.055, now);
+  }
+}
+
 export function drumKit(ctx: AudioContext, volume: number) {
   const noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.45), ctx.sampleRate);
   const samples = noise.getChannelData(0);

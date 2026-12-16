@@ -59,7 +59,7 @@ def features(path):
             brightness = np.sum(drums * frequencies, axis=1) / (drums.sum(axis=1) + 1e-8)
             # Keep separate attacks for kick, snare, hat, tom and cymbal.
             bands = [flux(drums[:, lo:hi]) for lo, hi in [(3, 12), (33, 200), (310, 513), (12, 33), (200, 310)]]
-            block = np.column_stack((flux(drums), flux(harmonic), level, tonal, pitch, brightness, *bands))
+            block = np.column_stack((flux(drums), flux(harmonic), level, tonal, pitch, brightness, *bands, harmonic[:, 10:125]))
             blocks.append(block[10:10 + size])
     if not blocks:
         raise ValueError("Empty audio file")
@@ -173,8 +173,88 @@ def drum_charts(events, pulse, attacks, bands, cutoff):
     return result
 
 
+def piano_charts(events, pulse, attacks, spectrum, level, tonal, cutoff):
+    # Compare the ringing strings just after each attack to the preceding chord.
+    before = spectrum[:, np.maximum(events - 4, 0)]
+    after = spectrum[:, events + 6]
+    rise = np.maximum(after - before, 0)
+    peaks = after == ndimage.maximum_filter1d(after, 5, axis=0)
+    voices = rise * peaks
+    first = voices.argmax(axis=0)
+    ix = np.arange(len(events))
+    strength = voices[first, ix]
+    bins = np.arange(len(spectrum))[:, None] + 10
+    ratio = bins / (first + 10)
+    # Don't chart a note's own overtones as extra fingers.
+    independent = (np.abs(ratio - np.rint(ratio)) > .045) & (np.abs(1 / ratio - np.rint(1 / ratio)) > .045)
+    second = (voices * independent).argmax(axis=0)
+    balance = (voices * independent)[second, ix] / np.maximum(strength, 1e-6)
+    pitched = (strength > .2 * after.max(axis=0)) & (tonal[events + 6] > .55 * level[events + 6])
+    if pitched.sum() < 2:
+        return None, False
+    # Refine each peak to a fractional FFT bin before snapping to semitones.
+    def midi(indices):
+        mid = after[indices, ix]
+        left = after[np.maximum(indices - 1, 0), ix]
+        right = after[np.minimum(indices + 1, len(after) - 1), ix]
+        offset = .5 * (right - left) / np.maximum(2 * mid - left - right, 1e-6)
+        return np.rint(69 + 12 * np.log2((indices + 10 + np.clip(offset, -.5, .5)) * RATE / WINDOW / 440)).astype(int)
+
+    lead, harmony = midi(first), midi(second)
+    register = np.sort(lead[pitched])
+
+    def lane(pitch, width):
+        rank = (np.searchsorted(register, pitch) + np.searchsorted(register, pitch, "right")) / (2 * len(register))
+        return width - 1 - min(width - 1, int(rank * width))
+
+    times = (events + 2) * STEP
+    weight = np.minimum(strength / max(np.percentile(strength[pitched], 85), 1e-6), 1.5)
+    result = {}
+    for name, width, gap, threshold, pair in [
+        ("Easy", 3, .50, .60, np.inf), ("Medium", 4, .26, .36, .78),
+        ("Hard", 5, .17, .21, .54), ("Expert", 5, .11, .10, .34),
+    ]:
+        priority = weight + .45 * attacks + gap * pulse
+        blocked = np.zeros(len(level), dtype=bool)
+        radius = int(np.ceil(gap / STEP))
+        selected = []
+        for k in np.argsort(-priority, kind="stable"):
+            frame = events[k]
+            if not pitched[k] or times[k] > cutoff or blocked[frame] or (priority[k] < threshold and len(selected) >= 2):
+                continue
+            blocked[max(0, frame - radius + 1):frame + radius] = True
+            selected.append(k)
+        selected.sort()
+        chart = []
+        last_pair = -2
+        for j, k in enumerate(selected):
+            time = float(times[k])
+            keys = {lane(lead[k], width): int(lead[k])}
+            fingers = [first[k]]
+            other = lane(harmony[k], width)
+            if balance[k] >= pair and other not in keys and time - last_pair >= gap * 3:
+                keys[other] = int(harmony[k])
+                fingers.append(second[k])
+                last_pair = time
+            stop = min(cutoff, time + 2, times[selected[j + 1]] - .10 if j + 1 < len(selected) else cutoff)
+            end = events[k] + 6
+            while end * STEP < stop and np.all(spectrum[fingers, end] >= .28 * after[fingers, k]):
+                end += 1
+            hold = min(end * STEP, stop) - time
+            chart.append({"time": round(time, 3), "lanes": sorted(keys), "midi": [keys[i] for i in sorted(keys)],
+                          "duration": round(float(hold), 3) if hold >= .34 else 0})
+        result[name] = chart
+    # Piano-like recordings have varied, pitched attacks followed by a decay.
+    decay = spectrum[first, events + 18] / np.maximum(after[first, ix], 1e-6)
+    ringing = pitched & (decay > .12) & (decay < .95)
+    active = level > .05 * np.percentile(level, 95)
+    midrange = np.linalg.norm(spectrum[:, active], axis=0) / (level[active] * np.sqrt(WINDOW // 2 + 1))
+    return result, bool(ringing.mean() > .38 and len(np.unique(register)) >= 5 and np.median(midrange) > .82)
+
+
 def charts(duration, data):
-    drums, melody, level, tonal, pitch, brightness, *bands = data
+    drums, melody, level, tonal, pitch, brightness = data[:6]
+    bands = data[6:11]
     if level.max() < 1e-5:
         raise ValueError("Audio contains no audible signal")
 
@@ -273,7 +353,9 @@ def charts(duration, data):
                     break
         result[name] = chart
     kit = drum_charts(events, pulse, percussion[events] + .16 * strength, np.array(bands), cutoff)
-    return {"bpm": bpm, "beats": np.round((beats + 2) * STEP, 3).tolist(), "charts": result, "drums": kit}
+    piano, piano_like = piano_charts(events, pulse, normalize(melody)[events], data[11:], level, tonal, cutoff)
+    return {"bpm": bpm, "beats": np.round((beats + 2) * STEP, 3).tolist(), "charts": result, "drums": kit,
+            "piano": piano, "pianoLike": piano_like}
 
 
 if __name__ == "__main__":

@@ -1,10 +1,13 @@
 import type { Run } from './engine';
-import { KIT, label } from './types';
+import { type Instrument, KIT, label } from './types';
 
 export const COLORS = ['#61ebd2', '#ffcc5e', '#ff795c', '#86bbff', '#ee94ff'];
 const ink = '#11141d';
 const paper = '#fff4de';
-export function stage(canvas: HTMLCanvasElement, keys: string[], beats: number[], speed: number, spectrum: AnalyserNode, drums: boolean) {
+export function stage(canvas: HTMLCanvasElement, keys: string[], beats: number[], speed: number, spectrum: AnalyserNode, instrument: Instrument) {
+  const drums = instrument === 'Drums';
+  const piano = instrument === 'Piano';
+  const guitar = instrument === 'Guitar';
   const ctx = canvas.getContext('2d')!;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const lanes = keys.length;
@@ -30,15 +33,15 @@ export function stage(canvas: HTMLCanvasElement, keys: string[], beats: number[]
     const pulse = reduced ? 0 : Math.max(0, 1 - ((time - (beats[beat - 1] ?? -1)) / speed) * 4);
     const flash = Math.max(0, 1 - ((time - run.judgedAt) / speed) * 3);
     const horizon = h * 0.26,
-      target = h * (drums ? 0.79 : 0.82);
+      target = h * (piano ? 0.75 : drums ? 0.79 : 0.82);
     const size = Math.min(w * 0.86, h * 1.1, lanes * (drums ? 185 : 160));
-    const top = drums ? 0.32 : 0.115;
+    const top = piano ? 0.5 : drums ? 0.32 : 0.115;
     const half = (y: number) => size * (top + ((0.5 - top) * (y - horizon)) / (target - horizon));
     // Lane zero sits under the left index finger, on the right.
     const x = (i: number, y: number) => half(y) * (1 - (i * 2) / lanes);
     const yAt = (t: number) => {
       const f = (t - time) / (1.72 * Math.sqrt(speed));
-      return horizon + ((target - horizon) * (1 - f)) / (1 + (drums ? 0.32 : 0.93) * f);
+      return horizon + ((target - horizon) * (1 - f)) / (1 + (piano ? 0 : drums ? 0.32 : 0.93) * f);
     };
     const sky = ctx.createLinearGradient(0, 0, 0, h);
     sky.addColorStop(0, '#10121f');
@@ -80,16 +83,16 @@ export function stage(canvas: HTMLCanvasElement, keys: string[], beats: number[]
       }
       ctx.restore();
     }
-    const bottom = drums ? target : h;
+    const bottom = guitar ? h : target;
     for (let i = 0; i < lanes; i++) {
       const color = COLORS[i];
-      const gap = drums ? 4 : 0;
+      const gap = piano ? 1 : drums ? 4 : 0;
       const track = (fill: string) => shape(fill, x(i, horizon) - gap, horizon, x(i + 1, horizon) + gap, horizon, x(i + 1, bottom) + gap, bottom, x(i, bottom) - gap, bottom);
-      track(drums ? '#11141dec' : i % 2 ? '#38252a' : '#432c2d');
+      track(guitar ? (i % 2 ? '#38252a' : '#432c2d') : '#11141dec');
       if (drums) track(color + '10');
       if (run.down.has(i)) track(color + '36');
     }
-    if (!drums)
+    if (guitar)
       for (let i = 0; i <= lanes; i++) {
         const width = i === 0 || i === lanes ? 4 : 1;
         shape(width > 1 ? '#ffad82' : '#616478', x(i, horizon), horizon, x(i, horizon) + 1, horizon, x(i, h) + width, h, x(i, h) - width, h);
@@ -97,7 +100,7 @@ export function stage(canvas: HTMLCanvasElement, keys: string[], beats: number[]
     for (let i = Math.max(0, beat - 2); i < beats.length && beats[i] < time + 1.8; i++) {
       const y = yAt(beats[i]);
       if (y < horizon || y > h || beats[i] < time - 0.3) continue;
-      if (drums) {
+      if (!guitar) {
         if (y > target) continue;
         ctx.fillStyle = i % 4 ? '#ffffff32' : '#ffffff78';
         for (let j = 0; j < lanes; j++) ctx.fillRect(x(j + 0.5, y) - 6, y, 12, 2);
@@ -112,19 +115,42 @@ export function stage(canvas: HTMLCanvasElement, keys: string[], beats: number[]
         }
       }
     }
-    if (!drums)
+    if (guitar)
       for (let i = 0; i < lanes; i++) {
         const cx = (y: number) => x(i + 0.5, y);
         shape('#f8dbac', cx(horizon) - 0.5, horizon, cx(horizon) + 0.5, horizon, cx(h) + 2, h, cx(h) - 2, h);
       }
     const unit = size / lanes;
-    const thickness = Math.min(32, h * 0.042, unit * 0.34);
+    const thickness = Math.min(32, h * (piano ? 0.025 : 0.042), unit * 0.34);
     function pad(i: number, y: number, outline: boolean) {
       const color = COLORS[i],
         cx = x(i + 0.5, y),
         width = (half(y) * 1.55) / lanes;
       const depth = thickness * Math.sqrt((2 * half(y)) / size);
       const active = outline && run.down.has(i);
+      if (piano) {
+        if (!outline) {
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.roundRect(cx - width / 2, y - depth, width, depth, 5);
+          ctx.fill();
+          ctx.fillStyle = paper;
+          ctx.fillRect(cx - width / 2 + 4, y - 4, width - 8, 3);
+          return;
+        }
+        const height = h * 0.176;
+        const ivory = ctx.createLinearGradient(0, target, 0, target + height);
+        ivory.addColorStop(0, active ? color : '#b4ac9e');
+        ivory.addColorStop(0.8, active ? color : paper);
+        ivory.addColorStop(1, active ? paper : '#ddd4c6');
+        ctx.fillStyle = '#80776b';
+        ctx.fillRect(cx - unit / 2 + 2, target, unit - 4, height + 6);
+        ctx.fillStyle = ivory;
+        ctx.fillRect(cx - unit / 2 + 2, target, unit - 4, height + (active ? 5 : 0));
+        ctx.fillStyle = color;
+        ctx.fillRect(cx - unit / 2 + 2, target, unit - 4, 6);
+        return;
+      }
       if (drums) {
         const radius = width * (outline ? 0.59 : 0.37);
         const cymbal = i === 2 || i === 4;
@@ -200,6 +226,16 @@ export function stage(canvas: HTMLCanvasElement, keys: string[], beats: number[]
     ctx.fillStyle = paper;
     if (!drums) ctx.fillRect(-size / 2, target - 1, size, 2);
     for (let i = 0; i < lanes; i++) pad(i, target, true);
+    if (piano) {
+      for (let i = 1; i < lanes; i++) {
+        if (lanes - i === 3) continue;
+        const left = x(i, target) - 0.18 * unit;
+        ctx.fillStyle = '#080a10';
+        ctx.fillRect(left, target + 6, 0.36 * unit, h * 0.083);
+        ctx.fillStyle = '#363944';
+        ctx.fillRect(left + 4, target + 6, 0.36 * unit - 8, h * 0.072);
+      }
+    }
     let last = run.index;
     while (last < run.notes.length && run.notes[last].time < time + 1.72 * Math.sqrt(speed)) last++;
     for (let n = last - 1; n >= run.index - 1; n--) {
@@ -209,7 +245,7 @@ export function stage(canvas: HTMLCanvasElement, keys: string[], beats: number[]
       const end = Math.max(horizon, yAt(note.time + note.duration));
       if (note.lanes.length > 1) {
         ctx.fillStyle = paper;
-        ctx.fillRect(x(note.lanes[0] + 0.5, y), y - 2, x(note.lanes[1] + 0.5, y) - x(note.lanes[0] + 0.5, y), 4);
+        ctx.fillRect(x(note.lanes[0] + 0.5, y), y - 2 - (piano ? thickness / 2 : 0), x(note.lanes[1] + 0.5, y) - x(note.lanes[0] + 0.5, y), 4);
       }
       for (const i of note.lanes) {
         if (note.duration && end < y) {
@@ -223,12 +259,12 @@ export function stage(canvas: HTMLCanvasElement, keys: string[], beats: number[]
     for (let i = 0; i < lanes; i++) {
       const key = label(keys[i]);
       const cx = x(i + 0.5, target);
-      const y = target + (drums ? Math.min(h * 0.015, unit * 0.08) : thickness + 22);
+      const y = target + (piano ? h * 0.15 : drums ? Math.min(h * 0.015, unit * 0.08) : thickness + 22);
       ctx.font = `800 ${Math.min(drums ? 36 : 30, unit * 0.34, h * 0.047)}px "Barlow Condensed",sans-serif`;
       ctx.strokeStyle = ink;
       ctx.lineWidth = 5;
-      ctx.strokeText(key, cx, y, unit * 0.55);
-      ctx.fillStyle = paper;
+      if (!piano) ctx.strokeText(key, cx, y, unit * 0.55);
+      ctx.fillStyle = piano ? ink : paper;
       ctx.fillText(key, cx, y, unit * 0.55);
     }
     if (flash > 0) {

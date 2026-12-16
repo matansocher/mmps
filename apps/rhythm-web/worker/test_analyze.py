@@ -31,6 +31,7 @@ class ChartTests(unittest.TestCase):
         result = analyze.charts(duration, data)
         json.dumps(result, allow_nan=False)
         self.assertAlmostEqual(result["bpm"], 124, delta=1)
+        self.assertFalse(result["pianoLike"])
         previous_count = 0
         for name, width, gap in (("Easy", 3, .55), ("Medium", 4, .28), ("Hard", 5, .19), ("Expert", 5, .115)):
             chart = result["charts"][name]
@@ -87,6 +88,33 @@ class ChartTests(unittest.TestCase):
             self.assertIn(i % 4, chart[i]["lanes"])
         self.assertTrue(any(note["duration"] > .35 for note in chart))
         self.assertLess(chart[-1]["time"], 14.3)
+
+    def test_piano_attack_pitch_chords_and_decay(self):
+        track = np.zeros(44100 * 14)
+        t = np.arange(round(44100 * .68)) / 44100
+        melody = [60, 62, 64, 67, 69, 72]
+        for i in range(18):
+            start = round((.25 + i * .75) * 44100)
+            for key in [melody[i % 6]] + ([64] if i % 6 == 5 else []):
+                phase = 2 * np.pi * 440 * 2 ** ((key - 69) / 12) * t
+                track[start:start + len(t)] += (np.sin(phase) + .4 * np.sin(2 * phase)) * np.exp(-2.5 * t)
+        with wave.open(str(self.path), "wb") as out:
+            out.setparams((2, 2, 44100, 0, "NONE", "not compressed"))
+            out.writeframes(np.repeat((track * 10000).astype("<i2"), 2).tobytes())
+        result = analyze.charts(*analyze.features(self.path))
+        self.assertTrue(result["pianoLike"])
+        for name, width in [("Easy", 3), ("Medium", 4), ("Hard", 5), ("Expert", 5)]:
+            notes = result["piano"][name]
+            self.assertEqual(len(notes), 18)
+            self.assertTrue(all(.34 <= n["duration"] < .7 for n in notes))
+            self.assertTrue(all(len(n["lanes"]) == len(n["midi"]) for n in notes))
+            self.assertEqual(notes[0]["lanes"], [width - 1])
+            for i, note in enumerate(notes):
+                self.assertAlmostEqual(note["time"], .25 + i * .75, delta=.045)
+                if i % 6 != 5:
+                    self.assertEqual(note["midi"], [melody[i % 6]])
+        self.assertTrue(all(len(n["lanes"]) == 1 for n in result["piano"]["Easy"]))
+        self.assertEqual(result["piano"]["Expert"][5]["midi"], [72, 64])
 
     def test_silence_is_not_charted(self):
         with self.assertRaisesRegex(ValueError, "no audible signal"):

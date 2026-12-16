@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { Game, type Session } from './game';
 import { Controls } from './settings';
 import { COLORS } from './stage';
-import { clock, DEFAULTS, type Instrument, KIT, label, laneCount, LEVELS, type Level, type Settings, type Song, visibleLanes } from './types';
+import { BEST_FIELD, clock, DEFAULTS, type Instrument, INSTRUMENTS, KIT, label, laneCount, LEVELS, type Level, type Settings, type Song, visibleLanes } from './types';
 import './style.css';
 
 async function request(path: string, value?: unknown) {
@@ -43,6 +43,7 @@ function App() {
   const [settings, configure] = useState<Settings>(DEFAULTS);
   const [instrument, selectInstrument] = useState<Instrument>('Drums');
   const drums = instrument === 'Drums';
+  const piano = instrument === 'Piano';
   const [level, choose] = useState<Level>('Easy');
   const [editing, edit] = useState(false);
   const [practice, train] = useState(false);
@@ -54,6 +55,8 @@ function App() {
   const [error, fail] = useState('');
   const [session, play] = useState<Session>();
   function pick(track: Song) {
+    if (track.pianoLike) selectInstrument('Piano');
+    else if (!track.pianoCounts) selectInstrument((current) => (current === 'Piano' ? 'Drums' : current));
     select(track._id);
     from(0);
     to(track.seconds);
@@ -115,7 +118,7 @@ function App() {
           void session.ctx.close();
           play(undefined);
         }}
-        save={async (score) => update(await (await request('score/' + session.song._id, { level: session.level, instrument, score })).json())}
+        save={async (score) => update(await (await request('score/' + session.song._id, { level: session.level, instrument: session.instrument, score })).json())}
       />
     );
   return (
@@ -128,11 +131,19 @@ function App() {
           Slipwave
         </div>
         <div className="instruments" role="group" aria-label="Instrument">
-          {(['Drums', 'Guitar'] as const).map((name) => (
-            <button key={name} aria-pressed={instrument === name} onClick={() => selectInstrument(name)}>
+          {INSTRUMENTS.map((name) => (
+            <button
+              key={name}
+              disabled={name === 'Piano' && !song?.pianoCounts}
+              title={name === 'Piano' && !song?.pianoCounts ? 'Not enough pitched notes in this track' : undefined}
+              aria-pressed={instrument === name}
+              onClick={() => selectInstrument(name)}
+            >
               <svg viewBox="0 0 32 32" aria-hidden="true">
                 {name === 'Drums' ? (
                   <path d="M3 15a13 5 0 1 0 26 0 13 5 0 1 0-26 0Zm0 0v9c0 7 26 7 26 0v-9M10 20v8m12-8v8M6 3l12 12M26 3 14 15" />
+                ) : name === 'Piano' ? (
+                  <path d="M3 5h26v22H3zM8 17v10m5-10v10m6-10v10m5-10v10M7 5v12h2V5m3 0v12h2V5m9 0v12h2V5" />
                 ) : (
                   <path d="m14 13 12-11 4 4-11 12c3 7-4 13-11 11-7-2-8-11-3-14 4-3 4 0 9-2Zm-5 8 3 3m0-6 3 3M24 5l3 3" />
                 )}
@@ -155,7 +166,7 @@ function App() {
                 <span>
                   {s.title}
                   <small>
-                    {s._id === 'demo' ? 'Original demo' : 'Local track'} · {Math.round(s.bpm)} BPM
+                    {s._id === 'demo' ? 'Original demo' : s.pianoLike ? 'Piano' : 'Local track'} · {Math.round(s.bpm)} BPM
                   </small>
                 </span>
                 <time>{clock(s.seconds)}</time>
@@ -171,7 +182,7 @@ function App() {
             </div>
             <div className="row">
               <h2>Difficulty</h2>
-              <span>Best {(drums ? song.drumBest : song.best)[level]?.toLocaleString() ?? '—'}</span>
+              <span>Best {song[BEST_FIELD[instrument]][level]?.toLocaleString() ?? '—'}</span>
             </div>
             <div className="levels">
               {LEVELS.map((l) => (
@@ -181,26 +192,28 @@ function App() {
               ))}
             </div>
             <div className="row keys">
-              <div className={drums ? 'kit' : 'frets'}>
+              <div className={drums ? 'kit' : piano ? 'ivories' : 'frets'}>
                 {visibleLanes(laneCount(level)).map((i) => (
                   <span key={i}>
                     <kbd style={{ color: COLORS[i] }}>{label(settings.keys[i])}</kbd>
                     {drums && <small>{KIT[i]}</small>}
                   </span>
                 ))}
-                {!drums && settings.strum && (
+                {instrument === 'Guitar' && settings.strum && (
                   <>
                     {' '}
                     + <kbd>{label(settings.keys[5])}</kbd>
                   </>
                 )}
               </div>
-              <span>{drums ? `${song.drumCounts[level]} hits` : `${song.counts[level]} notes`}</span>
+              <span>{drums ? `${song.drumCounts[level]} hits` : `${piano ? song.pianoCounts?.[level] : song.counts[level]} notes`}</span>
             </div>
             <p>
               {drums
                 ? 'Tap as each disc lands on its drum.'
-                : `${settings.strum ? `Hold the keys and press ${label(settings.keys[5])} on the line.` : 'Tap when notes cross the line.'} Hold tails to the end.`}
+                : piano
+                  ? 'Play as each bar reaches the keys. Hold long bars until they end.'
+                  : `${settings.strum ? `Hold the keys and press ${label(settings.keys[5])} on the line.` : 'Tap when notes cross the line.'} Hold tails to the end.`}
               {laneCount(level) >= 4 ? ' Play linked pairs together.' : ''}
             </p>
             {practice && (
@@ -244,7 +257,7 @@ function App() {
       </div>
       {editing && (
         <Controls
-          drums={drums}
+          instrument={instrument}
           initial={settings}
           close={() => edit(false)}
           save={async (s) => {

@@ -1,8 +1,11 @@
 export const LEVELS = ['Easy', 'Medium', 'Hard', 'Expert'] as const;
 export type Level = (typeof LEVELS)[number];
-export type Note = { readonly time: number; readonly lanes: number[]; readonly duration: number };
-export type Analysis = { readonly beats: number[]; readonly charts: Record<Level, Note[]>; readonly drums: Record<Level, Note[]>; readonly bpm: number };
-export type Instrument = 'Drums' | 'Guitar';
+export type Note = { readonly time: number; readonly lanes: number[]; readonly duration: number; readonly midi?: number[] };
+type Charts = Record<Level, Note[]>;
+export type Analysis = { readonly beats: number[]; readonly charts: Charts; readonly drums: Charts; readonly piano: Charts | null; readonly pianoLike: boolean; readonly bpm: number };
+export const INSTRUMENTS = ['Drums', 'Guitar', 'Piano'] as const;
+export type Instrument = (typeof INSTRUMENTS)[number];
+export const BEST_FIELD = { Drums: 'drumBest', Guitar: 'best', Piano: 'pianoBest' } as const;
 export const KIT = ['Kick', 'Snare', 'Hi-hat', 'Tom', 'Crash'];
 export type Song = {
   readonly _id: string;
@@ -11,6 +14,9 @@ export type Song = {
   readonly bpm: number;
   readonly counts: Record<Level, number>;
   readonly drumCounts: Record<Level, number>;
+  readonly pianoCounts: Record<Level, number> | null;
+  readonly pianoLike: boolean;
+  readonly pianoBest: Partial<Record<Level, number>>;
   readonly drumBest: Partial<Record<Level, number>>;
   readonly best: Partial<Record<Level, number>>;
 };

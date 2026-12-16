@@ -1,9 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { tone } from './audio';
 import { COLORS } from './stage';
-import { DEFAULTS, KIT, label, physicalKey, type Settings, visibleLanes } from './types';
+import { DEFAULTS, type Instrument, KIT, label, physicalKey, type Settings, visibleLanes } from './types';
 
-export function Controls({ drums, initial, close, save }: { readonly drums: boolean; readonly initial: Settings; readonly close: () => void; readonly save: (s: Settings) => Promise<void> }) {
+export function Controls({
+  instrument,
+  initial,
+  close,
+  save,
+}: {
+  readonly instrument: Instrument;
+  readonly initial: Settings;
+  readonly close: () => void;
+  readonly save: (s: Settings) => Promise<void>;
+}) {
+  const drums = instrument === 'Drums';
+  const guitar = instrument === 'Guitar';
   const [s, set] = useState(initial);
   const [binding, bind] = useState(-1);
   const [error, fail] = useState('');
@@ -83,7 +95,7 @@ export function Controls({ drums, initial, close, save }: { readonly drums: bool
       }}
     >
       <h1>Controls & sound</h1>
-      {!drums && (
+      {guitar && (
         <div className="levels">
           {['Tap', 'Strum'].map((name, i) => (
             <button key={name} aria-pressed={s.strum === !!i} onClick={() => set({ ...s, strum: !!i })}>
@@ -95,16 +107,16 @@ export function Controls({ drums, initial, close, save }: { readonly drums: bool
       <p>
         {drums
           ? 'Tap each drum on the beat. Strike linked pads together.'
-          : s.strum
+          : guitar && s.strum
             ? 'Hold the matching keys, then press the strum key.'
             : 'Tap keys together for chords. Hold long notes to the end.'}
       </p>
       <div className="bindings">
         {visibleLanes(5)
-          .concat(drums ? [] : [5])
+          .concat(guitar ? [5] : [])
           .map((i) => (
             <button key={i} onClick={() => bind(i)} style={{ color: COLORS[i] ?? 'inherit' }}>
-              {drums ? KIT[i] : i === 5 ? 'Strum' : `Lane ${i + 1}`}
+              {drums ? KIT[i] : i === 5 ? 'Strum' : `${guitar ? 'Lane' : 'Key'} ${i + 1}`}
               <b>{binding === i ? '…' : label(s.keys[i])}</b>
             </button>
           ))}

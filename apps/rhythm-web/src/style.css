@@ -152,6 +152,34 @@ button[aria-pressed='true'] {
   border-radius: 12px;
   height: 40px;
 }
+.keys .ivories {
+  gap: 2px;
+  flex-wrap: nowrap;
+}
+.ivories kbd {
+  position: relative;
+  background: linear-gradient(#cfc9be, #fff7e7 72%);
+  border: 0;
+  border-top: 5px solid currentColor;
+  border-radius: 0 0 4px 4px;
+  box-shadow: 0 4px #a49a8d;
+  width: clamp(38px, 4vw, 54px);
+  padding-top: 32px;
+  font: 800 1.35rem 'Barlow Condensed', sans-serif;
+  -webkit-text-fill-color: var(--ink);
+}
+.ivories span:not(:last-child):not(:nth-child(3)) kbd::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  right: -19%;
+  top: 0;
+  width: 36%;
+  height: 51%;
+  background: linear-gradient(#101319, #393d47);
+  border-bottom: 4px solid #101319;
+  border-radius: 0 0 3px 3px;
+}
 header,
 .row,
 .keys > div,

@@ -12,7 +12,7 @@ import { promisify } from 'node:util';
 import { createServer as vite } from 'vite';
 import { z } from 'zod';
 import { closeMongoConnections, createMongoConnection, getMongoCollection } from '../../src/core/mongo/mongo-connection';
-import { type Analysis, DEFAULTS, LEVELS, type Settings, type Song } from './src/types';
+import { type Analysis, BEST_FIELD, DEFAULTS, INSTRUMENTS, LEVELS, type Settings, type Song } from './src/types';
 
 const run = promisify(execFile);
 const root = join(homedir(), '.mmps-rhythm');
@@ -50,7 +50,7 @@ const chart = (id: string) => join(root, `${id}.json`);
 type ImportSource = { readonly data: Buffer; readonly format: string };
 async function prepare(id: string, title: string, publish: (message: string) => void, origin?: ImportSource) {
   const cached = await songs.findOne({ _id: id });
-  if (cached?.drumCounts && existsSync(media(id)) && existsSync(chart(id))) return cached;
+  if (cached?.pianoCounts !== undefined && existsSync(media(id)) && existsSync(chart(id))) return cached;
   const input = join(root, `${id}.input`);
   const audio = join(root, `${id}.pending.wav`);
   const output = `${chart(id)}.pending`;
@@ -92,13 +92,27 @@ async function prepare(id: string, title: string, publish: (message: string) => 
     const task = run(python, ['-u', 'worker/analyze.py', source, output]);
     task.child.stdout?.on('data', (chunk) => publish(chunk.toString().trim()));
     await task;
-    const { bpm, charts, drums }: Analysis = JSON.parse(await readFile(output, 'utf8'));
-    const counts = Object.fromEntries(LEVELS.map((level) => [level, charts[level].length])) as Song['counts'];
-    const drumCounts = Object.fromEntries(LEVELS.map((level) => [level, drums[level].length])) as Song['counts'];
+    const { bpm, charts, drums, piano, pianoLike }: Analysis = JSON.parse(await readFile(output, 'utf8'));
+    const countNotes = (parts: Analysis['charts']) => Object.fromEntries(LEVELS.map((level) => [level, parts[level].length])) as Song['counts'];
+    const counts = countNotes(charts);
+    const drumCounts = countNotes(drums);
+    const pianoCounts = piano && LEVELS.every((level) => piano[level].length >= 2) ? countNotes(piano) : null;
     if (LEVELS.some((level) => counts[level] < 2)) throw new Error('No clear beats found. Try another track.');
     if (!reuse) await rename(audio, media(id));
     await rename(output, chart(id));
-    const song = { _id: id, title: cached?.title ?? title, bpm, seconds, counts, drumCounts, drumBest: cached?.drumBest ?? {}, best: cached?.best ?? {} };
+    const song = {
+      _id: id,
+      title: cached?.title ?? title,
+      bpm,
+      seconds,
+      counts,
+      drumCounts,
+      pianoCounts,
+      pianoLike: !!pianoCounts && (pianoLike || /\b(piano|pianoforte)\b/i.test(title)),
+      pianoBest: cached?.pianoBest ?? {},
+      drumBest: cached?.drumBest ?? {},
+      best: cached?.best ?? {},
+    };
     await songs.replaceOne({ _id: id }, song, { upsert: true });
     return song;
   } finally {
@@ -161,8 +175,8 @@ app.put('/api/settings', async (req, res) => {
   res.sendStatus(204);
 });
 app.put('/api/score/:id', async (req, res) => {
-  const { level, score, instrument } = z.object({ level: z.enum(LEVELS), score: z.number().int().nonnegative(), instrument: z.enum(['Drums', 'Guitar']) }).parse(req.body);
-  const field = instrument === 'Drums' ? 'drumBest' : 'best';
+  const { level, score, instrument } = z.object({ level: z.enum(LEVELS), score: z.number().int().nonnegative(), instrument: z.enum(INSTRUMENTS) }).parse(req.body);
+  const field = BEST_FIELD[instrument];
   const result = await songs.findOneAndUpdate({ _id: songId.parse(req.params.id) }, { $max: { [`${field}.${level}`]: score } }, { returnDocument: 'after' });
   if (!result) return res.sendStatus(404);
   res.json(result);
@@ -177,7 +191,7 @@ const dev = await vite({ server: { middlewareMode: true, hmr: { server }, cors: 
 app.use(dev.middlewares);
 await preferences.updateOne({ _id: 'player', layoutVersion: { $exists: false }, 'settings.keys': ['d', 'f', 'j', 'k', 'l', ' '] }, { $set: { 'settings.keys': DEFAULTS.keys, layoutVersion: 2 } });
 await prepare('demo', 'Solar Drift', console.log);
-for await (const track of songs.find({ drumCounts: { $exists: false } })) {
+for await (const track of songs.find({ pianoCounts: { $exists: false } })) {
   if (existsSync(media(track._id))) await prepare(track._id, track.title, console.log);
 }
 server.listen(port, host, () => console.log(`Slipwave: ${origin}`));
