@@ -50,6 +50,23 @@ class ChartTests(unittest.TestCase):
                 self.assertEqual(lanes, sorted(set(lanes)))
                 self.assertTrue(all(0 <= lane < width for lane in lanes))
         self.assertTrue(any(len(note["lanes"]) == 2 for note in result["charts"]["Expert"]))
+        previous_count = 0
+        for name, width in (("Easy", 3), ("Medium", 4), ("Hard", 5), ("Expert", 5)):
+            hits = result["drums"][name]
+            self.assertGreater(len(hits), previous_count)
+            previous_count = len(hits)
+            self.assertNotEqual(hits, result["charts"][name])
+            self.assertTrue(all(hit["duration"] == 0 for hit in hits))
+            self.assertEqual({lane for hit in hits for lane in hit["lanes"]}, set(range(width)))
+        self.assertTrue(all(len(hit["lanes"]) == 1 for hit in result["drums"]["Easy"]))
+        self.assertTrue(any(len(hit["lanes"]) == 2 for hit in result["drums"]["Expert"]))
+
+    def test_drums_map_independent_attacks_to_kit_pieces(self):
+        events = np.arange(5) * 55
+        bands = np.zeros((5, 300))
+        bands[np.arange(5), events] = 1
+        hits = analyze.drum_charts(events, np.ones(5), np.ones(5), bands, 4)
+        self.assertEqual([note["lanes"] for note in hits["Expert"]], [[0], [1], [2], [3], [4]])
 
     def test_repeated_synth_riff_tracks_pitch_beats_and_rest_across_blocks(self):
         track = np.zeros(44100 * 18)

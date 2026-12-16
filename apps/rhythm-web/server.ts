@@ -36,7 +36,7 @@ const mongo = await MongoMemoryServer.create({ instance: { dbPath, ip: host, sto
 env.MONGO_DB_URL = mongo.getUri();
 await createMongoConnection(db);
 const songs = getMongoCollection<Song>(db, 'songs');
-const preferences = getMongoCollection<{ readonly _id: string; readonly settings: Settings }>(db, 'preferences');
+const preferences = getMongoCollection<{ readonly _id: string; readonly settings: Settings; readonly layoutVersion?: number }>(db, 'preferences');
 const formats = new Map([
   ['.mp3', 'mp3'],
   ['.wav', 'wav'],
@@ -48,12 +48,13 @@ const chart = (id: string) => join(root, `${id}.json`);
 
 async function prepare(id: string, title: string, publish: (message: string) => void, data?: Buffer, format?: string) {
   const cached = await songs.findOne({ _id: id });
-  if (cached && existsSync(media(id)) && existsSync(chart(id))) return cached;
+  if (cached?.drumCounts && existsSync(media(id)) && existsSync(chart(id))) return cached;
   const input = join(root, `${id}.input`);
   const audio = join(root, `${id}.pending.wav`);
   const output = `${chart(id)}.pending`;
   try {
-    if (data && format) {
+    const reuse = cached && existsSync(media(id));
+    if (!reuse && data && format) {
       publish('Decoding audio');
       await writeFile(input, data);
       await run('ffmpeg', [
@@ -79,21 +80,23 @@ async function prepare(id: string, title: string, publish: (message: string) => 
         '601',
         audio,
       ]);
-    } else {
+    } else if (!reuse) {
       await run(python, ['worker/demo.py', audio]);
     }
-    const seconds = Math.floor(((await stat(audio)).size / 176400) * 100) / 100;
+    const source = reuse ? media(id) : audio;
+    const seconds = Math.floor(((await stat(source)).size / 176400) * 100) / 100;
     if (seconds < 5 || seconds > 600) throw new Error('Choose a track between 5 seconds and 10 minutes.');
     publish('Finding beats and melodic accents');
-    const task = run(python, ['-u', 'worker/analyze.py', audio, output]);
+    const task = run(python, ['-u', 'worker/analyze.py', source, output]);
     task.child.stdout?.on('data', (chunk) => publish(chunk.toString().trim()));
     await task;
-    const { bpm, charts }: Analysis = JSON.parse(await readFile(output, 'utf8'));
+    const { bpm, charts, drums }: Analysis = JSON.parse(await readFile(output, 'utf8'));
     const counts = Object.fromEntries(LEVELS.map((level) => [level, charts[level].length])) as Song['counts'];
+    const drumCounts = Object.fromEntries(LEVELS.map((level) => [level, drums[level].length])) as Song['counts'];
     if (LEVELS.some((level) => counts[level] < 2)) throw new Error('No clear beats found. Try another track.');
-    await rename(audio, media(id));
+    if (!reuse) await rename(audio, media(id));
     await rename(output, chart(id));
-    const song = { _id: id, title, bpm, seconds, counts, best: cached?.best ?? {} };
+    const song = { _id: id, title, bpm, seconds, counts, drumCounts, drumBest: cached?.drumBest ?? {}, best: cached?.best ?? {} };
     await songs.replaceOne({ _id: id }, song, { upsert: true });
     return song;
   } finally {
@@ -150,12 +153,13 @@ app.put('/api/settings', async (req, res) => {
       effects: volume,
     })
     .parse(req.body);
-  await preferences.updateOne({ _id: 'player' }, { $set: { settings } }, { upsert: true });
+  await preferences.updateOne({ _id: 'player' }, { $set: { settings, layoutVersion: 2 } }, { upsert: true });
   res.sendStatus(204);
 });
 app.put('/api/score/:id', async (req, res) => {
-  const { level, score } = z.object({ level: z.enum(LEVELS), score: z.number().int().nonnegative() }).parse(req.body);
-  const result = await songs.findOneAndUpdate({ _id: songId.parse(req.params.id) }, { $max: { [`best.${level}`]: score } }, { returnDocument: 'after' });
+  const { level, score, instrument } = z.object({ level: z.enum(LEVELS), score: z.number().int().nonnegative(), instrument: z.enum(['Drums', 'Guitar']) }).parse(req.body);
+  const field = instrument === 'Drums' ? 'drumBest' : 'best';
+  const result = await songs.findOneAndUpdate({ _id: songId.parse(req.params.id) }, { $max: { [`${field}.${level}`]: score } }, { returnDocument: 'after' });
   if (!result) return res.sendStatus(404);
   res.json(result);
 });
@@ -167,7 +171,11 @@ const onError: ErrorRequestHandler = (error, _req, res, _next) => {
 app.use('/api', onError);
 const dev = await vite({ server: { middlewareMode: true, hmr: { server }, cors: false, fs: { allow: [process.cwd()], deny: ['**/.venv/**', '**/.env*', '**/.git/**'] } }, envDir: false });
 app.use(dev.middlewares);
+await preferences.updateOne({ _id: 'player', layoutVersion: { $exists: false }, 'settings.keys': ['d', 'f', 'j', 'k', 'l', ' '] }, { $set: { 'settings.keys': DEFAULTS.keys, layoutVersion: 2 } });
 await prepare('demo', 'Solar Drift', console.log);
+for await (const track of songs.find({ drumCounts: { $exists: false } })) {
+  if (existsSync(media(track._id))) await prepare(track._id, track.title, console.log);
+}
 server.listen(port, host, () => console.log(`Slipwave: ${origin}`));
 async function shutdown() {
   server.close();

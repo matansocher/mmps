@@ -57,7 +57,9 @@ def features(path):
             level = np.sqrt(np.mean(spectrum ** 2, axis=1))
             tonal = np.sqrt(np.mean(harmonic ** 2, axis=1))
             brightness = np.sum(drums * frequencies, axis=1) / (drums.sum(axis=1) + 1e-8)
-            block = np.column_stack((flux(drums), flux(harmonic), level, tonal, pitch, brightness))
+            # Keep separate attacks for kick, snare, hat, tom and cymbal.
+            bands = [flux(drums[:, lo:hi]) for lo, hi in [(3, 12), (33, 200), (310, 513), (12, 33), (200, 310)]]
+            block = np.column_stack((flux(drums), flux(harmonic), level, tonal, pitch, brightness, *bands))
             blocks.append(block[10:10 + size])
     if not blocks:
         raise ValueError("Empty audio file")
@@ -119,8 +121,60 @@ def match_riffs(times, pitches, tonal, contour):
     return mapped
 
 
+def drum_charts(events, pulse, attacks, bands, cutoff):
+    # Pool a short transient so nearly simultaneous kick and cymbal strikes
+    # become a single paired hit. Softer subdivisions enter at higher levels.
+    energy = ndimage.maximum_filter1d(bands, 5, axis=1)[:, events]
+    weights = energy / np.maximum(np.percentile(energy, 95, axis=1, keepdims=True), .01)
+    weights *= np.array([1.2, 1, 1, .8, .8])[:, None]
+    result = {}
+    for name, width, spacing, threshold, beat_weight, pair in [
+        ("Easy", 3, .55, .82, 2, np.inf),
+        ("Medium", 4, .28, .52, 1.3, 1.02),
+        ("Hard", 5, .18, .32, .85, .85),
+        ("Expert", 5, .105, .16, .55, .58),
+    ]:
+        priority = attacks + pulse * beat_weight
+        blocked = np.zeros(events[-1] + 1, dtype=bool)
+        radius = int(np.ceil(spacing / STEP))
+        selected = []
+        for k in np.argsort(-priority, kind="stable"):
+            frame = events[k]
+            time = round(float((frame + 2) * STEP), 3)
+            if priority[k] < threshold or blocked[frame] or time > cutoff:
+                continue
+            blocked[max(0, frame - radius + 1):frame + radius] = True
+            selected.append(k)
+        chart = []
+        previous_pair = -2
+        for k in sorted(selected):
+            time = round(float((events[k] + 2) * STEP), 3)
+            # When several kit pieces strike together, bring out the quieter
+            # part after two repeated hits instead of charting only the kick.
+            voice = weights[:width, k].copy()
+            if len(chart) >= 2 and chart[-1]["lanes"] == chart[-2]["lanes"]:
+                voice[chart[-1]["lanes"]] *= .60
+            ranked = np.argsort(-voice)
+            first, second = map(int, ranked[:2])
+            lanes = [first]
+            if weights[first, k] < .09:
+                lanes = [int([0, 2, 1, 2][k % 4])]
+            elif time - previous_pair >= spacing * 3 and weights[second, k] >= pair and weights[second, k] > .55 * weights[first, k]:
+                lanes.append(second)
+                previous_pair = time
+            chart.append({"time": time, "lanes": sorted(lanes), "duration": 0})
+        result[name] = chart
+    # Thin a sparse groove on easier levels rather than invent extra strikes.
+    harder = []
+    for chart in reversed(list(result.values())):
+        while len(chart) > 2 and chart in harder:
+            del chart[1::4]
+        harder.append(chart)
+    return result
+
+
 def charts(duration, data):
-    drums, melody, level, tonal, pitch, brightness = data
+    drums, melody, level, tonal, pitch, brightness, *bands = data
     if level.max() < 1e-5:
         raise ValueError("Audio contains no audible signal")
 
@@ -128,7 +182,8 @@ def charts(duration, data):
         contrast = np.maximum(values - ndimage.median_filter(values, 17), 0)
         return np.minimum(contrast / max(np.percentile(contrast, 98), 1e-6), 2)
 
-    accents = normalize(drums) + normalize(melody)
+    percussion = normalize(drums)
+    accents = percussion + normalize(melody)
     # A decaying transient can move from the percussive mask into the harmonic
     # mask. Don't treat that crossover as a second attack.
     accents[2:-2][level[4:] < .35 * level[:-4]] = 0
@@ -217,7 +272,8 @@ def charts(duration, data):
                 if chart not in result.values():
                     break
         result[name] = chart
-    return {"bpm": bpm, "beats": np.round((beats + 2) * STEP, 3).tolist(), "charts": result}
+    kit = drum_charts(events, pulse, percussion[events] + .16 * strength, np.array(bands), cutoff)
+    return {"bpm": bpm, "beats": np.round((beats + 2) * STEP, 3).tolist(), "charts": result, "drums": kit}
 
 
 if __name__ == "__main__":

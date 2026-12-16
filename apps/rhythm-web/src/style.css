@@ -88,9 +88,119 @@ button[aria-pressed='true'] {
   outline-offset: 3px;
 }
 .library {
+  min-height: 100vh;
   max-width: 1260px;
   margin: auto;
   padding: 0 5vw 42px;
+}
+.instruments,
+.instruments button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.instruments svg {
+  width: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.instruments button[aria-pressed='true'] {
+  background: var(--orange);
+  border-color: var(--orange);
+}
+.import {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  color: var(--cream);
+  background: #282d36;
+  border: 1px solid #646975;
+  border-radius: 7px;
+  font-weight: 650;
+  padding: 10px 14px;
+}
+.import input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 0;
+}
+.import input::file-selector-button {
+  cursor: pointer;
+}
+.import:hover,
+.import:focus-within {
+  border-color: var(--orange);
+  color: var(--orange);
+}
+.import:has(:disabled) {
+  opacity: 0.55;
+}
+.drop {
+  padding: 13px 10px;
+  color: var(--dim);
+  margin: 14px 0 18px;
+  border: 1px dashed #646975;
+  border-radius: 7px;
+  text-align: center;
+  font-size: 0.86rem;
+}
+.drop small {
+  display: block;
+  font-size: 0.78rem;
+  margin: 3px 0 0;
+}
+.dragging {
+  border-color: var(--orange);
+  color: var(--cream);
+  background: #38251f;
+}
+.keys .kit {
+  gap: clamp(7px, 1vw, 16px);
+}
+.kit span {
+  text-align: center;
+}
+.kit kbd,
+.frets span kbd {
+  display: grid;
+  place-items: center;
+  font:
+    800 1.5rem 'Barlow Condensed',
+    sans-serif;
+  background: linear-gradient(#292e36, #12141b);
+  min-width: clamp(40px, 4.5vw, 58px);
+  border: 3px solid currentColor;
+  box-shadow:
+    inset 0 0 0 3px #12141b,
+    inset 0 0 0 4px #757982,
+    0 5px 0 -1px #585c65,
+    0 9px 12px -5px #000;
+}
+.kit kbd {
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.kit span:nth-child(3) kbd,
+.kit span:nth-child(5) kbd {
+  outline: 1px solid #ffd580;
+  outline-offset: 2px;
+}
+.kit small {
+  display: block;
+  margin: 10px 0 0;
+  font-weight: 600;
+  font-size: 0.77rem;
+}
+.frets span kbd {
+  border-radius: 12px;
+  height: 40px;
 }
 header,
 .row,
@@ -183,7 +293,7 @@ aside p {
   background: #ff704b;
   color: #15171c;
   padding: clamp(20px, 3vw, 42px);
-  min-height: clamp(205px, 33vh, 410px);
+  min-height: clamp(165px, 28vh, 355px);
   margin-bottom: 26px;
 }
 .cover .vinyl {
@@ -420,6 +530,22 @@ dialog::backdrop {
   padding: 14px 0;
 }
 @media (max-width: 820px) {
+  header {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 14px 0;
+  }
+  .instruments {
+    order: 3;
+    width: 100%;
+  }
+  .instruments button {
+    flex: 1;
+    justify-content: center;
+  }
+  .keys {
+    flex-wrap: wrap;
+  }
   .layout {
     display: flex;
     flex-direction: column;

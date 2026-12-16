@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { cue, tone } from './audio';
-import { Run } from './engine';
+import { cue, drumKit, tone } from './audio';
+import { Run, WINDOW } from './engine';
 import { stage } from './stage';
-import { type Analysis, clock, label, laneCount, type Level, physicalKey, type Settings, type Song } from './types';
+import { type Analysis, clock, type Instrument, label, laneCount, type Level, physicalKey, type Settings, type Song } from './types';
 
 export type Session = {
+  readonly instrument: Instrument;
   readonly song: Song;
   readonly level: Level;
   readonly settings: Settings;
@@ -27,7 +28,8 @@ export function Game({ session, back, save }: Props) {
   const [paused, setPaused] = useState(false);
   const [result, setResult] = useState<Run>();
   const [error, setError] = useState('');
-  const [best, setBest] = useState(song.best[level] ?? 0);
+  const drums = session.instrument === 'Drums';
+  const [best, setBest] = useState((drums ? song.drumBest : song.best)[level] ?? 0);
   const [record, setRecord] = useState(false);
   const actions = useRef({ pause: () => {}, resume: () => {} });
   function replay() {
@@ -37,12 +39,17 @@ export function Game({ session, back, save }: Props) {
     restart((i) => i + 1);
   }
   useEffect(() => {
-    const notes = analysis.charts[level].filter((note) => note.time >= start && note.time < end).map((note) => ({ ...note, duration: Math.min(note.duration, end - note.time) }));
+    const notes = (drums ? analysis.drums : analysis.charts)[level]
+      .filter((note) => note.time >= start && note.time < end)
+      .map((note) => ({ ...note, duration: Math.min(note.duration, end - note.time) }));
     if (!notes.length) {
       setError('No notes in this section. Choose a longer loop.');
       return;
     }
-    const run = new Run(notes, speed, (grade) => cue(ctx, settings.effects, grade));
+    const strike = drums ? drumKit(ctx, settings.effects) : undefined;
+    const run = new Run(notes, speed, (grade) => {
+      if (!drums || !grade) cue(ctx, settings.effects, grade);
+    });
     const tick = Math.max(0.4, Math.min(0.8, 60 / song.bpm)) / speed;
     const zero = ctx.currentTime + tick * 3 + 0.06;
     const source = ctx.createBufferSource();
@@ -58,7 +65,7 @@ export function Game({ session, back, save }: Props) {
     spectrum.fftSize = 256;
     spectrum.smoothingTimeConstant = 0.72;
     source.connect(spectrum).connect(gain).connect(ctx.destination);
-    const draw = stage(canvas.current!, settings.keys.slice(0, laneCount(level)), analysis.beats, speed, spectrum);
+    const draw = stage(canvas.current!, settings.keys.slice(0, laneCount(level)), analysis.beats, speed, spectrum, drums);
     source.start(zero, start);
     source.stop(stop);
     const clicks: OscillatorNode[] = [];
@@ -94,7 +101,7 @@ export function Game({ session, back, save }: Props) {
         return;
       }
       const lane = settings.keys.indexOf(physicalKey(e));
-      if (lane < 0 || (lane !== 5 && lane >= laneCount(level)) || (lane === 5 && !settings.strum)) return;
+      if (lane < 0 || (lane !== 5 && lane >= laneCount(level)) || (lane === 5 && (drums || !settings.strum))) return;
       if (frozen) {
         if (e.type === 'keyup') run.down.delete(lane);
         else if (run.hold?.lanes.includes(lane)) run.down.add(lane);
@@ -103,9 +110,10 @@ export function Game({ session, back, save }: Props) {
       e.preventDefault();
       if (e.repeat) return;
       const time = position();
-      if (e.type === 'keydown' && time >= start - 0.135 * speed) run.press(lane, time, settings.strum);
-      else if (e.type === 'keydown' && lane !== 5) run.down.add(lane);
-      else run.release(lane, time);
+      if (e.type === 'keyup') return run.release(lane, time);
+      strike?.(lane);
+      if (time >= start - WINDOW * speed) run.press(lane, time, !drums && settings.strum);
+      else if (lane !== 5) run.down.add(lane);
     }
     function animate() {
       frame = requestAnimationFrame(animate);
@@ -157,10 +165,10 @@ export function Game({ session, back, save }: Props) {
         <i />
       </div>
       <div className="track">
-        {song.title} · {level}
+        {song.title} · {session.instrument} · {level}
         {practice && ` · Practice ${Math.round(speed * 100)}%`}
       </div>
-      <div className="hint">{settings.strum ? `Hold lanes + ${label(settings.keys[5])} to strum` : 'Tap on the line · Hold tails'}</div>
+      <div className="hint">{drums ? 'Strike the pads on the beat' : settings.strum ? `Hold lanes + ${label(settings.keys[5])} to strum` : 'Tap on the line · Hold tails'}</div>
       {!paused && !result && !error && (
         <button className="pause" onClick={() => actions.current.pause()}>
           Pause <kbd>Esc</kbd>
@@ -171,9 +179,9 @@ export function Game({ session, back, save }: Props) {
           <section className="sheet">
             <h1>{paused ? 'Paused' : result ? (record ? 'New best!' : practice ? 'Practice complete' : 'Track complete') : 'Empty section'}</h1>
             <p>
-              {song.title} · {level}
+              {song.title} · {session.instrument} · {level}
             </p>
-            {paused && <p>Press Esc to resume. If you paused on a tail, hold its keys before resuming.</p>}
+            {paused && <p>Press Esc to resume.{!drums && ' If you paused on a tail, hold its keys before resuming.'}</p>}
             {result && (
               <>
                 <div className="score">
@@ -186,7 +194,7 @@ export function Game({ session, back, save }: Props) {
                   <span>{result.perfect} perfect</span>
                   <span>{result.good} good</span>
                   <span>{result.missed} missed</span>
-                  <span>{result.dropped} dropped</span>
+                  {!drums && <span>{result.dropped} dropped</span>}
                   <span>{result.mistakes} stray</span>
                 </div>
               </>

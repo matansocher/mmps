@@ -22,3 +22,33 @@ export function cue(ctx: AudioContext, volume: number, grade: number) {
     tone(ctx, 230, gain * 0.15, 0.07, ctx.currentTime, 82);
   }
 }
+
+export function drumKit(ctx: AudioContext, volume: number) {
+  const noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.45), ctx.sampleRate);
+  const samples = noise.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+  return (lane: number) => {
+    if (!volume) return;
+    const now = ctx.currentTime;
+    const level = volume / 100;
+    if (lane === 0 || lane === 3) {
+      const kick = lane === 0;
+      tone(ctx, kick ? 155 : 285, level * 0.42, 0.22, now, kick ? 44 : 110);
+      tone(ctx, 740, level * 0.07, 0.026, now, 105);
+      return;
+    }
+    const snare = lane === 1;
+    const tail = snare ? 0.16 : lane === 2 ? 0.065 : 0.44;
+    if (snare) tone(ctx, 236, level * 0.21, 0.12, now, 172);
+    const source = ctx.createBufferSource();
+    source.buffer = noise;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = snare ? 1250 : lane === 2 ? 7500 : 4200;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(level * (snare ? 0.24 : 0.14), now);
+    gain.gain.exponentialRampToValueAtTime(0.00001, now + tail);
+    source.connect(filter).connect(gain).connect(ctx.destination);
+    source.start(now, 0, tail);
+  };
+}

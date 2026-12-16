@@ -1,10 +1,10 @@
 import type { Run } from './engine';
-import { label } from './types';
+import { KIT, label } from './types';
 
 export const COLORS = ['#61ebd2', '#ffcc5e', '#ff795c', '#86bbff', '#ee94ff'];
 const ink = '#11141d';
 const paper = '#fff4de';
-export function stage(canvas: HTMLCanvasElement, keys: string[], beats: number[], speed: number, spectrum: AnalyserNode) {
+export function stage(canvas: HTMLCanvasElement, keys: string[], beats: number[], speed: number, spectrum: AnalyserNode, drums: boolean) {
   const ctx = canvas.getContext('2d')!;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const lanes = keys.length;
@@ -30,13 +30,14 @@ export function stage(canvas: HTMLCanvasElement, keys: string[], beats: number[]
     const pulse = reduced ? 0 : Math.max(0, 1 - ((time - (beats[beat - 1] ?? -1)) / speed) * 4);
     const flash = Math.max(0, 1 - ((time - run.judgedAt) / speed) * 3);
     const horizon = h * 0.26,
-      target = h * 0.82;
-    const size = Math.min(w * 0.82, h * 1.04, lanes * 160);
-    const half = (y: number) => size * (0.115 + (0.385 * (y - horizon)) / (target - horizon));
+      target = h * (drums ? 0.79 : 0.82);
+    const size = Math.min(w * 0.86, h * 1.1, lanes * (drums ? 185 : 160));
+    const top = drums ? 0.32 : 0.115;
+    const half = (y: number) => size * (top + ((0.5 - top) * (y - horizon)) / (target - horizon));
     const x = (i: number, y: number) => half(y) * ((i * 2) / lanes - 1);
     const yAt = (t: number) => {
       const f = (t - time) / (1.72 * Math.sqrt(speed));
-      return horizon + ((target - horizon) * (1 - f)) / (1 + 0.93 * f);
+      return horizon + ((target - horizon) * (1 - f)) / (1 + (drums ? 0.32 : 0.93) * f);
     };
     const sky = ctx.createLinearGradient(0, 0, 0, h);
     sky.addColorStop(0, '#10121f');
@@ -78,21 +79,43 @@ export function stage(canvas: HTMLCanvasElement, keys: string[], beats: number[]
       }
       ctx.restore();
     }
+    const bottom = drums ? target : h;
     for (let i = 0; i < lanes; i++) {
       const color = COLORS[i];
-      shape(i % 2 ? '#202435' : '#1a1e2c', x(i, horizon), horizon, x(i + 1, horizon), horizon, x(i + 1, h), h, x(i, h), h);
-      if (run.down.has(i)) shape(color + '36', x(i, horizon), horizon, x(i + 1, horizon), horizon, x(i + 1, h), h, x(i, h), h);
+      const gap = drums ? 4 : 0;
+      const track = (fill: string) => shape(fill, x(i, horizon) + gap, horizon, x(i + 1, horizon) - gap, horizon, x(i + 1, bottom) - gap, bottom, x(i, bottom) + gap, bottom);
+      track(drums ? '#11141dec' : i % 2 ? '#38252a' : '#432c2d');
+      if (drums) track(color + '10');
+      if (run.down.has(i)) track(color + '36');
     }
-    for (let i = 0; i <= lanes; i++) {
-      const width = i === 0 || i === lanes ? 4 : 1;
-      shape(width > 1 ? '#ffad82' : '#616478', x(i, horizon), horizon, x(i, horizon) + 1, horizon, x(i, h) + width, h, x(i, h) - width, h);
-    }
+    if (!drums)
+      for (let i = 0; i <= lanes; i++) {
+        const width = i === 0 || i === lanes ? 4 : 1;
+        shape(width > 1 ? '#ffad82' : '#616478', x(i, horizon), horizon, x(i, horizon) + 1, horizon, x(i, h) + width, h, x(i, h) - width, h);
+      }
     for (let i = Math.max(0, beat - 2); i < beats.length && beats[i] < time + 1.8; i++) {
       const y = yAt(beats[i]);
       if (y < horizon || y > h || beats[i] < time - 0.3) continue;
-      ctx.fillStyle = i % 4 ? '#ffffff26' : '#ffffff58';
-      ctx.fillRect(-half(y), y, 2 * half(y), i % 4 ? 1 : 2);
+      if (drums) {
+        if (y > target) continue;
+        ctx.fillStyle = i % 4 ? '#ffffff32' : '#ffffff78';
+        for (let j = 0; j < lanes; j++) ctx.fillRect(x(j + 0.5, y) - 6, y, 12, 2);
+      } else {
+        ctx.fillStyle = '#b39b8a';
+        ctx.fillRect(-half(y), y, 2 * half(y), 3);
+        if (i % 4 === 0) {
+          ctx.fillStyle = paper;
+          ctx.beginPath();
+          ctx.arc(0, y - 10, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     }
+    if (!drums)
+      for (let i = 0; i < lanes; i++) {
+        const cx = (y: number) => x(i + 0.5, y);
+        shape('#f8dbac', cx(horizon) - 0.5, horizon, cx(horizon) + 0.5, horizon, cx(h) + 2, h, cx(h) - 2, h);
+      }
     const unit = size / lanes;
     const thickness = Math.min(32, h * 0.042, unit * 0.34);
     function pad(i: number, y: number, outline: boolean) {
@@ -101,24 +124,80 @@ export function stage(canvas: HTMLCanvasElement, keys: string[], beats: number[]
         width = (half(y) * 1.55) / lanes;
       const depth = thickness * Math.sqrt((2 * half(y)) / size);
       const active = outline && run.down.has(i);
+      if (drums) {
+        const radius = width * (outline ? 0.59 : 0.37);
+        const cymbal = i === 2 || i === 4;
+        const press = active ? 4 : 0;
+        const ry = Math.min(radius * (outline ? 0.51 : 0.31), h * (outline ? 0.052 : 0.024));
+        ctx.save();
+        ctx.translate(cx, y + press);
+        function disc(scale: number, offset: number, fill: string | CanvasGradient) {
+          ctx.beginPath();
+          ctx.ellipse(0, offset, radius * scale, ry * scale, 0, 0, 2 * Math.PI);
+          ctx.fillStyle = fill;
+          ctx.fill();
+        }
+        const metal = ctx.createLinearGradient(-radius, 0, radius, 0);
+        const stops = cymbal ? ['#975918', '#fff0a6', '#bc7628', '#ffda7a', '#794014'] : ['#43485c', '#f5f6fa', '#5f6674', '#d9e0ec', '#35394d'];
+        stops.forEach((stop, j) => metal.addColorStop(j / 4, stop));
+        if (outline) {
+          const shell = cymbal ? 7 : ry * 0.56;
+          disc(1.02, shell + 4, ink);
+          disc(1, shell, metal);
+          if (!cymbal) {
+            disc(0.98, shell - 4, ink);
+            disc(0.97, shell - 7, color + '80');
+            for (const u of [-0.79, -0.37, 0.37, 0.79]) {
+              ctx.fillStyle = metal;
+              ctx.fillRect(radius * u - 3, ry * Math.sqrt(1 - u * u) - 2, 6, shell);
+            }
+          }
+          disc(1, 0, metal);
+          disc(0.93, 0, ink);
+          disc(0.88, 0, color);
+          disc(0.79, 0, active ? paper : ink);
+          if (cymbal) {
+            for (const scale of [0.72, 0.65, 0.58]) {
+              disc(scale, 0, '#b89056');
+              disc(scale - 0.024, 0, active ? paper : ink);
+            }
+          }
+          ctx.fillStyle = color;
+          ctx.font = `700 ${Math.min(16, unit * 0.18, h * 0.022)}px system-ui`;
+          ctx.fillText(KIT[i].toUpperCase(), 0, h * 0.122 - press);
+        } else {
+          disc(1.04, 5, ink);
+          disc(1, 3, metal);
+          disc(1, 0, ink);
+          disc(0.93, 0, color);
+          disc(0.72, 0, paper);
+          disc(0.62, 1, color);
+          if (cymbal) disc(0.28, -2, metal);
+        }
+        ctx.restore();
+        return;
+      }
+      const cap = ctx.createLinearGradient(0, y - depth / 2, 0, y + depth / 2);
+      cap.addColorStop(0, paper);
+      cap.addColorStop(0.24, color);
+      cap.addColorStop(1, active ? paper : color + 'af');
       ctx.beginPath();
-      ctx.roundRect(cx - width / 2, y - depth / 2, width, depth, depth * 0.3);
-      ctx.fillStyle = outline && !active ? ink : active ? paper : color;
+      ctx.roundRect(cx - width / 2, y - depth / 2 + 4, width, depth, depth * 0.48);
+      ctx.fillStyle = ink;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.roundRect(cx - width / 2, y - depth / 2, width, depth, depth * 0.48);
+      ctx.fillStyle = outline && !active ? ink : cap;
       ctx.fill();
       ctx.strokeStyle = outline ? color : ink;
       ctx.lineWidth = outline ? 3 : 2;
       ctx.stroke();
       ctx.fillStyle = outline ? color : paper;
-      ctx.fillRect(cx - width * 0.34, y - depth * 0.32, width * 0.68, 2);
-      if (outline) {
-        ctx.font = `800 ${Math.min(28, unit * 0.34)}px system-ui`;
-        ctx.fillStyle = paper;
-        ctx.fillText(label(keys[i]), cx, y + thickness + 22);
-      }
+      ctx.fillRect(cx - width * 0.26, y - depth * 0.29, width * 0.52, 2);
     }
     ctx.textAlign = 'center';
     ctx.fillStyle = paper;
-    ctx.fillRect(-size / 2, target - 1, size, 2);
+    if (!drums) ctx.fillRect(-size / 2, target - 1, size, 2);
     for (let i = 0; i < lanes; i++) pad(i, target, true);
     let last = run.index;
     while (last < run.notes.length && run.notes[last].time < time + 1.72 * Math.sqrt(speed)) last++;
@@ -138,6 +217,18 @@ export function stage(canvas: HTMLCanvasElement, keys: string[], beats: number[]
         }
         pad(i, y, false);
       }
+    }
+    // Draw the bindings last so incoming strikes never hide a key.
+    for (let i = 0; i < lanes; i++) {
+      const key = label(keys[i]);
+      const cx = x(i + 0.5, target);
+      const y = target + (drums ? Math.min(h * 0.015, unit * 0.08) : thickness + 22);
+      ctx.font = `800 ${Math.min(drums ? 36 : 30, unit * 0.34, h * 0.047)}px "Barlow Condensed",sans-serif`;
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 5;
+      ctx.strokeText(key, cx, y, unit * 0.55);
+      ctx.fillStyle = paper;
+      ctx.fillText(key, cx, y, unit * 0.55);
     }
     if (flash > 0) {
       ctx.globalAlpha = Math.min(1, flash * 2);

@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { Game, type Session } from './game';
 import { Controls } from './settings';
 import { COLORS } from './stage';
-import { clock, DEFAULTS, label, laneCount, LEVELS, type Level, type Settings, type Song } from './types';
+import { clock, DEFAULTS, type Instrument, KIT, label, laneCount, LEVELS, type Level, type Settings, type Song } from './types';
 import './style.css';
 
 async function request(path: string, value?: unknown) {
@@ -41,6 +41,9 @@ function App() {
   const [selected, select] = useState('');
   const song = songs.find((s) => s._id === selected);
   const [settings, configure] = useState<Settings>(DEFAULTS);
+  const [instrument, selectInstrument] = useState<Instrument>('Drums');
+  const drums = instrument === 'Drums';
+  const [dragging, drag] = useState(false);
   const [level, choose] = useState<Level>('Easy');
   const [editing, edit] = useState(false);
   const [practice, train] = useState(false);
@@ -76,18 +79,20 @@ function App() {
     setSongs((list) => [track, ...list.filter((s) => s._id !== track._id)]);
   }
   async function upload(file: File) {
+    if (busy) return;
     fail('');
     status('Reading file');
     try {
       if (file.size > 120 * 1024 ** 2) throw new Error('Choose a file smaller than 120 MB.');
       const response = await fetch(`/api/import?name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
       if (!response.ok) throw new Error(await response.text());
-      const stream = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+      const stream = response.body!.getReader();
+      const decoder = new TextDecoder();
       let pending = '';
       while (true) {
         const { done, value } = await stream.read();
         if (done) throw new Error('Import interrupted. Please retry.');
-        const lines = (pending + value).split('\n');
+        const lines = (pending + decoder.decode(value, { stream: true })).split('\n');
         pending = lines.pop()!;
         for (const line of lines) {
           const item = JSON.parse(line);
@@ -117,6 +122,7 @@ function App() {
       const buffer = await ctx.decodeAudioData(await audio.arrayBuffer());
       play({
         song,
+        instrument,
         settings,
         level,
         ctx,
@@ -143,11 +149,26 @@ function App() {
           void session.ctx.close();
           play(undefined);
         }}
-        save={async (score) => update(await (await request('score/' + session.song._id, { level: session.level, score })).json())}
+        save={async (score) => update(await (await request('score/' + session.song._id, { level: session.level, instrument, score })).json())}
       />
     );
   return (
-    <main className="library">
+    <main
+      className="library"
+      onDragOver={(e) => {
+        e.preventDefault();
+        drag(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) drag(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        drag(false);
+        const file = e.dataTransfer.files[0];
+        if (file) void upload(file);
+      }}
+    >
       <header>
         <div className="brand">
           <svg viewBox="0 0 64 48" aria-hidden="true">
@@ -155,28 +176,44 @@ function App() {
           </svg>
           Slipwave
         </div>
+        <div className="instruments" role="group" aria-label="Instrument">
+          {(['Drums', 'Guitar'] as const).map((name) => (
+            <button key={name} aria-pressed={instrument === name} onClick={() => selectInstrument(name)}>
+              <svg viewBox="0 0 32 32" aria-hidden="true">
+                {name === 'Drums' ? (
+                  <path d="M3 15a13 5 0 1 0 26 0 13 5 0 1 0-26 0Zm0 0v9c0 7 26 7 26 0v-9M10 20v8m12-8v8M6 3l12 12M26 3 14 15" />
+                ) : (
+                  <path d="m14 13 12-11 4 4-11 12c3 7-4 13-11 11-7-2-8-11-3-14 4-3 4 0 9-2Zm-5 8 3 3m0-6 3 3M24 5l3 3" />
+                )}
+              </svg>
+              {name}
+            </button>
+          ))}
+        </div>
         <button onClick={() => edit(true)}>Controls & sound</button>
       </header>
       <div className="layout">
         <aside>
           <div className="row">
             <h2>Library</h2>
-            <button disabled={!!busy} onClick={() => document.getElementById('file')!.click()}>
+            <label className="import">
               Import song
-            </button>
+              <input
+                type="file"
+                aria-label="Import song"
+                disabled={!!busy}
+                accept=".mp3,.wav,.flac,.m4a"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) void upload(file);
+                  e.target.value = '';
+                }}
+              />
+            </label>
           </div>
-          <input
-            id="file"
-            type="file"
-            hidden
-            accept=".mp3,.wav,.flac,.m4a"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) void upload(file);
-              e.target.value = '';
-            }}
-          />
-          <p>MP3, WAV, FLAC or M4A · Stays on this computer</p>
+          <div className={`drop ${dragging ? 'dragging' : ''}`}>
+            Drop an MP3, WAV, FLAC or M4A here.<small>Up to 120 MB · Stays on this computer</small>
+          </div>
           <div role="status">{busy}</div>
           {error && <p role="alert">{error}</p>}
           <div className="songs">
@@ -202,7 +239,7 @@ function App() {
             </div>
             <div className="row">
               <h2>Difficulty</h2>
-              <span>Best {song.best[level]?.toLocaleString() ?? '—'}</span>
+              <span>Best {(drums ? song.drumBest : song.best)[level]?.toLocaleString() ?? '—'}</span>
             </div>
             <div className="levels">
               {LEVELS.map((l) => (
@@ -212,24 +249,27 @@ function App() {
               ))}
             </div>
             <div className="row keys">
-              <div>
+              <div className={drums ? 'kit' : 'frets'}>
                 {settings.keys.slice(0, laneCount(level)).map((key, i) => (
-                  <kbd style={{ color: COLORS[i] }} key={key}>
-                    {label(key)}
-                  </kbd>
+                  <span key={key}>
+                    <kbd style={{ color: COLORS[i] }}>{label(key)}</kbd>
+                    {drums && <small>{KIT[i]}</small>}
+                  </span>
                 ))}
-                {settings.strum && (
+                {!drums && settings.strum && (
                   <>
                     {' '}
                     + <kbd>{label(settings.keys[5])}</kbd>
                   </>
                 )}
               </div>
-              <span>{song.counts[level]} notes</span>
+              <span>{drums ? `${song.drumCounts[level]} hits` : `${song.counts[level]} notes`}</span>
             </div>
             <p>
-              {settings.strum ? `Hold the keys and press ${label(settings.keys[5])} on the line.` : 'Tap when notes cross the line.'} Hold tails to the end.
-              {laneCount(level) >= 4 ? ' Play linked notes together.' : ''}
+              {drums
+                ? 'Tap as each disc lands on its drum.'
+                : `${settings.strum ? `Hold the keys and press ${label(settings.keys[5])} on the line.` : 'Tap when notes cross the line.'} Hold tails to the end.`}
+              {laneCount(level) >= 4 ? ' Play linked pairs together.' : ''}
             </p>
             {practice && (
               <div className="practice">
@@ -272,6 +312,7 @@ function App() {
       </div>
       {editing && (
         <Controls
+          drums={drums}
           initial={settings}
           close={() => edit(false)}
           save={async (s) => {
