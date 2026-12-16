@@ -4,8 +4,11 @@ import { createMongoConnection, getMongoCollection } from '@core/mongo';
 
 let container: StartedTestContainer | null = null;
 
+// Google's public Docker Hub mirror: anonymous Docker Hub pulls from shared CI runners hit its rate limit.
+const MONGO_IMAGE = 'mirror.gcr.io/library/mongo:7';
+
 export async function startMongoContainer(dbName: string): Promise<void> {
-  container = await new GenericContainer('mongo:7')
+  container = await new GenericContainer(MONGO_IMAGE)
     .withExposedPorts(27017)
     .start();
 
