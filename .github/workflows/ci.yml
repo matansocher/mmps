@@ -53,6 +53,9 @@ jobs:
         run: npm test
 
       - name: Run Integration Tests
+        env:
+          # Ryuk is pulled from Docker Hub, and the runner is thrown away after the job anyway.
+          TESTCONTAINERS_RYUK_DISABLED: 'true'
         run: npm run test:integration
 
       - name: Run E2E Tests
