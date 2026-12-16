@@ -1,5 +1,6 @@
+import type { Meter } from '@opentelemetry/api';
 import { env } from 'node:process';
-import { buildAuthHeaders } from './otel';
+import { buildAuthHeaders, registerProcessMemoryGauge } from './otel';
 
 describe('buildAuthHeaders()', () => {
   const original = { id: env.GRAFANA_OTLP_INSTANCE_ID, token: env.GRAFANA_OTLP_TOKEN };
@@ -30,5 +31,22 @@ describe('buildAuthHeaders()', () => {
     if (token !== undefined) env.GRAFANA_OTLP_TOKEN = token;
 
     expect(buildAuthHeaders()).toBeUndefined();
+  });
+});
+
+describe('registerProcessMemoryGauge()', () => {
+  it('should report the process RSS in bytes on each collection', () => {
+    const observe = vi.fn();
+    const addCallback = vi.fn();
+    const createObservableGauge = vi.fn(() => ({ addCallback }));
+    const meter = { createObservableGauge } as unknown as Meter;
+
+    registerProcessMemoryGauge(meter);
+    const [callback] = addCallback.mock.calls[0] as [(result: { observe: typeof observe }) => void];
+    callback({ observe });
+
+    expect(createObservableGauge).toHaveBeenCalledWith('process.memory.usage', expect.objectContaining({ unit: 'By' }));
+    expect(observe).toHaveBeenCalledTimes(1);
+    expect(observe.mock.calls[0][0]).toBeGreaterThan(0);
   });
 });
