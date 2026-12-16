@@ -1,4 +1,4 @@
-import type { gmail_v1 } from 'googleapis';
+import type { gmail_v1 } from '@googleapis/gmail';
 import { fetchEmailFull, fetchUserEmails } from './api';
 import { getGmailClient } from './auth';
 
