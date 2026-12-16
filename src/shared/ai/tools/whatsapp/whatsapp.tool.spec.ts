@@ -8,7 +8,7 @@ import {
   getWhatsAppContact,
   searchWhatsAppContacts,
   searchWhatsAppMessages,
-  setWhatsAppContactMuted,
+  setWhatsAppSuggestions,
   setWhatsAppVoiceTranscription,
 } from '@shared/whatsapp-outbox';
 import { whatsappTool } from './whatsapp.tool';
@@ -22,7 +22,7 @@ vi.mock('@shared/whatsapp-outbox', async () => ({
   getWhatsAppContact: vi.fn(),
   searchWhatsAppContacts: vi.fn(),
   searchWhatsAppMessages: vi.fn(),
-  setWhatsAppContactMuted: vi.fn(),
+  setWhatsAppSuggestions: vi.fn(),
   setWhatsAppVoiceTranscription: vi.fn(),
 }));
 
@@ -58,10 +58,19 @@ describe('whatsappTool', () => {
     expect(createWhatsAppDraft).not.toHaveBeenCalled();
   });
 
-  it('should resume suggestions for a muted contact', async () => {
-    vi.mocked(getWhatsAppContact).mockResolvedValue({ _id: PHONE, savedName: 'Dana', muted: true, updatedAt: new Date() });
-    expect(await run({ action: 'resume_suggestions', contactId: PHONE })).toEqual({ success: true, name: 'Dana' });
-    expect(setWhatsAppContactMuted).toHaveBeenCalledWith(PHONE, false);
+  it('should show which contacts have suggestions on', async () => {
+    vi.mocked(searchWhatsAppContacts).mockResolvedValue([{ _id: PHONE, savedName: 'Dana', suggestMessages: true, updatedAt: new Date() }]);
+    expect((await run({ action: 'find_contact', query: 'dan' })).contacts).toEqual([{ contactId: PHONE, name: 'Dana', kind: 'person', phone: '+972501234567', suggestions: true }]);
+  });
+
+  it('should turn suggestions on only for a known contact and an explicit choice', async () => {
+    vi.mocked(getWhatsAppContact).mockResolvedValue(null);
+    expect((await run({ action: 'set_suggestions', contactId: 'x', enabled: true })).success).toEqual(false);
+    vi.mocked(getWhatsAppContact).mockResolvedValue({ _id: PHONE, savedName: 'Dana', updatedAt: new Date() });
+    expect((await run({ action: 'set_suggestions', contactId: PHONE })).success).toEqual(false);
+    expect(setWhatsAppSuggestions).not.toHaveBeenCalled();
+    expect(await run({ action: 'set_suggestions', contactId: PHONE, enabled: true })).toEqual({ success: true, name: 'Dana', suggestions: true });
+    expect(setWhatsAppSuggestions).toHaveBeenCalledWith(PHONE, true);
   });
 
   it('should turn voice transcription on only for a known contact and an explicit choice', async () => {

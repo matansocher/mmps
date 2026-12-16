@@ -2,7 +2,7 @@ import type { Context } from 'grammy';
 import { ObjectId } from 'mongodb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createReminder } from '@shared/reminders';
-import { claimWhatsAppNudge, getOpenWhatsAppNudge, releaseWhatsAppNudge, setWhatsAppContactMuted, type WhatsAppNudge } from '@shared/whatsapp-outbox';
+import { claimWhatsAppNudge, getOpenWhatsAppNudge, releaseWhatsAppNudge, setWhatsAppSuggestions, type WhatsAppNudge } from '@shared/whatsapp-outbox';
 import { getNudgeTimes, handleNudgeCallback, nudgeKeyboard } from './nudge';
 
 vi.mock('@core/config', async (original) => ({ ...(await original<typeof import('@core/config')>()), MY_USER_ID: 7 }));
@@ -13,7 +13,7 @@ vi.mock('@shared/whatsapp-outbox', async () => ({
   createWhatsAppNudge: vi.fn(),
   getOpenWhatsAppNudge: vi.fn(),
   releaseWhatsAppNudge: vi.fn(),
-  setWhatsAppContactMuted: vi.fn(),
+  setWhatsAppSuggestions: vi.fn(),
 }));
 
 const at = (time: string) => new Date(`2026-12-14T${time}:00+02:00`);
@@ -98,9 +98,9 @@ describe('nudge buttons', () => {
     expect(claimWhatsAppNudge).not.toHaveBeenCalled();
   });
 
-  it('should mute the contact', async () => {
+  it('should turn suggestions off for the contact', async () => {
     await tap('mute').done;
-    expect(setWhatsAppContactMuted).toHaveBeenCalledWith(recipient.chatId, true);
+    expect(setWhatsAppSuggestions).toHaveBeenCalledWith(recipient.chatId, false);
     expect(createReminder).not.toHaveBeenCalled();
   });
 

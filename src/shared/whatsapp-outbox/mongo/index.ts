@@ -5,7 +5,7 @@ export {
   recordWhatsAppActivity,
   saveWhatsAppContacts,
   searchWhatsAppContacts,
-  setWhatsAppContactMuted,
+  setWhatsAppSuggestions,
   setWhatsAppVoiceTranscription,
 } from './contact.repository';
 export { claimWhatsAppDraft, createWhatsAppDraft, ensureWhatsAppDraftIndexes, getPendingWhatsAppDraft, setWhatsAppDraftStatus } from './draft.repository';

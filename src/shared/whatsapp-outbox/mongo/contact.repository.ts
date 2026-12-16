@@ -48,14 +48,14 @@ export async function findSavedPeople(names: string[]): Promise<WhatsAppContact[
   const firstTokens = names.flatMap((name) => nameTokens(name).slice(0, 1));
   if (!firstTokens.length) return [];
   const contacts = await getCollection()
-    .find({ _id: { $not: /@g\.us$/ }, savedName: { $regex: firstTokens.join('|'), $options: 'i' }, muted: { $ne: true } })
+    .find({ _id: { $not: /@g\.us$/ }, savedName: { $regex: firstTokens.join('|'), $options: 'i' }, suggestMessages: true })
     .sort({ updatedAt: -1 })
     .toArray();
   return pickNameMatches(contacts, names);
 }
 
-export async function setWhatsAppContactMuted(chatId: string, muted: boolean): Promise<void> {
-  await getCollection().updateOne({ _id: chatId }, { $set: { muted, updatedAt: new Date() } }, { upsert: true });
+export async function setWhatsAppSuggestions(chatId: string, suggestMessages: boolean): Promise<void> {
+  await getCollection().updateOne({ _id: chatId }, { $set: { suggestMessages } });
 }
 
 export async function setWhatsAppVoiceTranscription(chatId: string, transcribeVoice: boolean): Promise<void> {

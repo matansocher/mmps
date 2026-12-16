@@ -4,7 +4,7 @@ import { type Context, InlineKeyboard } from 'grammy';
 import { DEFAULT_TIMEZONE, MY_USER_ID } from '@core/config';
 import { getErrorMessage, Logger } from '@core/utils';
 import { createReminder } from '@shared/reminders';
-import { claimWhatsAppNudge, createWhatsAppNudge, getOpenWhatsAppNudge, getWhatsAppChatUrl, releaseWhatsAppNudge, setWhatsAppContactMuted, type WhatsAppNudge } from '@shared/whatsapp-outbox';
+import { claimWhatsAppNudge, createWhatsAppNudge, getOpenWhatsAppNudge, getWhatsAppChatUrl, releaseWhatsAppNudge, setWhatsAppSuggestions, type WhatsAppNudge } from '@shared/whatsapp-outbox';
 
 const logger = new Logger('chatbot:whatsapp-nudge');
 
@@ -92,7 +92,7 @@ export async function handleNudgeCallback(ctx: Context): Promise<void> {
     return;
   }
   if (action === 'mute') {
-    await setWhatsAppContactMuted(nudge.recipient.chatId, true);
+    await setWhatsAppSuggestions(nudge.recipient.chatId, false);
     await claimWhatsAppNudge(nudge._id);
     await ctx.answerCallbackQuery();
     await ctx.editMessageText(`🔕 No more suggestions for ${nudge.recipient.name}. Ask me to turn them back on anytime.`);

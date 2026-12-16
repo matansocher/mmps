@@ -24,7 +24,7 @@ const schema = z.object({
 });
 
 async function suggestFollowUp(bot: Bot, recorder: ProactiveRecorder, { _id, recipient, event, date }: WhatsAppFollowUp, now: Date): Promise<void> {
-  if ((await getWhatsAppContact(recipient.chatId))?.muted) return;
+  if (!(await getWhatsAppContact(recipient.chatId))?.suggestMessages) return;
   const messages = (await getTodayDirectMessages(now))
     .filter(({ chatId, contactId }) => (contactId ?? chatId) === recipient.chatId)
     .slice(-MAX_MESSAGES)
