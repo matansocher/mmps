@@ -15,13 +15,13 @@ const UNTRUSTED_TOOL_ACTIONS: Readonly<Record<string, true | readonly string[]>>
   social: true,
   gmail: ['list'],
   calendar: ['list', 'upcoming'],
-  whatsapp: ['search_messages', 'find_contact', 'recent_chats'],
+  whatsapp: ['search_messages', 'find_contact', 'recent_chats', 'list_settings'],
   github: ['get_issue', 'list_issues', 'get_pr', 'list_prs', 'list_pr_files', 'get_pr_checks', 'get_pr_reviews', 'list_workflow_runs', 'get_workflow_run', 'get_job_log'],
 };
 
 // Looking up a contact carries only short names, unlike reading messages, so it gets its own source.
 const WHATSAPP_NAMES_SOURCE = 'whatsapp_names';
-const WHATSAPP_NAME_ACTIONS = ['find_contact', 'recent_chats'];
+const WHATSAPP_NAME_ACTIONS = ['find_contact', 'recent_chats', 'list_settings'];
 
 // Lookups that come before most everyday changes ("move my dentist appointment", "text Dana").
 // These tools stay usable after them: they only touch the user's own data, and WhatsApp drafts

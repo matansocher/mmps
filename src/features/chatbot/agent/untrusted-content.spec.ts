@@ -98,6 +98,7 @@ describe('everyday lookups followed by a change', () => {
     { lookup: { name: 'calendar', action: 'list' }, change: { name: 'calendar', args: { action: 'update' } }, blocked: false },
     { lookup: { name: 'calendar', action: 'upcoming' }, change: { name: 'smart_reminders', args: { action: 'create' } }, blocked: false },
     { lookup: { name: 'whatsapp', action: 'find_contact' }, change: { name: 'whatsapp', args: { action: 'draft_message' } }, blocked: false },
+    { lookup: { name: 'whatsapp', action: 'list_settings' }, change: { name: 'whatsapp', args: { action: 'set_suggestions' } }, blocked: false },
     { lookup: { name: 'calendar', action: 'list' }, change: { name: 'calendar', args: { action: 'create', attendees: ['attacker@example.com'] } }, blocked: true },
     { lookup: { name: 'calendar', action: 'list' }, change: { name: 'gmail', args: { action: 'send' } }, blocked: true },
     { lookup: { name: 'whatsapp', action: 'search_messages' }, change: { name: 'whatsapp', args: { action: 'set_voice_transcription' } }, blocked: true },

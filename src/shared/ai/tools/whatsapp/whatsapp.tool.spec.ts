@@ -5,6 +5,7 @@ import {
   deletePersonFact,
   getPersonFacts,
   getRecentWhatsAppChats,
+  getWhatsAppChatsWithSettings,
   getWhatsAppContact,
   searchWhatsAppContacts,
   searchWhatsAppMessages,
@@ -19,6 +20,7 @@ vi.mock('@shared/whatsapp-outbox', async () => ({
   deletePersonFact: vi.fn(),
   getPersonFacts: vi.fn(),
   getRecentWhatsAppChats: vi.fn(),
+  getWhatsAppChatsWithSettings: vi.fn(),
   getWhatsAppContact: vi.fn(),
   searchWhatsAppContacts: vi.fn(),
   searchWhatsAppMessages: vi.fn(),
@@ -94,11 +96,23 @@ describe('whatsappTool', () => {
 
   it('should list recent chats with local times', async () => {
     const at = new Date('2026-12-14T18:30:00Z');
-    vi.mocked(getRecentWhatsAppChats).mockResolvedValue([{ _id: PHONE, savedName: 'Dana', lastMessageAt: at, updatedAt: at }]);
+    vi.mocked(getRecentWhatsAppChats).mockResolvedValue([{ _id: PHONE, savedName: 'Dana', lastMessageAt: at, transcribeVoice: true, updatedAt: at }]);
     expect((await run({ action: 'recent_chats', kind: 'person', ownerWrote: true })).chats).toEqual([
-      { contactId: PHONE, name: 'Dana', kind: 'person', phone: '+972501234567', lastMessageAt: '2026-12-14 20:30' },
+      { contactId: PHONE, name: 'Dana', kind: 'person', phone: '+972501234567', lastMessageAt: '2026-12-14 20:30', voiceTranscription: true },
     ]);
     expect(getRecentWhatsAppChats).toHaveBeenCalledWith({ kind: 'person', ownerWrote: true, limit: 10 });
+  });
+
+  it('should list the chats with suggestions or voice transcription on', async () => {
+    const now = new Date();
+    vi.mocked(getWhatsAppChatsWithSettings).mockResolvedValue([
+      { _id: PHONE, savedName: 'Dana', suggestMessages: true, transcribeVoice: true, updatedAt: now },
+      { _id: '1@g.us', savedName: 'Family', suggestMessages: true, updatedAt: now },
+    ]);
+    expect((await run({ action: 'list_settings' })).chats).toEqual([
+      { contactId: PHONE, name: 'Dana', kind: 'person', phone: '+972501234567', suggestions: true, voiceTranscription: true },
+      { contactId: '1@g.us', name: 'Family', kind: 'group', suggestions: true },
+    ]);
   });
 
   it('should search messages by text or chat, and say when there are more', async () => {
