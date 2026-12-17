@@ -11,4 +11,7 @@ export const KNOWN_CONTACTS: readonly KnownContact[] = [
   { names: ['ariel', 'אריאל'], email: 'relbr87@gmail.com' },
   { names: ['lee', 'לי'], email: 'leecohen14@gmail.com' },
   { names: ['daniel', 'דניאל'], email: 'danielleatia2498@gmail.com' },
+  { names: ['dagey', 'דגי'], email: 'Dageygalante@gmail.com' },
+  { names: ['liran', 'לירן'], email: 'liranida@gmail.com' },
+  { names: ['buri', 'בורי', 'burabia', 'בורביע'], email: 'talburabia@gmail.com' },
 ];
