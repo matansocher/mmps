@@ -39,6 +39,13 @@ export async function getRecentWhatsAppChats({ kind, ownerWrote, limit }: Recent
     .toArray();
 }
 
+export async function getWhatsAppChatsWithSettings(): Promise<WhatsAppContact[]> {
+  return getCollection()
+    .find({ $or: [{ suggestMessages: true }, { transcribeVoice: true }] })
+    .sort({ savedName: 1, pushName: 1 })
+    .toArray();
+}
+
 export async function getWhatsAppContact(chatId: string): Promise<WhatsAppContact | null> {
   return getCollection().findOne({ _id: chatId });
 }

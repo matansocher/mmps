@@ -8,6 +8,7 @@ import {
   deletePersonFact,
   getPersonFacts,
   getRecentWhatsAppChats,
+  getWhatsAppChatsWithSettings,
   getWhatsAppContact,
   phoneToChatId,
   searchWhatsAppContacts,
@@ -15,6 +16,7 @@ import {
   setWhatsAppSuggestions,
   setWhatsAppVoiceTranscription,
   toRecipient,
+  type WhatsAppContact,
   type WhatsAppRecipient,
 } from '@shared/whatsapp-outbox';
 
@@ -28,7 +30,7 @@ const MAX_MESSAGE_LENGTH = 500;
 const formatTime = (date: Date) => formatInTimeZone(date, DEFAULT_TIMEZONE, 'yyyy-MM-dd HH:mm');
 
 const schema = z.object({
-  action: z.enum(['find_contact', 'recent_chats', 'search_messages', 'draft_message', 'set_suggestions', 'set_voice_transcription', 'list_facts', 'delete_fact']).describe('The action to perform'),
+  action: z.enum(['find_contact', 'recent_chats', 'search_messages', 'draft_message', 'list_settings', 'set_suggestions', 'set_voice_transcription', 'list_facts', 'delete_fact']).describe('The action to perform'),
   query: z.string().optional().describe('Full or partial name of a person or group (required for find_contact), or text to find in messages (search_messages)'),
   contactId: z
     .string()
@@ -55,6 +57,8 @@ async function resolveRecipient(contactId?: string, phone?: string): Promise<Wha
   return toRecipient((await getWhatsAppContact(chatId)) ?? { _id: chatId });
 }
 
+const settingsOf = ({ suggestMessages, transcribeVoice }: WhatsAppContact) => ({ ...(suggestMessages && { suggestions: true }), ...(transcribeVoice && { voiceTranscription: true }) });
+
 async function runner({ action, query, contactId, phone, kind, ownerWrote, limit, factId, enabled, text }: z.infer<typeof schema>): Promise<string> {
   try {
     switch (action) {
@@ -62,7 +66,7 @@ async function runner({ action, query, contactId, phone, kind, ownerWrote, limit
         if (!query?.trim()) return JSON.stringify({ success: false, error: 'query is required for find_contact' });
         const contacts = (await searchWhatsAppContacts(query)).map((contact) => {
           const { chatId, ...details } = toRecipient(contact);
-          return { contactId: chatId, ...details, ...(contact.suggestMessages && { suggestions: true }), ...(contact.transcribeVoice && { voiceTranscription: true }) };
+          return { contactId: chatId, ...details, ...settingsOf(contact) };
         });
         return JSON.stringify({ success: true, contacts });
       }
@@ -74,6 +78,7 @@ async function runner({ action, query, contactId, phone, kind, ownerWrote, limit
             ...details,
             ...(contact.lastMessageAt && { lastMessageAt: formatTime(contact.lastMessageAt) }),
             ...(contact.ownerWroteAt && { userLastWroteAt: formatTime(contact.ownerWroteAt) }),
+            ...settingsOf(contact),
           };
         });
         return JSON.stringify({ success: true, chats });
@@ -98,6 +103,13 @@ async function runner({ action, query, contactId, phone, kind, ownerWrote, limit
         if (!recipient) return JSON.stringify({ success: false, error: 'Unknown recipient. Use a contactId from find_contact or a valid phone number.' });
         const draft = await createWhatsAppDraft({ recipient, text: body });
         return JSON.stringify({ success: true, draftId: draft._id.toHexString(), to: recipient.name, status: 'NOT sent. Waiting for the user to tap the Send button.' });
+      }
+      case 'list_settings': {
+        const chats = (await getWhatsAppChatsWithSettings()).map((contact) => {
+          const { chatId, ...details } = toRecipient(contact);
+          return { contactId: chatId, ...details, ...settingsOf(contact) };
+        });
+        return JSON.stringify({ success: true, chats });
       }
       case 'set_suggestions': {
         if (enabled === undefined) return JSON.stringify({ success: false, error: 'enabled is required for set_suggestions' });
@@ -135,9 +147,10 @@ export const whatsappTool = tool(runner, {
 
 Actions:
 - find_contact: Search the user's WhatsApp contacts and groups by name.
-- recent_chats: List the user's most recent WhatsApp chats, newest first, with the time of the last message.
+- recent_chats: List the user's most recent WhatsApp chats, newest first, with the time of the last message and which settings are on.
 - search_messages: Read today's messages, newest first: those containing query, those in one chat (contactId), or both.
 - draft_message: Prepare a message (contactId or phone, plus text). This does NOT send it: the user gets a separate message with the exact text and Send / Cancel buttons, and only their tap sends it.
+- list_settings: List every chat with suggestions or voice transcription turned on, and which of the two.
 - set_suggestions: Turn suggestions on or off for one person or group (suggestions in find_contact). They are off for every chat until the user turns them on. When on, the WhatsApp digest and the daily checks may suggest writing in that chat (a reason to write back, a follow-up to ask about, an event reminder, saved facts), with buttons to remind the user to write later.
 - set_voice_transcription: Turn automatic transcription of voice notes on or off for one person or group. When on, the text of every voice note from either side is posted in that WhatsApp chat, where the other side sees it, without asking each time.
 - list_facts: List the facts the user saved about people from WhatsApp, such as allergies or names of children, for one contactId or everyone.
@@ -148,6 +161,8 @@ Rules:
 - Messages marked "[... not processed]" are media you can't read, so don't guess what they say.
 - For people the user talked to, call recent_chats with kind person and ownerWrote true, which leaves out businesses and spam that only wrote to them. The list starts when this feature was turned on, so if it is short or empty, say that earlier chats are not included.
 - When the user asks what you know about a friend, check list_facts. Only delete a fact the user asked to delete, and never put saved facts in a message unless the user asks.
+- To say which chats have suggestions or voice transcription on, call list_settings and answer only from its result, never from earlier turns. An empty list means they are on for no chat.
+- The WhatsApp digest (summary) covers every chat and has no per-chat setting. When the user asks which chats get summaries, say so, and list the chats with suggestions on, since those are the per-chat part.
 - Only turn voice transcription or suggestions on when the user clearly asks for it and names the chat. Never turn either on for several chats at once. Say which chat it is now on for.
 - Only draft when the user asks to send a WhatsApp message.
 - Call find_contact first, unless the user gave a phone number. If nothing matches, try once more with another spelling or the Hebrew/English form of the name, then ask for the phone number.

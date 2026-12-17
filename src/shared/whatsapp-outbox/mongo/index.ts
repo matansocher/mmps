@@ -1,6 +1,7 @@
 export {
   findSavedPeople,
   getRecentWhatsAppChats,
+  getWhatsAppChatsWithSettings,
   getWhatsAppContact,
   recordWhatsAppActivity,
   saveWhatsAppContacts,
