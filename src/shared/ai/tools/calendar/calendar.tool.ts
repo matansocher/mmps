@@ -4,10 +4,10 @@ import { fromZonedTime } from 'date-fns-tz';
 import { z } from 'zod';
 import { DEFAULT_TIMEZONE } from '@core/config';
 import { CalendarEvent, createEvent, deleteEvent, formatEvent, getEvent, getUpcomingEvents, listEvents, updateEvent } from '@services/google-calendar';
-import { KNOWN_CONTACTS } from './constants';
+import { addContact, listContacts, removeContact, resolveAttendees } from './contacts';
 
 const schema = z.object({
-  action: z.enum(['create', 'list', 'upcoming', 'update', 'delete']).describe('The action to perform with calendar events'),
+  action: z.enum(['create', 'list', 'upcoming', 'update', 'delete', 'add_contact', 'list_contacts', 'remove_contact']).describe('The action to perform with calendar events or saved contacts'),
   // For creating/updating events (on update, only pass the fields that change)
   title: z.string().optional().describe('The title/summary of the event'),
   startDateTime: z.string().optional().describe('Start date and time in ISO format (e.g., "2024-01-15T14:30:00")'),
@@ -26,7 +26,7 @@ const schema = z.object({
     ),
   location: z.string().optional().describe('Location of the event'),
   description: z.string().optional().describe('Description or notes for the event'),
-  attendees: z.array(z.string().email()).optional().describe('Email addresses of people to invite to the event'),
+  attendees: z.array(z.string()).optional().describe('People to invite: a saved contact name exactly as the user said it (e.g. "liran"), or an email address'),
   // For listing/searching events
   searchQuery: z.string().optional().describe('Search query to filter events when listing'),
   startDate: z.string().optional().describe('Start date to filter events from (ISO format: "2024-01-15" or "2024-01-15T00:00:00")'),
@@ -34,6 +34,9 @@ const schema = z.object({
   days: z.number().optional().describe('Number of days to look ahead for upcoming events (default: 7)'),
   // For updating/deleting events
   eventId: z.string().optional().describe('The ID of an event (for update/delete actions), taken from a list/upcoming result'),
+  // For saved contacts
+  contactEmail: z.string().email().optional().describe('The contact email address (for add_contact and remove_contact)'),
+  contactNames: z.array(z.string()).optional().describe('Every name the user calls this contact by, in each language they use, e.g. ["liran", "לירן"] (for add_contact)'),
 });
 
 type SchemaType = z.infer<typeof schema>;
@@ -191,13 +194,39 @@ async function deleteEventInternal(eventId: string): Promise<any> {
   };
 }
 
-async function runner({ action, title, startDateTime, endDateTime, allDay, recurrence, location, description, attendees, eventId, days, searchQuery, startDate, endDate }: SchemaType) {
+async function runner({
+  action,
+  title,
+  startDateTime,
+  endDateTime,
+  allDay,
+  recurrence,
+  location,
+  description,
+  attendees,
+  eventId,
+  days,
+  searchQuery,
+  startDate,
+  endDate,
+  contactEmail,
+  contactNames,
+}: SchemaType) {
   switch (action) {
     case 'create':
       if (!title || !startDateTime) {
         throw new Error('Title and start time are required for creating an event');
       }
-      return await createEventInternal({ title, startDateTime, endDateTime: endDateTime || (allDay ? undefined : addOneHour(startDateTime)), allDay, recurrence, location, description, attendees });
+      return await createEventInternal({
+        title,
+        startDateTime,
+        endDateTime: endDateTime || (allDay ? undefined : addOneHour(startDateTime)),
+        allDay,
+        recurrence,
+        location,
+        description,
+        attendees: await resolveAttendees(attendees),
+      });
 
     case 'list':
       return await listEventsInternal(searchQuery, startDate, endDate);
@@ -209,13 +238,22 @@ async function runner({ action, title, startDateTime, endDateTime, allDay, recur
       if (!eventId) {
         throw new Error('Event ID is required for updating an event');
       }
-      return await updateEventInternal(eventId, { title, startDateTime, endDateTime, allDay, recurrence, location, description, attendees });
+      return await updateEventInternal(eventId, { title, startDateTime, endDateTime, allDay, recurrence, location, description, attendees: await resolveAttendees(attendees) });
 
     case 'delete':
       if (!eventId) {
         throw new Error('Event ID is required for deleting an event');
       }
       return await deleteEventInternal(eventId);
+
+    case 'add_contact':
+      return await addContact(contactEmail, contactNames);
+
+    case 'list_contacts':
+      return await listContacts();
+
+    case 'remove_contact':
+      return await removeContact(contactEmail);
 
     default:
       throw new Error(`Unknown action: ${action}`);
@@ -224,14 +262,13 @@ async function runner({ action, title, startDateTime, endDateTime, allDay, recur
 
 export const calendarTool = tool(runner, {
   name: 'calendar',
-  description: `Create, list, update, or delete Google Calendar events.
+  description: `Create, list, update, or delete Google Calendar events, and manage the saved contacts that can be invited by name.
 - To update or delete an event, first find its id with list (searchQuery/dates) or upcoming, then call update/delete with eventId. On update pass only the fields that change.
 - Recurring events: pass recurrence (RRULE lines) on create, or on update to make an existing event repeat. Yearly birthdays/anniversaries are usually all-day with ["RRULE:FREQ=YEARLY"]. To mimic an existing event, list it first and match its allDay value (an occurrence with recurringEventId is part of a repeating series).
 - list/upcoming return single occurrences; an occurrence of a recurring event has recurringEventId. Using the occurrence id with update/delete affects only that occurrence; use recurringEventId as eventId to change or delete the whole series (including its recurrence).
 - After list/upcoming, an agenda timeline image of the events (times, durations, locations) is sent to the user automatically before your reply. Keep the reply short: a one-line overview plus anything notable (conflicts, free time, what you were asked about). Do not re-list every event with its times.
 - When the user wants an event's location set to a real place (restaurant, business, venue), resolve it with google_places first and use "<name>, <address>" as the location.
-- Invite guests by passing their email addresses in attendees (on update they are added to the existing guests; nobody is removed). Google emails them the invite. If the user names someone who is not in the known contacts below and gives no email, ask for it. Never invent an email address.
-- Known contacts (the first one is the user's wife). Whenever the user mentions one of them by any of their names, invite them with their email (no lookup needed):
-${KNOWN_CONTACTS.map(({ names, email }) => `  - ${names.map((name) => `"${name}"`).join(' / ')}: ${email}`).join('\n')}`,
+- Invite guests with attendees: pass each person's name exactly as the user said it (e.g. "liran"), or an email address the user gave. Names are matched as whole names against the saved contacts and turned into their emails; an unknown name fails, so then ask the user for the email. Never invent an email address. On update guests are added to the existing ones; nobody is removed. Google emails them the invite.
+- Saved contacts: add_contact saves contactEmail under contactNames (every name the user calls them by, in each language, e.g. ["liran", "לירן"]); adding again with the same email adds more names. list_contacts shows them. To remove one, call list_contacts first, then remove_contact with its contactEmail. When the user gives an email for someone new, offer to save it.`,
   schema,
 });
