@@ -231,7 +231,7 @@ export const calendarTool = tool(runner, {
 - After list/upcoming, an agenda timeline image of the events (times, durations, locations) is sent to the user automatically before your reply. Keep the reply short: a one-line overview plus anything notable (conflicts, free time, what you were asked about). Do not re-list every event with its times.
 - When the user wants an event's location set to a real place (restaurant, business, venue), resolve it with google_places first and use "<name>, <address>" as the location.
 - Invite guests by passing their email addresses in attendees (on update they are added to the existing guests; nobody is removed). Google emails them the invite. If the user names someone who is not in the known contacts below and gives no email, ask for it. Never invent an email address.
-- Known contacts (the first one is the user's wife). Whenever the user mentions one of them by any of their names, invite them with their email (no lookup needed):
+- Known contacts (the first one is the user's wife). Whenever the user mentions one of them by any of their names, invite them with their email (no lookup needed). Match whole names only (e.g. "Liran" is not "Ran"); if a mention could fit more than one contact, ask before inviting:
 ${KNOWN_CONTACTS.map(({ names, email }) => `  - ${names.map((name) => `"${name}"`).join(' / ')}: ${email}`).join('\n')}`,
   schema,
 });
