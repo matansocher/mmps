@@ -65,6 +65,19 @@ export async function setWhatsAppSuggestions(chatId: string, suggestMessages: bo
   await getCollection().updateOne({ _id: chatId }, { $set: { suggestMessages } });
 }
 
+// The owner's choice replaces one made from the chat.
 export async function setWhatsAppVoiceTranscription(chatId: string, transcribeVoice: boolean): Promise<void> {
-  await getCollection().updateOne({ _id: chatId }, { $set: { transcribeVoice } });
+  await getCollection().updateOne({ _id: chatId }, { $set: { transcribeVoice }, $unset: { transcriptionStoppedInChat: '' } });
+}
+
+// Only where it is on, so the stop phrase does nothing in other chats. Returns whether it changed.
+export async function stopWhatsAppVoiceTranscriptionFromChat(chatId: string): Promise<boolean> {
+  const { modifiedCount } = await getCollection().updateOne({ _id: chatId, transcribeVoice: true }, { $set: { transcribeVoice: false, transcriptionStoppedInChat: true } });
+  return modifiedCount > 0;
+}
+
+// Only where it was stopped from the chat, so nobody in a chat can turn it on where the owner never did. Returns whether it changed.
+export async function resumeWhatsAppVoiceTranscriptionFromChat(chatId: string): Promise<boolean> {
+  const { modifiedCount } = await getCollection().updateOne({ _id: chatId, transcriptionStoppedInChat: true }, { $set: { transcribeVoice: true }, $unset: { transcriptionStoppedInChat: '' } });
+  return modifiedCount > 0;
 }

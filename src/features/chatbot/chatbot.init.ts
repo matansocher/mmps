@@ -6,6 +6,7 @@ import { Logger } from '@core/utils';
 import { initOctokit } from '@services/github/utils';
 import { warmLightRailTimetable } from '@services/light-rail';
 import { provideTelegramBot } from '@services/telegram';
+import type { WhatsAppDigestMessage } from '@services/whatsapp';
 import { ensureUsageIndexes, USAGE_DB_NAME } from '@shared/ai';
 import { registerCalendarEventsRoutes } from '@shared/calendar-events';
 import { DB_NAME as COACH_DB_NAME } from '@shared/coach';
@@ -71,13 +72,20 @@ export async function initChatbot(app: Express): Promise<void> {
   warmLightRailTimetable();
 
   if (env.WHATSAPP_DIGEST_ENABLED === 'true') {
-    const { ensureIdeaIndexes, ensureWhatsAppDigestIndexes, storeWhatsAppMessage, transcribeVoiceNote } = await import('./whatsapp');
+    const { ensureIdeaIndexes, ensureWhatsAppDigestIndexes, handleTranscriptionCommand, storeWhatsAppMessage, transcribeVoiceNote } = await import('./whatsapp');
     const { ensurePersonFactIndexes, ensureWhatsAppDraftIndexes, ensureWhatsAppFollowUpIndexes, ensureWhatsAppNudgeIndexes, saveWhatsAppContacts } = await import('@shared/whatsapp-outbox');
     const { startLinkedCollector } = await import('@services/whatsapp/linked-collector');
     await Promise.all([ensureWhatsAppDigestIndexes(), ensureWhatsAppDraftIndexes(), ensureWhatsAppFollowUpIndexes(), ensureWhatsAppNudgeIndexes(), ensurePersonFactIndexes(), ensureIdeaIndexes()]);
-    stopCollector = startLinkedCollector(storeWhatsAppMessage, saveWhatsAppContacts, transcribeVoiceNote, async (text) => {
+    const logger = new Logger('chatbot:whatsapp');
+    const notifyOwner = async (text: string) => {
       await bot.api.sendMessage(MY_USER_ID, text);
-    });
-    new Logger('chatbot:whatsapp').log('Personal WhatsApp digest enabled; checking for a linked session.');
+    };
+    const storeMessage = async (message: WhatsAppDigestMessage) => {
+      await storeWhatsAppMessage(message);
+      // Not awaited, so a failure here never makes the collector store the message again.
+      void handleTranscriptionCommand(message, notifyOwner).catch(() => logger.error('Could not handle a WhatsApp transcription command.'));
+    };
+    stopCollector = startLinkedCollector(storeMessage, saveWhatsAppContacts, transcribeVoiceNote, notifyOwner);
+    logger.log('Personal WhatsApp digest enabled; checking for a linked session.');
   }
 }

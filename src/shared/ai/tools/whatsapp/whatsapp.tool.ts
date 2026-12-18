@@ -57,7 +57,11 @@ async function resolveRecipient(contactId?: string, phone?: string): Promise<Wha
   return toRecipient((await getWhatsAppContact(chatId)) ?? { _id: chatId });
 }
 
-const settingsOf = ({ suggestMessages, transcribeVoice }: WhatsAppContact) => ({ ...(suggestMessages && { suggestions: true }), ...(transcribeVoice && { voiceTranscription: true }) });
+const settingsOf = ({ suggestMessages, transcribeVoice, transcriptionStoppedInChat }: WhatsAppContact) => ({
+  ...(suggestMessages && { suggestions: true }),
+  ...(transcribeVoice && { voiceTranscription: true }),
+  ...(transcriptionStoppedInChat && { transcriptionStoppedInChat: true }),
+});
 
 async function runner({ action, query, contactId, phone, kind, ownerWrote, limit, factId, enabled, text }: z.infer<typeof schema>): Promise<string> {
   try {
@@ -152,7 +156,7 @@ Actions:
 - draft_message: Prepare a message (contactId or phone, plus text). This does NOT send it: the user gets a separate message with the exact text and Send / Cancel buttons, and only their tap sends it.
 - list_settings: List every chat with suggestions or voice transcription turned on, and which of the two.
 - set_suggestions: Turn suggestions on or off for one person or group (suggestions in find_contact). They are off for every chat until the user turns them on. When on, the WhatsApp digest and the daily checks may suggest writing in that chat (a reason to write back, a follow-up to ask about, an event reminder, saved facts), with buttons to remind the user to write later.
-- set_voice_transcription: Turn automatic transcription of voice notes on or off for one person or group. When on, the text of every voice note from either side is posted in that WhatsApp chat, where the other side sees it, without asking each time.
+- set_voice_transcription: Turn automatic transcription of voice notes on or off for one person or group. When on, the text of every voice note from either side is posted in that WhatsApp chat, where the other side sees it, without asking each time. Anyone in the chat can turn it off by sending "עצור תמלול" and back on by sending "הפעל תמלול"; a chat turned off that way shows transcriptionStoppedInChat in find_contact.
 - list_facts: List the facts the user saved about people from WhatsApp, such as allergies or names of children, for one contactId or everyone.
 - delete_fact: Delete one saved fact.
 
@@ -164,6 +168,7 @@ Rules:
 - To say which chats have suggestions or voice transcription on, call list_settings and answer only from its result, never from earlier turns. An empty list means they are on for no chat.
 - The WhatsApp digest (summary) covers every chat and has no per-chat setting. When the user asks which chats get summaries, say so, and list the chats with suggestions on, since those are the per-chat part.
 - Only turn voice transcription or suggestions on when the user clearly asks for it and names the chat. Never turn either on for several chats at once. Say which chat it is now on for.
+- If a chat shows transcriptionStoppedInChat, someone in it asked to stop transcription. Before turning it back on there, tell the user that and turn it on only if they still want to.
 - Only draft when the user asks to send a WhatsApp message.
 - Call find_contact first, unless the user gave a phone number. If nothing matches, try once more with another spelling or the Hebrew/English form of the name, then ask for the phone number.
 - If more than one contact plausibly matches, ask which one. Never guess the recipient or make up a phone number.

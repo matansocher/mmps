@@ -42,6 +42,11 @@ describe('whatsappTool', () => {
     expect((await run({ action: 'find_contact', query: 'dan' })).contacts).toEqual([{ contactId: PHONE, name: 'Dana', kind: 'person', phone: '+972501234567' }]);
   });
 
+  it('should show that a chat stopped transcription itself', async () => {
+    vi.mocked(searchWhatsAppContacts).mockResolvedValue([{ _id: PHONE, savedName: 'Dana', transcribeVoice: false, transcriptionStoppedInChat: true, updatedAt: new Date() }]);
+    expect((await run({ action: 'find_contact', query: 'dan' })).contacts).toEqual([{ contactId: PHONE, name: 'Dana', kind: 'person', phone: '+972501234567', transcriptionStoppedInChat: true }]);
+  });
+
   it('should draft using the stored contact', async () => {
     vi.mocked(getWhatsAppContact).mockResolvedValue({ _id: PHONE, savedName: 'Dana', updatedAt: new Date() });
     const result = await run({ action: 'draft_message', contactId: PHONE, text: ' hi ' });
