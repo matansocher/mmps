@@ -31,7 +31,6 @@ import {
   TRANSCRIPTION_HEADER,
   updateActionStatus,
 } from './secretary';
-import { handleSmsCallback, SMS_CALLBACK_PREFIX } from './sms';
 import { buildToolImages } from './tool-images';
 import { ToolStatusReporter } from './tool-status';
 import type { ChatbotResponse, ProcessMessageOptions } from './types';
@@ -68,7 +67,6 @@ export class ChatbotController {
     this.bot.callbackQuery(new RegExp(`^${DRAFT_CALLBACK_PREFIX}`), handleDraftCallback);
     this.bot.callbackQuery(new RegExp(`^${NUDGE_CALLBACK_PREFIX}`), handleNudgeCallback);
     this.bot.callbackQuery(new RegExp(`^${EMAIL_CLEANUP_CALLBACK_PREFIX}`), (ctx) => handleEmailCleanupCallback(ctx, this.chatbotService));
-    this.bot.callbackQuery(new RegExp(`^${SMS_CALLBACK_PREFIX}`), (ctx) => handleSmsCallback(ctx, this.chatbotService));
     this.bot.callbackQuery(new RegExp(`^${ACTION_CALLBACK_PREFIX}`), (ctx) => this.secretaryActionHandler(ctx));
     this.bot.callbackQuery(new RegExp(`^${MEMORY_CALLBACK_PREFIX}`), (ctx) => this.memoryCallbackHandler(ctx));
     this.bot.on('message:text', (ctx) => this.messageHandler(ctx));
