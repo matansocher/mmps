@@ -23,10 +23,10 @@ describe('buildSmsHash()', () => {
   });
 
   test.each([
-    { case: 'a different sender', args: ['Other', 'Package arrived', receivedAt] as const },
-    { case: 'a different body', args: ['Cheetah', 'Package delivered', receivedAt] as const },
-    { case: 'a later minute', args: ['Cheetah', 'Package arrived', new Date('2026-12-18T10:01:10Z')] as const },
-  ])('should differ for $case', ({ args }) => {
-    expect(buildSmsHash(...args)).not.toEqual(buildSmsHash('Cheetah', 'Package arrived', receivedAt));
+    { case: 'a different sender', sender: 'Other', body: 'Package arrived', at: receivedAt },
+    { case: 'a different body', sender: 'Cheetah', body: 'Package delivered', at: receivedAt },
+    { case: 'a later minute', sender: 'Cheetah', body: 'Package arrived', at: new Date('2026-12-18T10:01:10Z') },
+  ])('should differ for $case', ({ sender, body, at }) => {
+    expect(buildSmsHash(sender, body, at)).not.toEqual(buildSmsHash('Cheetah', 'Package arrived', receivedAt));
   });
 });
