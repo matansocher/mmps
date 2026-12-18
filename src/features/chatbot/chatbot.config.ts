@@ -88,6 +88,9 @@ export const CHATBOT_CONFIG = {
     batchSize: 10,
     maxBodyChars: 2000,
   },
+  sms: {
+    spamThreshold: 0.75,
+  },
 };
 
 // OR'd conditions; each object's properties are AND'd.

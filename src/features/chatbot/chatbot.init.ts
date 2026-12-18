@@ -26,6 +26,7 @@ import { ensureCleanupProposalIndexes } from './email-cleanup';
 import { ensureEmailEventIndexes } from './email-events';
 import { FileSummaryService } from './file-summary';
 import { ensureSecretaryMessageIndexes, SecretaryActionService, SecretaryMessageService } from './secretary';
+import { ensureSmsIndexes, processIncomingSms, registerSmsRoutes } from './sms';
 
 let stopCollector: (() => Promise<void>) | undefined;
 
@@ -43,6 +44,7 @@ export async function initChatbot(app: Express): Promise<void> {
   await ensureSecretaryMessageIndexes();
   await ensureEmailEventIndexes();
   await ensureCleanupProposalIndexes();
+  await ensureSmsIndexes();
   await ensureTransferTrackerIndexes();
   await ensurePendingPostIndexes();
   await ensureDigestDeliveryIndexes();
@@ -67,6 +69,7 @@ export async function initChatbot(app: Express): Promise<void> {
   chatbotController.init();
   chatbotScheduler.init();
   registerCalendarEventsRoutes(app);
+  registerSmsRoutes(app, (sms) => processIncomingSms(bot, chatbotService, sms));
 
   initOctokit();
   warmLightRailTimetable();

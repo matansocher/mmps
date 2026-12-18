@@ -56,6 +56,7 @@ vi.mock('./email-cleanup', () => ({ ensureCleanupProposalIndexes: vi.fn() }));
 vi.mock('./email-events', () => ({ ensureEmailEventIndexes: vi.fn() }));
 vi.mock('./file-summary', () => ({ FileSummaryService: class {} }));
 vi.mock('./secretary', () => ({ ensureSecretaryMessageIndexes: vi.fn(), SecretaryActionService: class {}, SecretaryMessageService: class {} }));
+vi.mock('./sms', () => ({ ensureSmsIndexes: vi.fn(), processIncomingSms: vi.fn(), registerSmsRoutes: vi.fn() }));
 
 describe('initChatbot()', () => {
   it('should register handlers before telegram polling starts', async () => {
