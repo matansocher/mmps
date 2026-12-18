@@ -4,10 +4,12 @@ export {
   getWhatsAppChatsWithSettings,
   getWhatsAppContact,
   recordWhatsAppActivity,
+  resumeWhatsAppVoiceTranscriptionFromChat,
   saveWhatsAppContacts,
   searchWhatsAppContacts,
   setWhatsAppSuggestions,
   setWhatsAppVoiceTranscription,
+  stopWhatsAppVoiceTranscriptionFromChat,
 } from './contact.repository';
 export { claimWhatsAppDraft, createWhatsAppDraft, ensureWhatsAppDraftIndexes, getPendingWhatsAppDraft, setWhatsAppDraftStatus } from './draft.repository';
 export { claimWhatsAppFollowUp, ensureWhatsAppFollowUpIndexes, getDueWhatsAppFollowUps, hasWhatsAppFollowUp, saveWhatsAppFollowUp } from './follow-up.repository';

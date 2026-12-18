@@ -6,6 +6,7 @@ export type WhatsAppContact = {
   readonly pushName?: string; // the name the person chose for themselves
   readonly suggestMessages?: boolean; // suggest writing in this chat; off until the owner turns it on
   readonly transcribeVoice?: boolean; // post transcriptions of voice notes in this chat
+  readonly transcriptionStoppedInChat?: boolean; // someone in the chat turned transcription off by sending the stop phrase
   readonly lastMessageAt?: Date; // newest message in the chat, from either side
   readonly ownerWroteAt?: Date; // newest message the owner sent in the chat
   readonly updatedAt: Date;

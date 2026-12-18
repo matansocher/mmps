@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getTranscriptFromAudio } from '@services/openai/utils/get-transcript-from-audio';
 import { sendLinkedMessage } from '@services/whatsapp/linked-sender';
-import { getWhatsAppContact } from '@shared/whatsapp-outbox';
+import { getWhatsAppContact, resumeWhatsAppVoiceTranscriptionFromChat, stopWhatsAppVoiceTranscriptionFromChat } from '@shared/whatsapp-outbox';
 import { claimVoiceNote, saveVoiceTranscript } from './digest.repository';
-import { transcribeVoiceNote } from './voice-notes';
+import { handleTranscriptionCommand, transcribeVoiceNote } from './voice-notes';
 
 vi.mock('@services/openai/utils/get-transcript-from-audio', () => ({ getTranscriptFromAudio: vi.fn() }));
 vi.mock('@services/whatsapp/linked-sender', () => ({ sendLinkedMessage: vi.fn() }));
-vi.mock('@shared/whatsapp-outbox', () => ({ getWhatsAppContact: vi.fn() }));
+vi.mock('@shared/whatsapp-outbox', () => ({ getWhatsAppContact: vi.fn(), resumeWhatsAppVoiceTranscriptionFromChat: vi.fn(), stopWhatsAppVoiceTranscriptionFromChat: vi.fn() }));
 vi.mock('./digest.repository', () => ({ claimVoiceNote: vi.fn(), saveVoiceTranscript: vi.fn() }));
 
 const PHONE = '5@s.whatsapp.net';
@@ -52,5 +52,52 @@ describe('transcribeVoiceNote()', () => {
     vi.mocked(getTranscriptFromAudio).mockResolvedValue(' ');
     await transcribeVoiceNote(note());
     expect(sendLinkedMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('handleTranscriptionCommand()', () => {
+  const notifyOwner = vi.fn();
+  const message = (overrides = {}) => ({ ...note().message, text: 'עצור תמלול', ...overrides });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(stopWhatsAppVoiceTranscriptionFromChat).mockResolvedValue(true);
+    vi.mocked(resumeWhatsAppVoiceTranscriptionFromChat).mockResolvedValue(true);
+  });
+
+  it.each(['עצור תמלול', '  עצור   תמלול!! '])('should stop transcription, confirm in the chat and tell the owner for %j', async (text) => {
+    await handleTranscriptionCommand(message({ text }), notifyOwner);
+    expect(stopWhatsAppVoiceTranscriptionFromChat).toHaveBeenCalledExactlyOnceWith(PHONE);
+    expect(sendLinkedMessage).toHaveBeenCalledExactlyOnceWith(PHONE, expect.stringContaining('כובה'));
+    expect(notifyOwner).toHaveBeenCalledExactlyOnceWith('Dana turned voice transcription off in the WhatsApp chat "Dana".');
+  });
+
+  it('should turn transcription back on in a group by its chat id', async () => {
+    await handleTranscriptionCommand(message({ chatId: '1@g.us', contactId: undefined, chatName: 'Family', text: 'הפעל תמלול' }), notifyOwner);
+    expect(resumeWhatsAppVoiceTranscriptionFromChat).toHaveBeenCalledExactlyOnceWith('1@g.us');
+    expect(sendLinkedMessage).toHaveBeenCalledExactlyOnceWith('1@g.us', expect.stringContaining('הופעל שוב'));
+    expect(notifyOwner).toHaveBeenCalledExactlyOnceWith('Dana turned voice transcription back on in the WhatsApp chat "Family".');
+  });
+
+  it('should not tell the owner about their own command', async () => {
+    await handleTranscriptionCommand(message({ fromOwner: true, sender: 'Me' }), notifyOwner);
+    expect(sendLinkedMessage).toHaveBeenCalledOnce();
+    expect(notifyOwner).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: 'the phrase is part of a longer message', overrides: { text: 'אל תעצור תמלול בבקשה' } },
+    { name: 'the message is old', overrides: { sentAt: new Date(Date.now() - 3_600_000) } },
+  ])('should do nothing when $name', async ({ overrides }) => {
+    await handleTranscriptionCommand(message(overrides), notifyOwner);
+    expect(stopWhatsAppVoiceTranscriptionFromChat).not.toHaveBeenCalled();
+    expect(sendLinkedMessage).not.toHaveBeenCalled();
+  });
+
+  it('should stay silent when nothing changed', async () => {
+    vi.mocked(resumeWhatsAppVoiceTranscriptionFromChat).mockResolvedValue(false);
+    await handleTranscriptionCommand(message({ text: 'הפעל תמלול' }), notifyOwner);
+    expect(sendLinkedMessage).not.toHaveBeenCalled();
+    expect(notifyOwner).not.toHaveBeenCalled();
   });
 });

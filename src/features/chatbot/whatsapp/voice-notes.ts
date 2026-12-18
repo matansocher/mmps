@@ -5,14 +5,28 @@ import path from 'node:path';
 import { deleteFile } from '@core/utils';
 import { getTranscriptFromAudio } from '@services/openai/utils/get-transcript-from-audio';
 import { sendLinkedMessage } from '@services/whatsapp/linked-sender';
-import type { WhatsAppVoiceNote } from '@services/whatsapp/types';
-import { getWhatsAppContact } from '@shared/whatsapp-outbox';
+import type { WhatsAppDigestMessage, WhatsAppVoiceNote } from '@services/whatsapp/types';
+import { getWhatsAppContact, resumeWhatsAppVoiceTranscriptionFromChat, stopWhatsAppVoiceTranscriptionFromChat } from '@shared/whatsapp-outbox';
 import { TRANSCRIPTION_HEADER } from '../secretary/secretary.config';
 import { claimVoiceNote, saveVoiceTranscript } from './digest.repository';
 
 const MAX_SECONDS = 15 * 60;
 // After downtime WhatsApp delivers old messages too. Transcribing those into the chat would come out of nowhere.
 const MAX_AGE_MS = 15 * 60_000;
+// Anyone in a chat can send these, as the whole message, to stop transcription there or turn it back on.
+const STOP_PHRASE = 'עצור תמלול';
+const RESUME_PHRASE = 'הפעל תמלול';
+const STOPPED_REPLY = `🔇 התמלול של הודעות קוליות כובה בשיחה הזו. כדי להפעיל אותו שוב, שלחו: ${RESUME_PHRASE}`;
+const RESUMED_REPLY = `🔊 התמלול של הודעות קוליות הופעל שוב בשיחה הזו. כדי לעצור אותו, שלחו: ${STOP_PHRASE}`;
+
+type NotifyOwner = (text: string) => Promise<void>;
+
+const isRecent = (message: WhatsAppDigestMessage) => Date.now() - message.sentAt.getTime() <= MAX_AGE_MS;
+const toCommand = (text: string) =>
+  text
+    .trim()
+    .replace(/[\s.!?,]+$/u, '')
+    .replace(/\s+/gu, ' ');
 
 async function transcribe(audio: Buffer): Promise<string> {
   const filePath = path.join(tmpdir(), `whatsapp-${randomUUID()}.ogg`);
@@ -27,11 +41,22 @@ async function transcribe(audio: Buffer): Promise<string> {
 // Posts without asking each time, so it only runs in chats where the owner turned it on.
 export async function transcribeVoiceNote({ message, seconds, ephemeralExpiration, download }: WhatsAppVoiceNote): Promise<void> {
   const chatId = message.contactId ?? message.chatId;
-  if (seconds > MAX_SECONDS || Date.now() - message.sentAt.getTime() > MAX_AGE_MS) return;
+  if (seconds > MAX_SECONDS || !isRecent(message)) return;
   if (!(await getWhatsAppContact(chatId))?.transcribeVoice) return;
   if (!(await claimVoiceNote(message))) return;
   const transcript = await transcribe(await download());
   if (!transcript) return;
   await saveVoiceTranscript(message, transcript);
   await sendLinkedMessage(chatId, `${TRANSCRIPTION_HEADER}\n${transcript}`, ephemeralExpiration);
+}
+
+export async function handleTranscriptionCommand(message: WhatsAppDigestMessage, notifyOwner: NotifyOwner): Promise<void> {
+  const command = toCommand(message.text);
+  if ((command !== STOP_PHRASE && command !== RESUME_PHRASE) || !isRecent(message)) return;
+  const chatId = message.contactId ?? message.chatId;
+  const stop = command === STOP_PHRASE;
+  const changed = stop ? await stopWhatsAppVoiceTranscriptionFromChat(chatId) : await resumeWhatsAppVoiceTranscriptionFromChat(chatId);
+  if (!changed) return;
+  await sendLinkedMessage(chatId, stop ? STOPPED_REPLY : RESUMED_REPLY);
+  if (!message.fromOwner) await notifyOwner(`${message.sender} turned voice transcription ${stop ? 'off' : 'back on'} in the WhatsApp chat "${message.chatName}".`);
 }
