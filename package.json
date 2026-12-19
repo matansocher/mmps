@@ -15,6 +15,7 @@
     "node": "24.x"
   },
   "scripts": {
+    "dev:rhythm": "npm run dev --workspace=@mmps/rhythm-web",
     "build": "tsc && tsc-alias --resolve-full-paths && npm run build:web-apps",
     "build:savings-web": "npm run build --workspace=@mmps/savings-web",
     "build:learner-web": "npm run build --workspace=@mmps/learner-web",
