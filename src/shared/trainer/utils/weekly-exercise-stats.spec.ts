@@ -28,12 +28,12 @@ describe('getWeeklyExerciseStats()', () => {
     expect({ exerciseCount, exercisedWeekdays }).toEqual({ exerciseCount: 2, exercisedWeekdays: [0, 6] });
   });
 
-  it('should list a weekday once when there were two workouts that day', async () => {
+  it('should count a day once when it was logged several times', async () => {
     mockExercises('2026-08-12T16:00:00.000Z', '2026-08-12T09:00:00.000Z');
 
     const { exerciseCount, exercisedWeekdays } = await getWeeklyExerciseStats(1);
 
-    expect({ exerciseCount, exercisedWeekdays }).toEqual({ exerciseCount: 2, exercisedWeekdays: [3] });
+    expect({ exerciseCount, exercisedWeekdays }).toEqual({ exerciseCount: 1, exercisedWeekdays: [3] });
   });
 
   it('should assign a workout to its weekday in Jerusalem rather than in UTC', async () => {

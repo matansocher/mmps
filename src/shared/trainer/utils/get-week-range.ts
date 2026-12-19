@@ -18,3 +18,9 @@ export function getWeekRange(now: Date = new Date()): WeekRange {
     weekEnd: new Date(getStartOfDay(now, 7 - weekday).getTime() - 1),
   };
 }
+
+// The distinct weekdays exercised this week, in the order of the given dates.
+export function getExercisedWeekdays(dates: ReadonlyArray<Date>): number[] {
+  const { weekStart, weekEnd } = getWeekRange();
+  return [...new Set(dates.filter((date) => date >= weekStart && date <= weekEnd).map((date) => getWeekday(date)))];
+}

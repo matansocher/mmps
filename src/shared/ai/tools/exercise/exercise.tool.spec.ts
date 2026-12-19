@@ -1,5 +1,5 @@
 import { ObjectId } from 'mongodb';
-import { getExercises } from '@shared/trainer';
+import { addExercise, getExercises } from '@shared/trainer';
 import { exerciseTool } from './exercise.tool';
 
 vi.mock('@shared/trainer', async () => ({
@@ -36,13 +36,22 @@ describe('exerciseTool', () => {
       { case: 'a first workout after a break', dates: [TODAY, '2026-08-01T16:00:00Z'], brokeRecord: false },
       { case: 'a streak longer than any before', dates: [TODAY, YESTERDAY, TWO_DAYS_AGO, '2026-07-02T16:00:00Z', '2026-07-01T16:00:00Z'], brokeRecord: true },
       { case: 'a streak that only equals the best one', dates: [TODAY, YESTERDAY, '2026-07-02T16:00:00Z', '2026-07-01T16:00:00Z'], brokeRecord: false },
-      { case: 'a second workout on the day of the record', dates: [TODAY, '2026-08-10T06:00:00Z', YESTERDAY, TWO_DAYS_AGO], brokeRecord: false },
     ])('should return brokeRecord=$brokeRecord for $case', async ({ dates, brokeRecord }) => {
+      vi.mocked(addExercise).mockResolvedValue(true);
       mockExercises(...dates);
 
       const { stats } = JSON.parse(await exerciseTool.invoke({ action: 'log' }));
 
       expect(stats.brokeRecord).toEqual(brokeRecord);
+    });
+
+    it('should not announce the record again when today was already logged', async () => {
+      vi.mocked(addExercise).mockResolvedValue(false);
+      mockExercises(TODAY, YESTERDAY, TWO_DAYS_AGO);
+
+      const { message, stats } = JSON.parse(await exerciseTool.invoke({ action: 'log' }));
+
+      expect({ message, brokeRecord: stats.brokeRecord }).toEqual({ message: 'Exercise was already logged today', brokeRecord: false });
     });
   });
 
@@ -63,5 +72,13 @@ describe('exerciseTool', () => {
     const { thisWeek } = JSON.parse(await exerciseTool.invoke({ action: 'get_streaks' }));
 
     expect(thisWeek).toEqual({ count: 2, days: ['Monday', 'Sunday'] });
+  });
+
+  it('should count a day once in this week when it was logged several times', async () => {
+    mockExercises('2026-08-10T15:00:22Z', '2026-08-10T15:00:11Z', '2026-08-10T15:00:00Z');
+
+    const { thisWeek } = JSON.parse(await exerciseTool.invoke({ action: 'get_streaks' }));
+
+    expect(thisWeek).toEqual({ count: 1, days: ['Monday'] });
   });
 });

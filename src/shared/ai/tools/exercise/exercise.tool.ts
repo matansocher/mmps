@@ -2,7 +2,7 @@ import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { DAYS_OF_WEEK, MY_USER_ID } from '@core/config';
 import { getDateString, getErrorMessage, getLongestStreak, getStartOfDay, getStreak } from '@core/utils';
-import { addExercise, getExercises, getTodayExercise, getWeekday, getWeekRange } from '@shared/trainer';
+import { addExercise, getExercisedWeekdays, getExercises, getTodayExercise } from '@shared/trainer';
 
 const schema = z.object({
   action: z.enum(['log', 'check_today', 'get_history', 'get_streaks']).describe('The action to perform'),
@@ -15,30 +15,28 @@ async function runner({ action, limit }: z.infer<typeof schema>) {
 
     switch (action) {
       case 'log': {
-        await addExercise(chatId);
+        const isFirstToday = await addExercise(chatId);
 
         const exercises = await getExercises(chatId);
         const exercisesDates = exercises.map((exercise) => exercise.createdAt);
         const currentStreak = getStreak(exercisesDates);
         const longestStreak = getLongestStreak(exercisesDates);
 
-        const { weekStart, weekEnd } = getWeekRange();
-        const thisWeekExercises = exercisesDates.filter((date) => date >= weekStart && date <= weekEnd);
+        const exercisedWeekdays = getExercisedWeekdays(exercisesDates);
 
         // A record is a streak of at least 2 days that beats every streak before today. Only the
-        // first workout of the day can set it, so a second one doesn't announce it again.
+        // first log of the day can set it, so a repeated one doesn't announce it again.
         const todayStart = getStartOfDay();
         const previousDates = exercisesDates.filter((date) => date < todayStart);
-        const isFirstToday = exercisesDates.length - previousDates.length === 1;
         const brokeRecord = isFirstToday && currentStreak > 1 && currentStreak > getLongestStreak(previousDates);
 
         return JSON.stringify({
           success: true,
-          message: 'Exercise logged successfully',
+          message: isFirstToday ? 'Exercise logged successfully' : 'Exercise was already logged today',
           stats: {
             currentStreak,
             longestStreak,
-            thisWeekCount: thisWeekExercises.length,
+            thisWeekCount: exercisedWeekdays.length,
             totalExercises: exercises.length,
             brokeRecord,
           },
@@ -93,18 +91,15 @@ async function runner({ action, limit }: z.infer<typeof schema>) {
         const currentStreak = getStreak(exercisesDates);
         const longestStreak = getLongestStreak(exercisesDates);
 
-        const { weekStart, weekEnd } = getWeekRange();
-        const thisWeekExercises = exercisesDates.filter((date) => date >= weekStart && date <= weekEnd);
-
-        const thisWeekDays = thisWeekExercises.map((date) => DAYS_OF_WEEK[getWeekday(date)]);
+        const exercisedWeekdays = getExercisedWeekdays(exercisesDates);
 
         return JSON.stringify({
           currentStreak,
           longestStreak,
           totalExercises: exercises.length,
           thisWeek: {
-            count: thisWeekExercises.length,
-            days: thisWeekDays,
+            count: exercisedWeekdays.length,
+            days: exercisedWeekdays.map((weekday) => DAYS_OF_WEEK[weekday]),
           },
         });
       }
