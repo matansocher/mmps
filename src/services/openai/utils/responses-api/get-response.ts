@@ -4,12 +4,15 @@ import { z } from 'zod';
 import { getErrorMessage, Logger } from '@core/utils';
 import { CHAT_MODEL, CHAT_MODEL_REASONING_EFFORT } from '@services/openai/constants';
 import { provideOpenAiClient } from '@services/openai/provide-openai-client';
+import { recordUsage } from '@shared/ai/usage/record-usage';
+import { computeModelCost } from '@shared/ai/utils/model-pricing';
 
 const logger = new Logger('openai:get-response');
 
 class MalformedOutputError extends Error {}
 
 type GetResponseOptions<T extends z.ZodTypeAny> = {
+  source: string; // the feature this call is for, as shown in the weekly usage report
   input: string;
   instructions: string;
   store?: boolean;
@@ -42,8 +45,30 @@ function getOutputTexts(response: OpenAIResponse): string[] {
   return response.output.flatMap((item) => (item.type === 'message' ? item.content : [])).flatMap((content) => (content.type === 'output_text' ? [content.text] : []));
 }
 
+function recordResponseUsage(source: string, { model, usage }: OpenAIResponse, durationMs: number): void {
+  if (!usage) return;
+  const tokensCached = usage.input_tokens_details?.cached_tokens ?? 0;
+  recordUsage({
+    source,
+    durationMs,
+    usage: {
+      model,
+      tokensIn: usage.input_tokens,
+      tokensOut: usage.output_tokens,
+      tokensTotal: usage.total_tokens,
+      tokensCached,
+      cost: computeModelCost(model, { inputTokens: usage.input_tokens, outputTokens: usage.output_tokens, cachedInputTokens: tokensCached }),
+      llmCalls: 1,
+      toolCalls: 0,
+    },
+  });
+}
+
 async function requestParsedResponse<T extends z.ZodTypeAny>(options: GetResponseOptions<T>): Promise<GetResponseRes<z.infer<T>>> {
+  const startedAt = Date.now();
   const response = await provideOpenAiClient().responses.create(createRequestOptions<T>(options));
+  // Recorded before parsing, since output that can't be used is billed too.
+  recordResponseUsage(options.source, response, Date.now() - startedAt);
   // The model sometimes emits the JSON in several text parts, so only the first one is parsed; output_text would concatenate them all.
   const texts = getOutputTexts(response);
   if (response.status !== 'completed' || !texts.length) {

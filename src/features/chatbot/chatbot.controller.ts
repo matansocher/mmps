@@ -217,7 +217,7 @@ export class ChatbotController {
 
   private async transcribeBusinessVoice(fileId: string): Promise<string> {
     try {
-      return await this.withDownloadedFile(fileId, getTranscriptFromAudio);
+      return await this.withDownloadedFile(fileId, (filePath) => getTranscriptFromAudio(filePath, 'chatbot-transcription'));
     } catch (err) {
       this.logger.error(`Failed to transcribe business voice: ${getErrorMessage(err)}`);
       return '';
@@ -435,7 +435,7 @@ export class ChatbotController {
     if (!audio) return;
 
     await this.runWithLoader(ctx, '🤔', async () => {
-      const transcribedText = await this.withDownloadedFile(audio.file_id, getTranscriptFromAudio);
+      const transcribedText = await this.withDownloadedFile(audio.file_id, (filePath) => getTranscriptFromAudio(filePath, 'chatbot-transcription'));
       await this.replyWithAgent(chatId, withReplyContext(transcribedText, getReplyContextText(ctx.message)));
     });
   }

@@ -27,6 +27,11 @@ export const MODEL_PRICING: Record<string, ModelPrice> = {
   'gpt-6-luna': { input: 0.1, output: 0.5, cachedInput: 0.01 },
 };
 
+// USD per minute of audio, from the same pricing page. Not covered by `modelPricingCheck`, which only reads token prices.
+const TRANSCRIPTION_PRICE_PER_MINUTE: Record<string, number> = {
+  'gpt-transcribe': 0.0045,
+};
+
 export type ModelTokens = {
   readonly inputTokens: number;
   readonly outputTokens: number;
@@ -49,6 +54,16 @@ export function computeModelCost(model: string, tokens: ModelTokens): number {
   const cachedRate = price.cachedInput ?? price.input;
 
   return (uncachedTokens * price.input + cachedTokens * cachedRate + tokens.outputTokens * price.output) / PER_MILLION;
+}
+
+// Cost in USD for transcribing audio, which is billed by its length. Unknown model → 0 + warn.
+export function computeTranscriptionCost(model: string, seconds: number): number {
+  const pricePerMinute = TRANSCRIPTION_PRICE_PER_MINUTE[model];
+  if (pricePerMinute === undefined) {
+    logger.warn(`No transcription price configured for model "${model}"; reporting cost 0`);
+    return 0;
+  }
+  return (seconds / 60) * pricePerMinute;
 }
 
 // Resolves dated model snapshots (e.g. "gpt-4.1-mini-2025-04-14") to their base price. Only a

@@ -32,7 +32,7 @@ async function transcribe(audio: Buffer): Promise<string> {
   const filePath = path.join(tmpdir(), `whatsapp-${randomUUID()}.ogg`);
   try {
     await fs.writeFile(filePath, audio);
-    return (await getTranscriptFromAudio(filePath)).trim();
+    return (await getTranscriptFromAudio(filePath, 'chatbot-whatsapp-transcription')).trim();
   } finally {
     await deleteFile(filePath);
   }

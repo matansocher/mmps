@@ -141,7 +141,7 @@ export class PracticeService {
 
   async transcribe(audio: Buffer, mimeType: string): Promise<string> {
     const extension = mimeType.includes('mp4') ? 'mp4' : mimeType.includes('ogg') ? 'ogg' : mimeType.includes('mpeg') ? 'mp3' : mimeType.includes('wav') ? 'wav' : 'webm';
-    const text = await getTranscriptFromBuffer(audio, `answer.${extension}`, mimeType.split(';')[0]);
+    const text = await getTranscriptFromBuffer(audio, `answer.${extension}`, mimeType.split(';')[0], 'learner-transcription');
     return text.trim();
   }
 

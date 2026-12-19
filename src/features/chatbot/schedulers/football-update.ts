@@ -26,7 +26,13 @@ export async function footballUpdate(bot: Bot, chatbotService: Pick<ChatbotServi
       return;
     }
 
-    const { result } = await getResponse({ instructions: CAPTION_INSTRUCTIONS, input: JSON.stringify({ date, groups }), schema: footballUpdateResponseSchema, store: false });
+    const { result } = await getResponse({
+      source: 'chatbot-football',
+      instructions: CAPTION_INSTRUCTIONS,
+      input: JSON.stringify({ date, groups }),
+      schema: footballUpdateResponseSchema,
+      store: false,
+    });
     const { caption } = footballUpdateResponseSchema.parse(result);
     const message = `${caption}\n\n👉 [Coach Bot](https://t.me/mmps_football_coach_bot)`;
     await sendImageWithCaption(bot, MY_USER_ID, {

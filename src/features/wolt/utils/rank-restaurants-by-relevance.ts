@@ -32,6 +32,7 @@ export async function rankRestaurantsByRelevance(allRestaurants: WoltRestaurant[
     const input = `Search query: "${searchInput}"\n\nRestaurant names:\n${names.map((n, i) => `${i + 1}. ${n}`).join('\n')}`;
 
     const { result } = await getResponse({
+      source: 'wolt',
       input,
       instructions: INSTRUCTIONS,
       schema: RankedRestaurantsSchema,

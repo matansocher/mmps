@@ -85,6 +85,7 @@ export function toEventDetails(result: ExtractionResult, now: Date = new Date())
 async function extractBatch(emails: ReadonlyArray<FullEmail>, now: Date): Promise<Map<string, ExtractionResult>> {
   const { maxBodyChars } = CHATBOT_CONFIG.emailEvents;
   const { result } = await getResponse({
+    source: 'chatbot-email-events',
     instructions: buildInstructions(now),
     input: JSON.stringify({ emails: emails.map(({ id, from, subject, date, bodyText, snippet }) => ({ id, from, subject, date, body: (bodyText || snippet).slice(0, maxBodyChars) })) }),
     schema: extractionSchema,

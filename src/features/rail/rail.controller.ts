@@ -269,7 +269,7 @@ export class RailController {
       let transcript = '';
       try {
         audioFilePath = await downloadFile(this.bot, audio.file_id, LOCAL_FILES_PATH);
-        transcript = (await getTranscriptFromAudio(audioFilePath)).trim();
+        transcript = (await getTranscriptFromAudio(audioFilePath, 'rail-transcription')).trim();
       } catch (err) {
         this.logger.error(`Voice transcription failed: ${getErrorMessage(err)}`);
       } finally {
