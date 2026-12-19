@@ -64,6 +64,15 @@ describe('chatbot LLM call budget', () => {
     expect(lastTurnUsage()).toEqual(expect.objectContaining({ llmCalls: 1, toolCalls: 0 }));
   });
 
+  it.each([
+    { case: 'the given source', options: { source: 'chatbot-chat' }, expected: 'chatbot-chat' },
+    { case: 'the untagged source when none is given', options: undefined, expected: 'chatbot' },
+  ])('should record usage under $case', async ({ options, expected }) => {
+    const { service } = setup(textReplies(fakeModel(), 1));
+    await service.processMessage('how are you?', CHAT_ID, options);
+    expect(recordModelUsage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ source: expected }));
+  });
+
   it('should answer a single-tool question with two model calls and one tool call', async () => {
     vi.spyOn(weatherTool as unknown as { func: () => Promise<string> }, 'func').mockResolvedValue('sunny, 25°C');
     const main = textReplies(fakeModel().respondWithTools([{ name: 'weather', args: { action: 'current', location: 'Tel Aviv' } }]), 1);

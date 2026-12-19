@@ -23,6 +23,8 @@ export type UsageAggregateRow = {
   readonly chatId: number | null;
   readonly day: string; // YYYY-MM-DD in DEFAULT_TIMEZONE
   readonly turns: number;
+  readonly tokensIn: number;
+  readonly tokensCached: number; // subset of tokensIn
   readonly tokensTotal: number;
   readonly cost: number;
 };

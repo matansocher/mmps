@@ -147,7 +147,7 @@ async function summarize(day: string, conversations: TranscriptPart[], now: Date
       ],
       { callbacks: [handler] },
     )
-    .finally(() => recordModelUsage({ source: 'chatbot-secretary', chatId: MY_USER_ID, handler, durationMs: Date.now() - startedAt }));
+    .finally(() => recordModelUsage({ source: 'chatbot-whatsapp-briefing', chatId: MY_USER_ID, handler, durationMs: Date.now() - startedAt }));
   return result;
 }
 

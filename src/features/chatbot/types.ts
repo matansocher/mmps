@@ -61,6 +61,7 @@ export type StructuredChatbotResponse<T extends z.ZodTypeAny> = {
 };
 
 export type ProcessMessageOptions = {
+  readonly source?: string; // What started the turn, as shown in the weekly usage report. Turns without one are reported as "Untagged"
   readonly images?: readonly string[]; // Base64 data URLs or public URLs passed to the model as image blocks
   readonly callbacks?: readonly BaseCallbackHandler[]; // Per-turn callbacks, e.g. the live tool status reporter
 };

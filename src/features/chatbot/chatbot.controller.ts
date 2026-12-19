@@ -487,7 +487,7 @@ export class ChatbotController {
     const toolStatus = new ToolStatusReporter(this.bot.api, chatId);
     let response: ChatbotResponse;
     try {
-      response = await this.chatbotService.processMessage(prompt, chatId, { ...options, callbacks: [toolStatus] });
+      response = await this.chatbotService.processMessage(prompt, chatId, { ...options, source: 'chatbot-chat', callbacks: [toolStatus] });
     } finally {
       // Removed before the reply is sent, and also when the turn fails
       await toolStatus.dispose();

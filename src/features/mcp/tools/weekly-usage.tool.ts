@@ -70,6 +70,6 @@ async function runner(): Promise<WeeklyUsage> {
 
 export const weeklyUsageTool = tool(runner, {
   name: 'weekly_ai_usage',
-  description: `AI usage and cost (USD) across all bots for the last ${WEEK_DAYS} days including today, compared to the average of the ${PREVIOUS_WEEKS} weeks before. Returns JSON: from, to, cost, turns, tokens, previousWeeklyAvgCost, changePct (null when there is nothing to compare), daily (cost per day, oldest first) and bySource (cost and turns per bot, most expensive first). Read-only, suited to widgets.`,
+  description: `AI usage and cost (USD) across all bots for the last ${WEEK_DAYS} days including today, compared to the average of the ${PREVIOUS_WEEKS} weeks before. Returns JSON: from, to, cost, turns, tokens, previousWeeklyAvgCost, changePct (null when there is nothing to compare), daily (cost per day, oldest first) and bySource (cost and turns per feature, named after its bot, most expensive first). Read-only, suited to widgets.`,
   schema,
 });
