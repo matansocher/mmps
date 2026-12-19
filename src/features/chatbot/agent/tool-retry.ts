@@ -30,6 +30,7 @@ const READ_ONLY_TOOL_ACTIONS: Readonly<Record<string, true | readonly string[]>>
   spotify: ['search_track', 'search_artist', 'get_track_info', 'search_playlist', 'get_artist_top_tracks', 'get_user_playlists'],
   spotify_podcast: ['search', 'list'],
   google_places: true,
+  postal_code: true,
   polymarket: ['list', 'trending', 'search', 'event'],
   social: ['latest_posts', 'user_info', 'video_transcript', 'list'],
   smart_reminders: ['list'],

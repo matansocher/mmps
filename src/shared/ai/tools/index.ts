@@ -26,6 +26,7 @@ export { exerciseAnalyticsTool } from './exercise/exercise-analytics.tool';
 export { googleMapsPlaceTool } from './maps/google-maps-place.tool';
 export { googlePlaceDetailsTool } from './maps/google-place-details.tool';
 export { placesTool } from './places/places.tool';
+export { postalCodeTool } from './postal-code';
 
 export { spotifyTool } from './music/spotify.tool';
 export { spotifyPodcastTool } from './music/podcast-follower/spotify-podcast.tool';

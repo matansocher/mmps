@@ -33,6 +33,7 @@ export const TOOL_STATUS_LABELS: Readonly<Record<string, string>> = {
   meetups: '🤝 Checking your meetups',
   memory: '🧠 Checking my memory',
   polymarket: '📈 Checking Polymarket',
+  postal_code: '📮 Looking up the postal code',
   rain_radar: '🌧️ Checking the rain radar',
   recipes: '🍳 Looking up recipes',
   smart_reminders: '⏰ Handling reminders',
