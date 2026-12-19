@@ -1,10 +1,7 @@
 import { toFile } from 'openai';
-import { TRANSCRIPTION_MODEL } from '../constants';
-import { provideOpenAiClient } from '../provide-openai-client';
+import { createTranscription } from './create-transcription';
 
-export async function getTranscriptFromBuffer(buffer: Buffer, fileName: string, mimeType: string): Promise<string> {
-  const client = provideOpenAiClient();
+export async function getTranscriptFromBuffer(buffer: Buffer, fileName: string, mimeType: string, source: string): Promise<string> {
   const file = await toFile(buffer, fileName, { type: mimeType });
-  const result = await client.audio.transcriptions.create({ file, model: TRANSCRIPTION_MODEL });
-  return result.text;
+  return createTranscription(file, source);
 }

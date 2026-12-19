@@ -88,7 +88,7 @@ export async function suggestEventMessages(bot: Bot, recorder: ProactiveRecorder
       description: event.description?.slice(0, 500),
       attendees: event.attendees?.map(({ displayName, email }) => displayName ?? email),
     }));
-    const { result } = await getResponse({ instructions: INSTRUCTIONS, input: JSON.stringify({ events: input }), schema, store: false });
+    const { result } = await getResponse({ source: 'chatbot-whatsapp-suggestions', instructions: INSTRUCTIONS, input: JSON.stringify({ events: input }), schema, store: false });
 
     let groups: LinkedGroup[] | undefined;
     let sent = 0;

@@ -24,7 +24,7 @@ const schema = z.object({
 export async function addOpenChatButtons(bot: Bot, { _id, chatId, message, recipient }: Reminder, messageId: number): Promise<void> {
   if (env.WHATSAPP_DIGEST_ENABLED !== 'true' || chatId !== MY_USER_ID || recipient) return;
   try {
-    const { result } = await getResponse({ instructions: INSTRUCTIONS, input: message, schema, store: false });
+    const { result } = await getResponse({ source: 'chatbot-whatsapp-suggestions', instructions: INSTRUCTIONS, input: message, schema, store: false });
     const people = (await Promise.all(result.people.map(findPerson))).flat();
     const unique = [...new Map(people.map((person) => [person.chatId, person])).values()].slice(0, MAX_CHATS);
     if (!unique.length) return;

@@ -26,7 +26,7 @@ export async function makavdiaUpdate(bot: Bot, chatbotService: Pick<ChatbotServi
       return;
     }
 
-    const { result } = await getResponse({ instructions: SUMMARY_INSTRUCTIONS, input: JSON.stringify({ game, headers }), schema: makavdiaResponseSchema, store: false });
+    const { result } = await getResponse({ source: 'chatbot-makavdia', instructions: SUMMARY_INSTRUCTIONS, input: JSON.stringify({ game, headers }), schema: makavdiaResponseSchema, store: false });
     const { summary } = makavdiaResponseSchema.parse(result);
     const message = `🏀 Makavdia - ${date}\n\n${summary}`;
     await sendShortenedMessage(bot, MY_USER_ID, message);

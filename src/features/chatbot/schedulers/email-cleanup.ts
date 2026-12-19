@@ -56,6 +56,7 @@ export function buildClassifierUnavailableWarning(skipped: number): string {
 
 async function classifyBatch(emails: ReadonlyArray<CandidateEmail>) {
   const { result } = await getResponse({
+    source: 'chatbot-email-cleanup',
     instructions: CLASSIFICATION_INSTRUCTIONS,
     input: JSON.stringify({ emails: emails.map(({ id, from, subject, snippet }) => ({ id, from, subject, snippet })) }),
     schema: classificationSchema,

@@ -30,7 +30,7 @@ async function suggestFollowUp(bot: Bot, recorder: ProactiveRecorder, { _id, rec
     .slice(-MAX_MESSAGES)
     .map(({ fromOwner, sentAt, text }) => ({ from: fromOwner ? 'owner' : 'friend', time: formatInTimeZone(sentAt, DEFAULT_TIMEZONE, 'HH:mm'), text: text.slice(0, MAX_MESSAGE_LENGTH) }));
   const input = JSON.stringify({ now: formatInTimeZone(now, DEFAULT_TIMEZONE, 'EEEE yyyy-MM-dd HH:mm'), friend: recipient.name, event, date, messages });
-  const { result } = await getResponse({ instructions: INSTRUCTIONS, input, schema, store: false });
+  const { result } = await getResponse({ source: 'chatbot-whatsapp-suggestions', instructions: INSTRUCTIONS, input, schema, store: false });
   // Claimed only now, so a failed model call is tried again the next evening.
   if (!(await claimWhatsAppFollowUp(_id)) || result.alreadyDiscussed) return;
   await sendSuggestion(bot, recorder, `🤞 Ask ${recipient.name} how it went?\n${event} · ${date}`, [{ recipient, about: `איך היה: ${event}` }]);

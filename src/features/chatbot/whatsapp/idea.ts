@@ -51,7 +51,7 @@ export async function findIdea(chats: readonly DigestChat[], page: BriefingPage,
       chats: summaries,
     });
     if (input.length > MAX_INPUT_LENGTH) return undefined;
-    const { result } = await getResponse({ instructions: INSTRUCTIONS, input, schema, store: false });
+    const { result } = await getResponse({ source: 'chatbot-whatsapp-suggestions', instructions: INSTRUCTIONS, input, schema, store: false });
     const chat = chats[summaries.findIndex((item) => item.chat === result.idea?.chat)];
     if (!result.idea || !chat) return undefined;
     const { kind } = result.idea;
