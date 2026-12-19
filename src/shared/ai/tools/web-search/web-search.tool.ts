@@ -8,6 +8,7 @@ const schema = z.object({
 
 async function runner({ query }: z.infer<typeof schema>) {
   const { text, citations } = await getWebSearchResponse({
+    source: 'web-search',
     input: query,
     instructions: 'You are a web search assistant. Answer the query using up-to-date information from the web. Be concise and factual, and rely on the search results.',
   });

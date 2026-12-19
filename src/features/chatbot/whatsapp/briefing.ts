@@ -139,14 +139,15 @@ async function summarize(day: string, conversations: TranscriptPart[], now: Date
   const model = new ChatOpenAI({ model: CHAT_MODEL, reasoning: { effort: CHAT_MODEL_REASONING_EFFORT }, timeout: 120_000 }).withStructuredOutput(briefingSchema, { name: 'whatsapp_briefing' });
   const handler = new UsageCallbackHandler();
   const startedAt = Date.now();
-  const result = await model.invoke(
-    [
-      new SystemMessage(`${BRIEFING_PROMPT}\nReturn exactly one entry per supplied chat alias. Write a short recap for optional drill-down. Attribute each action to its chat.`),
-      new HumanMessage(JSON.stringify({ day, generatedAt: formatInTimeZone(now, DEFAULT_TIMEZONE, 'yyyy-MM-dd HH:mm xxx'), calendar, conversations })),
-    ],
-    { callbacks: [handler] },
-  );
-  recordModelUsage({ source: 'chatbot-secretary', chatId: MY_USER_ID, handler, durationMs: Date.now() - startedAt });
+  const result = await model
+    .invoke(
+      [
+        new SystemMessage(`${BRIEFING_PROMPT}\nReturn exactly one entry per supplied chat alias. Write a short recap for optional drill-down. Attribute each action to its chat.`),
+        new HumanMessage(JSON.stringify({ day, generatedAt: formatInTimeZone(now, DEFAULT_TIMEZONE, 'yyyy-MM-dd HH:mm xxx'), calendar, conversations })),
+      ],
+      { callbacks: [handler] },
+    )
+    .finally(() => recordModelUsage({ source: 'chatbot-secretary', chatId: MY_USER_ID, handler, durationMs: Date.now() - startedAt }));
   return result;
 }
 

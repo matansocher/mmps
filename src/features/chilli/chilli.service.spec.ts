@@ -1,5 +1,6 @@
 import { AIMessage, HumanMessage } from '@langchain/core/messages';
 import { createAgentService } from '@features/chatbot/agent';
+import { recordModelUsage } from '@shared/ai';
 import { ChilliService } from './chilli.service';
 
 const OWNER_ID = 1;
@@ -36,6 +37,12 @@ describe('ChilliService.processMessage()', () => {
     setup();
 
     expect(await new ChilliService().processMessage('hi', OWNER_ID)).toEqual(FALLBACK);
+  });
+
+  it('should record usage even when the model call fails', async () => {
+    invoke.mockRejectedValue(new Error('timeout'));
+    await new ChilliService().processMessage('hi', OWNER_ID);
+    expect(recordModelUsage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ source: 'chilli', chatId: OWNER_ID }));
   });
 
   it('should give the model the Jerusalem time and a different persona per user, on separate dev threads', async () => {
