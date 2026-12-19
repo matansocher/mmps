@@ -45,8 +45,9 @@ export async function runIdeaLookup(request: string): Promise<string> {
   const handler = new UsageCallbackHandler();
   const startedAt = Date.now();
   const now = formatInTimeZone(new Date(), DEFAULT_TIMEZONE, 'EEEE yyyy-MM-dd HH:mm');
-  const { messages } = await agent.invoke({ messages: [new HumanMessage(`Now: ${now}\nRequest: ${request}`)] }, { recursionLimit: RECURSION_LIMIT, callbacks: [handler] });
-  recordModelUsage({ source: 'chatbot-secretary', chatId: MY_USER_ID, handler, durationMs: Date.now() - startedAt });
+  const { messages } = await agent
+    .invoke({ messages: [new HumanMessage(`Now: ${now}\nRequest: ${request}`)] }, { recursionLimit: RECURSION_LIMIT, callbacks: [handler] })
+    .finally(() => recordModelUsage({ source: 'chatbot-secretary', chatId: MY_USER_ID, handler, durationMs: Date.now() - startedAt }));
   const answer = [...messages].reverse().find(isAIMessage)?.text.trim();
   if (!answer) throw new Error('Empty idea lookup');
   return answer.slice(0, MAX_RESULT_LENGTH);

@@ -91,8 +91,9 @@ export class SecretaryMessageService {
       const structured = this.model.withStructuredOutput(summarySchema, { name: 'daily_summary' });
       const usageHandler = new UsageCallbackHandler();
       const startedAt = Date.now();
-      const result = await structured.invoke([new SystemMessage(SUMMARY_PROMPT), new HumanMessage(userPrompt)], { callbacks: [usageHandler] });
-      recordModelUsage({ source: 'chatbot-secretary', chatId: messages[0]?.chatId, handler: usageHandler, durationMs: Date.now() - startedAt });
+      const result = await structured
+        .invoke([new SystemMessage(SUMMARY_PROMPT), new HumanMessage(userPrompt)], { callbacks: [usageHandler] })
+        .finally(() => recordModelUsage({ source: 'chatbot-secretary', chatId: messages[0]?.chatId, handler: usageHandler, durationMs: Date.now() - startedAt }));
 
       const body = result.summary.trim();
       const summary = `🗒️ Daily summary — ${otherName} (${dateStr})\n\n${body}`;

@@ -1,6 +1,7 @@
 import type { Response as OpenAIResponse } from 'openai/resources/responses/responses';
 import { CHAT_MODEL, CHAT_MODEL_REASONING_EFFORT } from '@services/openai/constants';
 import { provideOpenAiClient } from '@services/openai/provide-openai-client';
+import { recordResponseUsage } from './record-response-usage';
 
 type WebSearchCitation = {
   readonly title: string;
@@ -8,6 +9,7 @@ type WebSearchCitation = {
 };
 
 type GetWebSearchResponseOptions = {
+  readonly source: string; // the feature this call is for, as shown in the weekly usage report
   readonly input: string;
   readonly instructions?: string;
   readonly model?: string;
@@ -34,8 +36,9 @@ function extractCitations(response: OpenAIResponse): WebSearchCitation[] {
 }
 
 export async function getWebSearchResponse(options: GetWebSearchResponseOptions): Promise<GetWebSearchResponseRes> {
-  const { input, instructions, model = CHAT_MODEL } = options;
+  const { source, input, instructions, model = CHAT_MODEL } = options;
   const client = provideOpenAiClient();
+  const startedAt = Date.now();
   const response = (await client.responses.create({
     model,
     reasoning: { effort: CHAT_MODEL_REASONING_EFFORT },
@@ -43,5 +46,6 @@ export async function getWebSearchResponse(options: GetWebSearchResponseOptions)
     input,
     tools: [{ type: 'web_search' }],
   })) as OpenAIResponse;
+  recordResponseUsage(source, response, Date.now() - startedAt);
   return { text: response.output_text, citations: extractCitations(response) };
 }

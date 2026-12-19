@@ -36,8 +36,9 @@ export class ChilliService {
       const threadId = isProd ? chatId.toString() : `dev-${chatId.toString()}`;
       const usageHandler = new UsageCallbackHandler();
       const startedAt = Date.now();
-      const result = await this.aiService.invoke(message, { threadId, system, callbacks: [usageHandler] });
-      recordModelUsage({ source: 'chilli', chatId, handler: usageHandler, durationMs: Date.now() - startedAt });
+      const result = await this.aiService
+        .invoke(message, { threadId, system, callbacks: [usageHandler] })
+        .finally(() => recordModelUsage({ source: 'chilli', chatId, handler: usageHandler, durationMs: Date.now() - startedAt }));
 
       const messages = result.messages;
       const lastMessage = messages[messages.length - 1];

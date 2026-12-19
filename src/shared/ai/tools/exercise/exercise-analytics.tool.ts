@@ -17,7 +17,7 @@ async function createCelebrationImageUrl(prompt: string): Promise<string | undef
   const imagePath = path.join(LOCAL_FILES_PATH, `exercise_record_${Date.now()}.png`);
   try {
     if (!env.IMGUR_CLIENT_ID) throw new Error('IMGUR_CLIENT_ID is not configured');
-    await fs.writeFile(imagePath, await createImage(prompt));
+    await fs.writeFile(imagePath, await createImage(prompt, 'exercise-record-image'));
     return await imgurUploadImage(env.IMGUR_CLIENT_ID, imagePath);
   } catch (err) {
     logger.error(`Failed to create celebration image: ${getErrorMessage(err)}`);

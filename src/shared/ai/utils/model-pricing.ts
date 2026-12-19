@@ -32,6 +32,14 @@ const TRANSCRIPTION_PRICE_PER_MINUTE: Record<string, number> = {
   'gpt-transcribe': 0.0045,
 };
 
+// USD per 1M tokens for text-to-image calls: text input, image output. Also not covered by `modelPricingCheck`.
+const IMAGE_PRICING: Record<string, ModelPrice> = {
+  'gpt-image-2.5-flare': { input: 5.0, output: 30.0 },
+};
+
+// USD per web search, on top of the tokens. Also not covered by `modelPricingCheck`.
+const WEB_SEARCH_PRICE_PER_CALL = 0.01;
+
 export type ModelTokens = {
   readonly inputTokens: number;
   readonly outputTokens: number;
@@ -64,6 +72,20 @@ export function computeTranscriptionCost(model: string, seconds: number): number
     return 0;
   }
   return (seconds / 60) * pricePerMinute;
+}
+
+// Cost in USD for generating an image from a text prompt. Unknown model → 0 + warn.
+export function computeImageCost(model: string, { inputTokens, outputTokens }: ModelTokens): number {
+  const price = IMAGE_PRICING[model];
+  if (!price) {
+    logger.warn(`No image price configured for model "${model}"; reporting cost 0`);
+    return 0;
+  }
+  return (inputTokens * price.input + outputTokens * price.output) / PER_MILLION;
+}
+
+export function computeWebSearchCost(searches: number): number {
+  return searches * WEB_SEARCH_PRICE_PER_CALL;
 }
 
 // Resolves dated model snapshots (e.g. "gpt-4.1-mini-2025-04-14") to their base price. Only a

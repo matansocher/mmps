@@ -146,8 +146,9 @@ export class RailService {
       const threadId = await this.touchThread(chatId);
       const usageHandler = new UsageCallbackHandler();
       const startedAt = Date.now();
-      const result = await this.aiService.invoke(message, { threadId, system, callbacks: [usageHandler] });
-      recordModelUsage({ source: 'rail', chatId, handler: usageHandler, durationMs: Date.now() - startedAt });
+      const result = await this.aiService
+        .invoke(message, { threadId, system, callbacks: [usageHandler] })
+        .finally(() => recordModelUsage({ source: 'rail', chatId, handler: usageHandler, durationMs: Date.now() - startedAt }));
       const { message: reply, toolResults } = formatAgentResponse(result);
       return { message: reply || MESSAGES.error[language], toolResults };
     } catch (err) {
