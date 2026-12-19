@@ -7,7 +7,7 @@ vi.mock('@shared/ai', () => ({ aggregateUsage: vi.fn() }));
 const DAY_KEYS = Array.from({ length: 28 }, (_, index) => new Date(Date.UTC(2026, 10, 18 + index)).toISOString().slice(0, 10));
 
 function row(day: string, source: string, cost: number, turns = 1, tokensTotal = 100): UsageAggregateRow {
-  return { day, source, chatId: null, cost, turns, tokensTotal };
+  return { day, source, chatId: null, cost, turns, tokensIn: 0, tokensCached: 0, tokensTotal };
 }
 
 describe('summarizeWeeklyUsage()', () => {

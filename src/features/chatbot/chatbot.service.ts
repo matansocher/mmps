@@ -174,7 +174,7 @@ export class ChatbotService {
         return { response: agentResponse, structured: structuredResponse as z.infer<T> };
       } finally {
         if (usageHandler) {
-          recordModelUsage({ source: 'chatbot', chatId, handler: usageHandler, durationMs: Date.now() - startedAt });
+          recordModelUsage({ source: options?.source ?? 'chatbot', chatId, handler: usageHandler, durationMs: Date.now() - startedAt });
         }
       }
     } catch (err) {

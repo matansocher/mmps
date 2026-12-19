@@ -84,7 +84,9 @@ export class SecretaryActionService {
       if (instruction.startsWith(WHATSAPP_ACTION_PREFIX)) return await executeWhatsAppAction(instruction);
       const usageHandler = new UsageCallbackHandler();
       const startedAt = Date.now();
-      const result = await this.invokeAgent(instruction, usageHandler).finally(() => recordModelUsage({ source: 'chatbot-secretary', handler: usageHandler, durationMs: Date.now() - startedAt }));
+      const result = await this.invokeAgent(instruction, usageHandler).finally(() =>
+        recordModelUsage({ source: 'chatbot-secretary-actions', handler: usageHandler, durationMs: Date.now() - startedAt }),
+      );
       const messages = result.messages ?? [];
 
       const toolMessages = messages.filter(isToolMessage);

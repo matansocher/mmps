@@ -93,7 +93,7 @@ export class SecretaryMessageService {
       const startedAt = Date.now();
       const result = await structured
         .invoke([new SystemMessage(SUMMARY_PROMPT), new HumanMessage(userPrompt)], { callbacks: [usageHandler] })
-        .finally(() => recordModelUsage({ source: 'chatbot-secretary', chatId: messages[0]?.chatId, handler: usageHandler, durationMs: Date.now() - startedAt }));
+        .finally(() => recordModelUsage({ source: 'chatbot-secretary-summary', chatId: messages[0]?.chatId, handler: usageHandler, durationMs: Date.now() - startedAt }));
 
       const body = result.summary.trim();
       const summary = `🗒️ Daily summary — ${otherName} (${dateStr})\n\n${body}`;
