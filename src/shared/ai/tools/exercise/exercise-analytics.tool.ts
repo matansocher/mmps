@@ -8,7 +8,7 @@ import { deleteFile, getDateString, getErrorMessage, getLongestStreak, getStars,
 import { imgurUploadImage } from '@services/imgur';
 import { createImage } from '@services/openai';
 import { searchMeme } from '@services/tenor';
-import { getExercises, getWeekday, getWeeklyExerciseStats, getWeekRange } from '@shared/trainer';
+import { getExercisedWeekdays, getExercises, getWeeklyExerciseStats } from '@shared/trainer';
 import { BROKEN_RECORD_IMAGE_PROMPT } from './utils';
 
 const logger = new Logger('ai:tool:exercise-analytics');
@@ -69,11 +69,7 @@ async function runner({ action }: z.infer<typeof schema>) {
         const currentStreak = getStreak(exercisesDates);
         const longestStreak = getLongestStreak(exercisesDates);
 
-        const { weekStart, weekEnd } = getWeekRange();
-        const thisWeekExercises = exercisesDates.filter((date) => date >= weekStart && date <= weekEnd);
-
-        const exercisesDays = thisWeekExercises.map((date) => DAYS_OF_WEEK[getWeekday(date)]);
-        const weekStars = getStars(thisWeekExercises.length);
+        const exercisedWeekdays = getExercisedWeekdays(exercisesDates);
 
         return JSON.stringify({
           hasExercises: true,
@@ -82,9 +78,9 @@ async function runner({ action }: z.infer<typeof schema>) {
             currentStreak,
             longestStreak,
             thisWeek: {
-              count: thisWeekExercises.length,
-              days: exercisesDays,
-              rating: weekStars,
+              count: exercisedWeekdays.length,
+              days: exercisedWeekdays.map((weekday) => DAYS_OF_WEEK[weekday]),
+              rating: getStars(exercisedWeekdays.length),
             },
             firstExercise: exercises[exercises.length - 1].createdAt,
             lastExercise: exercises[0].createdAt,
