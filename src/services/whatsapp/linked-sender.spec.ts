@@ -28,6 +28,13 @@ describe('sendLinkedMessage()', () => {
     expect(getSentMessage('m1')).toEqual({ conversation: 'hi' });
   });
 
+  it('should reply to a message, placing it in the chat the reply is sent to', async () => {
+    const socket = connect();
+    const message = { audioMessage: { ptt: true } };
+    await sendLinkedMessage(CHAT, 'hi', { ephemeralExpiration: 60, replyTo: { key: { id: 'v1', remoteJid: '9@lid', fromMe: false }, message } });
+    expect(socket.sendMessage).toHaveBeenCalledExactlyOnceWith(CHAT, { text: 'hi' }, { ephemeralExpiration: 60, quoted: { key: { id: 'v1', remoteJid: CHAT, fromMe: false }, message } });
+  });
+
   it.each([{ onWhatsApp: vi.fn().mockResolvedValue([]) }, { onWhatsApp: vi.fn().mockRejectedValue(new Error('timeout')) }])('should not send when the number cannot be verified', async (overrides) => {
     const socket = connect(overrides);
     await expect(sendLinkedMessage(CHAT, 'hi')).rejects.toBeInstanceOf(WhatsAppNotSentError);

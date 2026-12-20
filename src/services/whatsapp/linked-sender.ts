@@ -1,9 +1,14 @@
-import type { WAMessageContent, WASocket } from 'baileys';
+import type { WAMessage, WAMessageContent, WASocket } from 'baileys';
 
 const MAX_REMEMBERED_MESSAGES = 100;
 const PHONE_SUFFIX = '@s.whatsapp.net';
 
 type SenderSocket = Pick<WASocket, 'sendMessage' | 'onWhatsApp' | 'groupFetchAllParticipating'>;
+
+type SendOptions = {
+  readonly ephemeralExpiration?: number;
+  readonly replyTo?: WAMessage;
+};
 
 export type LinkedGroup = {
   readonly chatId: string;
@@ -38,11 +43,13 @@ async function assertRegistered(socket: SenderSocket, chatId: string): Promise<v
   if (!matches?.some(({ exists }) => exists)) throw new WhatsAppNotSentError('This phone number is not on WhatsApp.');
 }
 
-export async function sendLinkedMessage(chatId: string, text: string, ephemeralExpiration?: number): Promise<void> {
+export async function sendLinkedMessage(chatId: string, text: string, { ephemeralExpiration, replyTo }: SendOptions = {}): Promise<void> {
   if (!activeSocket) throw new WhatsAppNotSentError('WhatsApp is not connected right now.');
   const socket = activeSocket;
   if (chatId.endsWith(PHONE_SUFFIX)) await assertRegistered(socket, chatId);
-  const sent = await socket.sendMessage(chatId, { text }, ephemeralExpiration ? { ephemeralExpiration } : {});
+  // A direct chat can arrive under the person's hidden id. Without chatId here, the quote would be marked as coming from another chat.
+  const quoted = replyTo && { ...replyTo, key: { ...replyTo.key, remoteJid: chatId } };
+  const sent = await socket.sendMessage(chatId, { text }, { ...(ephemeralExpiration && { ephemeralExpiration }), ...(quoted && { quoted }) });
   if (!sent?.key.id || !sent.message) throw new Error('WhatsApp did not return the sent message');
   sentMessages.set(sent.key.id, sent.message);
   const [oldest] = sentMessages.keys();
