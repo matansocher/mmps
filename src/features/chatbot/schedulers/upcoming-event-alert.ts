@@ -103,7 +103,7 @@ export async function upcomingEventAlert(bot: Bot, chatbotService: ChatbotServic
         const oddsSection = await getMatchOddsSection(event);
         const message = oddsSection ? `${buildMessage(event)}\n\n${oddsSection}` : buildMessage(event);
         await sendAlert(bot, message);
-        await chatbotService.recordProactiveMessage(MY_USER_ID, message, 'upcoming-event-alert');
+        await chatbotService.recordProactiveMessage(MY_USER_ID, message, 'upcoming-event-alert', { untrusted: true });
       } catch (err) {
         logger.error(`Failed to send alert for event ${event.id}: ${getErrorMessage(err)}`);
       }

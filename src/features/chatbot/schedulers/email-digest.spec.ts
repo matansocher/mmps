@@ -111,7 +111,7 @@ describe('emailDigest()', () => {
     const [chatId, text] = sendMessage.mock.calls[0];
     expect(chatId).toEqual(MY_USER_ID);
     expect(setEmailDigestMessageId).toHaveBeenCalledWith(DIGEST_ID, 42);
-    expect(chatbotService.recordProactiveMessage).toHaveBeenCalledWith(MY_USER_ID, text, 'email-digest');
+    expect(chatbotService.recordProactiveMessage).toHaveBeenCalledWith(MY_USER_ID, text, 'email-digest', { untrusted: true });
     expect(scannedIds()).toEqual(['a', 'b', 'c', 'd']);
   });
 

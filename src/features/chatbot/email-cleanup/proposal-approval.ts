@@ -37,7 +37,7 @@ async function deleteProposedEmails(ctx: Context, { _id, emails }: CleanupPropos
   }
 
   if (trashed.length) {
-    await chatbotService.recordProactiveMessage(MY_USER_ID, buildProposalText(`🧹 Moved ${formatEmailCount(trashed.length)} to trash:`, trashed), 'email-cleanup');
+    await chatbotService.recordProactiveMessage(MY_USER_ID, buildProposalText(`🧹 Moved ${formatEmailCount(trashed.length)} to trash:`, trashed), 'email-cleanup', { untrusted: true });
   }
 }
 

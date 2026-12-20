@@ -1,5 +1,6 @@
 import type { Context } from 'grammy';
 import { ObjectId } from 'mongodb';
+import { MY_USER_ID } from '@core/config';
 import { trashEmail } from '@services/gmail';
 import type { ChatbotService } from '../chatbot.service';
 import { handleEmailCleanupCallback } from './proposal-approval';
@@ -45,7 +46,7 @@ describe('handleEmailCleanupCallback()', () => {
     expect(vi.mocked(trashEmail).mock.calls).toEqual([['0'], ['1']]);
     expect(markCleanupProposalTrashed).toHaveBeenCalledWith(proposal._id);
     expect(ctx.editMessageText.mock.calls).toEqual([[expect.stringContaining('🧹 Moved 2 emails to trash:')]]);
-    expect(chatbotService.recordProactiveMessage).toHaveBeenCalledOnce();
+    expect(chatbotService.recordProactiveMessage).toHaveBeenCalledExactlyOnceWith(MY_USER_ID, expect.any(String), 'email-cleanup', { untrusted: true });
   });
 
   it('should leave the emails alone when kept', async () => {

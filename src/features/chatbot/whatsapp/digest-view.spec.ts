@@ -1,6 +1,7 @@
 import type { Context } from 'grammy';
 import { ObjectId } from 'mongodb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MY_USER_ID } from '@core/config';
 import { createEvent } from '@services/google-calendar';
 import { createReminder } from '@shared/reminders';
 import { savePersonFact, saveWhatsAppFollowUp } from '@shared/whatsapp-outbox';
@@ -10,6 +11,7 @@ import { runIdeaLookup } from './idea-lookup';
 import { saveDislikedIdea } from './idea.repository';
 
 const db = vi.hoisted(() => ({ findOne: vi.fn(), updateOne: vi.fn() }));
+
 vi.mock('@shared/whatsapp-outbox', async () => ({
   ...(await vi.importActual<typeof import('@shared/whatsapp-outbox/utils')>('@shared/whatsapp-outbox/utils')),
   createWhatsAppNudge: vi.fn(async (data) => ({ ...data, _id: new ObjectId() })),
@@ -136,7 +138,7 @@ describe('WhatsApp digest interaction', () => {
       await callback(ctx, `wd:${id}:i:0`);
       expect(runIdeaLookup).toHaveBeenCalledExactlyOnceWith(idea.request);
       expect(ctx.reply).toHaveBeenCalledOnce();
-      expect(recorder.recordProactiveMessage).toHaveBeenCalledOnce();
+      expect(recorder.recordProactiveMessage).toHaveBeenCalledExactlyOnceWith(MY_USER_ID, `${idea.reason}\nהתשובה`, 'whatsapp-idea', { untrusted: true });
     });
 
     it('can be retried after a failure', async () => {

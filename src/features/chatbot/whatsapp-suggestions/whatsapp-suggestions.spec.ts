@@ -104,6 +104,7 @@ describe('suggestEventMessages()', () => {
     await suggestEventMessages(bot, recorder, NOW);
     expect(suggestedTo()).toEqual(['Dana', 'Yossi']);
     expect(sendMessage).toHaveBeenCalledOnce();
+    expect(recorder.recordProactiveMessage).toHaveBeenCalledExactlyOnceWith(expect.any(Number), expect.any(String), 'whatsapp-suggestion', { untrusted: true });
   });
 
   it('should stay silent when nobody is in the contacts', async () => {
