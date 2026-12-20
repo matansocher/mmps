@@ -36,6 +36,7 @@ export async function getCompetitionTopPlayers(competitionId: number, stat: TopP
       rank: values.indexOf(values[index]) + 1,
       id: entity.id,
       name: entity.name,
+      teamId: entity.competitorId,
       team: teamNames.get(entity.competitorId),
       value: values[index],
       penalties: penalties === undefined ? undefined : Number(penalties),

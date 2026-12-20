@@ -1,4 +1,4 @@
-import type { CompetitionDetail, CompetitionOption, DashboardResponse, GameDetail, PlayerDetail, Preferences, TeamDetail, NewsItem, TeamOption } from '../types';
+import type { CompetitionDetail, CompetitionOption, CompetitionTopPlayers, DashboardResponse, GameDetail, PlayerDetail, Preferences, TeamDetail, NewsItem, TeamOption } from '../types';
 import { getLanguage } from './i18n';
 import { getInitData } from './telegram';
 
@@ -74,5 +74,6 @@ export const api = {
   player: (id: number) => request<PlayerDetail>(`/api/coach/players/${id}`),
   playerNews: (id: number) => request<NewsItem[]>(`/api/coach/players/${id}/news`),
   competition: (id: number) => request<CompetitionDetail>(`/api/coach/competitions/${id}`),
+  competitionTopPlayers: (id: number) => request<CompetitionTopPlayers>(`/api/coach/competitions/${id}/top-players`),
   competitionNews: (id: number) => request<NewsItem[]>(`/api/coach/competitions/${id}/news`),
 };

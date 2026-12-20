@@ -267,6 +267,22 @@ export type CompetitionDetailResponse = {
   readonly matchdays: Matchday[];
 };
 
+export type TopPlayer = {
+  readonly rank: number;
+  readonly athleteId: number;
+  readonly name: string;
+  readonly teamId: number;
+  readonly teamName?: string;
+  readonly value: number;
+  // How many of the goals were penalties; only set for scorers.
+  readonly penalties?: number;
+};
+
+export type CompetitionTopPlayersResponse = {
+  readonly goals: TopPlayer[];
+  readonly assists: TopPlayer[];
+};
+
 // 'previous' = the last fully played round, 'current' = partly played, 'next' = not started yet.
 export type MatchdayKind = 'previous' | 'current' | 'next';
 

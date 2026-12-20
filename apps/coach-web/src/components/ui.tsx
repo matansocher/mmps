@@ -37,6 +37,8 @@ export function Tabs<T extends string>({ tabs, active, onChange }: { readonly ta
     select(tabs[next].id);
     (e.currentTarget.children[next] as HTMLElement | undefined)?.focus();
   };
+  // Equal widths are too narrow for long labels on a phone once there are five tabs.
+  const tabWidth = tabs.length > 4 ? 'flex-auto' : 'flex-1';
   return (
     <div role="tablist" className="flex gap-1 rounded-xl bg-bg-card p-1" onKeyDown={onKeyDown}>
       {tabs.map((tab) => (
@@ -46,7 +48,7 @@ export function Tabs<T extends string>({ tabs, active, onChange }: { readonly ta
           aria-selected={active === tab.id}
           tabIndex={active === tab.id ? 0 : -1}
           onClick={() => select(tab.id)}
-          className={`flex min-w-0 flex-1 items-center justify-center gap-2 rounded-lg py-2 text-sm font-semibold transition ${active === tab.id ? 'bg-bg-elevated text-text-primary' : 'text-text-secondary hover:text-text-primary'}`}
+          className={`flex min-w-0 ${tabWidth} items-center justify-center gap-2 rounded-lg py-2 text-sm font-semibold transition ${active === tab.id ? 'bg-bg-elevated text-text-primary' : 'text-text-secondary hover:text-text-primary'}`}
         >
           {tab.label}
         </button>

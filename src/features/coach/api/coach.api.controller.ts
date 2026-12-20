@@ -140,6 +140,10 @@ export function registerCoachApiRoutes(app: Express, dashboardService: CoachDash
     detailRoute('competition', (id, req) => detailsService.getCompetition(id, requestLanguage(req) ?? DEFAULT_LANGUAGE)),
   );
   app.get(
+    '/api/coach/competitions/:id/top-players',
+    detailRoute('top_players', (id, req) => detailsService.getTopPlayers(id, requestLanguage(req) ?? DEFAULT_LANGUAGE)),
+  );
+  app.get(
     '/api/coach/competitions/:id/news',
     detailRoute('competition_news', (id, req) => detailsService.getCompetitionNews(id, requestLanguage(req) ?? DEFAULT_LANGUAGE)),
   );

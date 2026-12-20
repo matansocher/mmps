@@ -224,6 +224,11 @@ const en = {
     playedOf: (played: number, total: number) => `${played} of ${total} games played`,
     gamesCount: (n: number) => `${n} games`,
     empty: 'No table or bracket available yet',
+    players: 'Players',
+    topScorers: 'Top scorers',
+    topAssists: 'Top assists',
+    penalties: (n: number) => (n === 1 ? '1 penalty' : `${n} penalties`),
+    noPlayerStats: 'No player stats available yet',
   },
   standings: {
     movedUp: 'Moved up',
@@ -492,6 +497,11 @@ const he: Messages = {
     playedOf: (played, total) => `${played} מתוך ${total} משחקים שוחקו`,
     gamesCount: (n) => `${n} משחקים`,
     empty: 'עדיין אין טבלה או עץ גביע',
+    players: 'שחקנים',
+    topScorers: 'מלכי השערים',
+    topAssists: 'מלכי הבישולים',
+    penalties: (n) => (n === 1 ? 'פנדל אחד' : `${n} פנדלים`),
+    noPlayerStats: 'עדיין אין נתוני שחקנים',
   },
   standings: {
     movedUp: 'עלתה',
