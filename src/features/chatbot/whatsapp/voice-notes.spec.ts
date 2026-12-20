@@ -32,7 +32,7 @@ describe('transcribeVoiceNote()', () => {
     const voiceNote = note({ ephemeralExpiration: 60 });
     await transcribeVoiceNote(voiceNote);
     expect(saveVoiceTranscript).toHaveBeenCalledWith(voiceNote.message, 'שלום');
-    expect(sendLinkedMessage).toHaveBeenCalledExactlyOnceWith(PHONE, 'Message transcription:\nשלום', { ephemeralExpiration: 60, replyTo: voiceNote.original });
+    expect(sendLinkedMessage).toHaveBeenCalledExactlyOnceWith(PHONE, 'תמלול ההודעה:\nשלום', { ephemeralExpiration: 60, replyTo: voiceNote.original });
   });
 
   it.each([
