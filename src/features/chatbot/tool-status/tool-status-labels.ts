@@ -11,6 +11,7 @@ export const TOOL_STATUS_LABELS: Readonly<Record<string, string>> = {
   calendar: '📅 Checking your calendar',
   competition_matches: '⚽ Checking matches',
   competition_table: '🏆 Checking the standings',
+  competition_top_players: '⚽ Checking the top players',
   competitions_list: '🏆 Looking up competitions',
   contacts: '👥 Looking up contacts',
   earthquake_monitor: '🌍 Checking earthquakes',

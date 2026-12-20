@@ -101,6 +101,33 @@ export type CompetitionTableRow = {
   readonly zone?: CompetitionTableZone; // Qualification / relegation zone the row currently sits in
 };
 
+export type TopPlayersStat = 'goals' | 'assists';
+
+export type CompetitionTopPlayer = {
+  readonly rank: number;
+  readonly id: number;
+  readonly name: string;
+  readonly team?: string;
+  readonly value: number;
+  readonly penalties?: number; // Only for goals
+};
+
+export type CompetitionTopPlayers = {
+  readonly competition: Competition;
+  readonly stat: TopPlayersStat;
+  readonly players: readonly CompetitionTopPlayer[];
+};
+
+export type ScoresStatsTable = {
+  readonly id: number;
+  readonly name: string;
+  readonly rows: readonly {
+    readonly entity: { readonly id: number; readonly name: string; readonly competitorId: number };
+    // The first entry is the stat the table is ranked by.
+    readonly stats: readonly { readonly typeId: number; readonly value: string }[];
+  }[];
+};
+
 export type AthleteGame = {
   readonly id: number;
   readonly startTime: string;
