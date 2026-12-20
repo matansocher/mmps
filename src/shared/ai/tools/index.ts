@@ -9,7 +9,7 @@ export { israelRailTool } from './israel-rail';
 export { lightRailTool } from './light-rail';
 export { railTripTool } from './rail-trip';
 
-export { competitionMatchesTool, competitionTableTool, competitionsListTool, matchSummaryTool, matchPredictionTool, topMatchesForPredictionTool } from './sports';
+export { competitionMatchesTool, competitionTableTool, competitionTopPlayersTool, competitionsListTool, matchSummaryTool, matchPredictionTool, topMatchesForPredictionTool } from './sports';
 export type { CompetitionTableToolResult, CompetitionTableToolRow } from './sports';
 
 export { makavdiaTool } from './makavdia';

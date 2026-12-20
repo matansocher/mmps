@@ -193,6 +193,8 @@ export const dataset: readonly EvalCase[] = [
     },
     fixtures: sportsFixtures,
   },
+  { id: 'sports-scorers-01', category: 'sports', input: 'who is the top scorer in La Liga?', expect: { tool: 'competition_top_players', args: { competition: 'LA_LIGA', stat: 'goals' } } },
+  { id: 'sports-assists-01', category: 'sports', input: 'מי מלך הבישולים בליגת העל?', expect: { tool: 'competition_top_players', args: { competition: 'LIGAT_HAAL', stat: 'assists' } } },
   { id: 'sports-matches-02', category: 'sports', input: 'what football matches are on today?', expect: { tool: 'match_summary' } },
   { id: 'sports-fixtures-01', category: 'sports', input: 'when are the next Champions League games?', expect: { tool: 'competition_matches' } },
   { id: 'sports-comps-01', category: 'sports', input: 'which competitions can you show me?', expect: { tool: 'competitions_list' } },

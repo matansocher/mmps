@@ -28,6 +28,7 @@ async function runner() {
   result += '\n💡 **Tip**: You can ask me for:\n';
   result += '• Match results: "Show me today\'s football results"\n';
   result += '• League tables: "Show me the Premier League table"\n';
+  result += '• Top scorers and assisters: "Who is the top scorer in La Liga?"\n';
   result += '• Upcoming matches: "When are the next matches?"\n';
 
   return result;

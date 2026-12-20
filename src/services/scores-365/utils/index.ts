@@ -1,6 +1,7 @@
 export { getAllCompetitionMatches } from './get-all-competition-matches';
 export { getCompetitionMatches } from './get-competition-matches';
 export { getCompetitionTable } from './get-competition-table';
+export { getCompetitionTopPlayers } from './get-competition-top-players';
 export { getCompetitions } from './get-competitions';
 export { findLatestMakavdiaGame, getMakavdiaResults } from './get-makavdia-results';
 export { getMatchDetails } from './get-match-details';
