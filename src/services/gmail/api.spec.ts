@@ -1,18 +1,20 @@
 import type { gmail_v1 } from '@googleapis/gmail';
-import { fetchEmailFull, fetchUserEmails } from './api';
+import { fetchEmailFull, fetchFullEmails, fetchUserEmails, isLatestInThread } from './api';
 import { getGmailClient } from './auth';
 
 vi.mock('./auth', () => ({ getGmailClient: vi.fn() }));
 
 const list = vi.fn();
 const get = vi.fn();
+const getThread = vi.fn();
 const encode = (text: string) => Buffer.from(text).toString('base64url');
 
 describe('gmail api', () => {
   beforeEach(() => {
     list.mockReset();
     get.mockReset();
-    vi.mocked(getGmailClient).mockResolvedValue({ users: { messages: { list, get } } } as unknown as gmail_v1.Gmail);
+    getThread.mockReset();
+    vi.mocked(getGmailClient).mockResolvedValue({ users: { messages: { list, get }, threads: { get: getThread } } } as unknown as gmail_v1.Gmail);
   });
 
   describe('fetchUserEmails()', () => {
@@ -72,6 +74,30 @@ describe('gmail api', () => {
       get.mockResolvedValue({ data: { id: 'a', payload: { headers, parts: [htmlPart] } } });
 
       expect((await fetchEmailFull('a'))?.bodyText).toEqual('html & body');
+    });
+  });
+
+  describe('fetchFullEmails()', () => {
+    it('should leave out emails that could not be fetched', async () => {
+      get.mockRejectedValueOnce(new Error('not found'));
+      get.mockResolvedValueOnce({ data: { id: 'b', threadId: 't', payload: {} } });
+
+      expect((await fetchFullEmails(['a', 'b'])).map(({ id, threadId }) => [id, threadId])).toEqual([['b', 't']]);
+    });
+  });
+
+  describe('isLatestInThread()', () => {
+    const email = { id: 'a', internalDate: '100', labelIds: ['INBOX'] };
+
+    test.each([
+      { name: 'a single message', messages: [email], expected: true },
+      { name: 'a later answer from the owner', messages: [email, { id: 'b', internalDate: '200', labelIds: ['SENT'] }], expected: false },
+      { name: 'an unsent draft', messages: [email, { id: 'b', internalDate: '200', labelIds: ['DRAFT'] }], expected: true },
+      { name: 'an earlier message', messages: [{ id: 'b', internalDate: '99', labelIds: ['SENT'] }, email], expected: true },
+    ])('should return $expected with $name', async ({ messages, expected }) => {
+      getThread.mockResolvedValue({ data: { messages } });
+
+      expect(await isLatestInThread('t', 'a')).toEqual(expected);
     });
   });
 });

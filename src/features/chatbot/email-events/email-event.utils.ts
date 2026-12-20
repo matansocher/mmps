@@ -36,14 +36,3 @@ export function formatEventWhen(event: EmailEventDetails): string {
   const time = event.endTime ? `${event.startTime}–${event.endTime}` : event.startTime;
   return endDay ? `${day} ${event.startTime} – ${endDay} ${event.endTime ?? ''}`.trim() : `${day} · ${time}`;
 }
-
-export function buildEventSuggestionText(event: EmailEventDetails, from: string, subject: string): string {
-  return [
-    '📅 Found an event in your email — add it to your calendar?',
-    '',
-    `📌 ${event.title}`,
-    `🗓 ${formatEventWhen(event)}`,
-    ...(event.location ? [`📍 ${event.location}`] : []),
-    `✉️ ${from} — ${subject}`,
-  ].join('\n');
-}

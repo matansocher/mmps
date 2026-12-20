@@ -14,6 +14,7 @@ import { addExercise } from '@shared/trainer';
 import { BOT_CONFIG } from './chatbot.config';
 import { ChatbotService } from './chatbot.service';
 import { EMAIL_CLEANUP_CALLBACK_PREFIX, handleEmailCleanupCallback } from './email-cleanup';
+import { EMAIL_DIGEST_CALLBACK_PREFIX, handleEmailDigestCallback } from './email-digest';
 import { buildCalendarEvent, claimEmailEvent, resolveEmailEvent } from './email-events';
 import { FileSummaryService, getFileSummaryRejection } from './file-summary';
 import { buildCancelEditKeyboard, buildClearConfirmKeyboard, buildMemoryView, MEMORY_CALLBACK_PREFIX, parseMemoryCallbackData } from './memory';
@@ -67,6 +68,7 @@ export class ChatbotController {
     this.bot.callbackQuery(new RegExp(`^${DRAFT_CALLBACK_PREFIX}`), handleDraftCallback);
     this.bot.callbackQuery(new RegExp(`^${NUDGE_CALLBACK_PREFIX}`), handleNudgeCallback);
     this.bot.callbackQuery(new RegExp(`^${EMAIL_CLEANUP_CALLBACK_PREFIX}`), (ctx) => handleEmailCleanupCallback(ctx, this.chatbotService));
+    this.bot.callbackQuery(new RegExp(`^${EMAIL_DIGEST_CALLBACK_PREFIX}`), handleEmailDigestCallback);
     this.bot.callbackQuery(new RegExp(`^${ACTION_CALLBACK_PREFIX}`), (ctx) => this.secretaryActionHandler(ctx));
     this.bot.callbackQuery(new RegExp(`^${MEMORY_CALLBACK_PREFIX}`), (ctx) => this.memoryCallbackHandler(ctx));
     this.bot.on('message:text', (ctx) => this.messageHandler(ctx));

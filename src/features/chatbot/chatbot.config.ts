@@ -78,12 +78,17 @@ export const CHATBOT_CONFIG = {
     // ~2k tokens; older facts beyond this are dropped from the prompt (still reachable via recall).
     maxInjectedChars: parseInt(env.CHATBOT_MEMORY_MAX_CHARS || '8000', 10),
   },
+  // Both email jobs look back a few days, so downtime or a busy day doesn't drop emails. Processed ones are skipped.
+  emailScan: {
+    lookbackDays: 3,
+    listLimit: 200,
+  },
   emailCleanup: {
     threshold: 0.75,
     maxEmails: 50,
     batchSize: 20,
   },
-  emailEvents: {
+  emailDigest: {
     maxEmails: 30,
     batchSize: 10,
     maxBodyChars: 2000,

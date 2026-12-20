@@ -51,7 +51,9 @@ export async function replyWithNudge(ctx: Context, { about, ...data }: NudgeData
 }
 
 // Reminders are sent as Markdown, where a stray symbol in a name would fail the whole message.
-const reminderText = ({ recipient, about }: WhatsAppNudge) => `Write to ${recipient.name} · ${about}`.replace(/[_*`[\]]/g, ' ');
+export const stripMarkdown = (text: string) => text.replace(/[_*`[\]]/g, ' ');
+
+const reminderText = ({ recipient, about }: WhatsAppNudge) => stripMarkdown(`Write to ${recipient.name} · ${about}`);
 
 async function setReminder(ctx: Context, nudge: WhatsAppNudge, dueDate: Date): Promise<void> {
   if (!(await claimWhatsAppNudge(nudge._id))) {
