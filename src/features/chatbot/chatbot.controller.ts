@@ -2,12 +2,14 @@ import { InputFile } from 'grammy';
 import type { Bot, Context } from 'grammy';
 import type { ReactionTypeEmoji } from 'grammy/types';
 import { LOCAL_FILES_PATH, MY_USER_ID, WIFE_USER_ID } from '@core/config';
+import { enqueueJob } from '@core/queue';
 import { getErrorMessage, Logger } from '@core/utils';
 import { deleteFile } from '@core/utils';
 import { createEvent } from '@services/google-calendar';
 import { notify } from '@services/notifier';
 import { getTranscriptFromAudio } from '@services/openai/utils/get-transcript-from-audio';
 import { downloadFile, getCallbackQueryData, getMessageData, MessageLoader, sendRichMessage } from '@services/telegram';
+import { exerciseReminderJob } from '@shared/jobs';
 import { deleteAllMemories, deleteMemory, getMemories, getMemoryById, updateMemory } from '@shared/memories';
 import { getReminderById, updateReminderStatus } from '@shared/reminders';
 import { addExercise } from '@shared/trainer';
@@ -18,7 +20,7 @@ import { EMAIL_DIGEST_CALLBACK_PREFIX, handleEmailDigestCallback } from './email
 import { buildCalendarEvent, claimEmailEvent, resolveEmailEvent } from './email-events';
 import { FileSummaryService, getFileSummaryRejection } from './file-summary';
 import { buildCancelEditKeyboard, buildClearConfirmKeyboard, buildMemoryView, MEMORY_CALLBACK_PREFIX, parseMemoryCallbackData } from './memory';
-import { describeSnoozeOption, parseEmailEventCallbackData, parseExerciseCallbackData, parseReminderCallbackData, resolveSnoozeUntil, sendExerciseReminder } from './schedulers';
+import { describeSnoozeOption, parseEmailEventCallbackData, parseExerciseCallbackData, parseReminderCallbackData, resolveSnoozeUntil } from './schedulers';
 import {
   ACTION_CALLBACK_PREFIX,
   buildActionsKeyboard,
@@ -359,9 +361,7 @@ export class ChatbotController {
           await ctx.answerCallbackQuery({ text: 'Skipped for today' }).catch(() => {});
           break;
         case 'remind':
-          setTimeout(() => {
-            sendExerciseReminder(this.bot, this.chatbotService).catch((err) => this.logger.error(`Failed to re-send exercise reminder: ${getErrorMessage(err)}`));
-          }, EXERCISE_REMIND_DELAY_MS);
+          await enqueueJob(exerciseReminderJob, {}, { runAt: new Date(Date.now() + EXERCISE_REMIND_DELAY_MS) });
           await ctx.editMessageText('😴 Okay, I will remind you again in 1 hour.', { parse_mode: 'Markdown' }).catch(() => {});
           await ctx.answerCallbackQuery({ text: 'Reminding in 1 hour' }).catch(() => {});
           break;
@@ -415,36 +415,36 @@ export class ChatbotController {
     if (await handleDraftEditReply(ctx)) return;
     const { chatId, text } = getMessageData(ctx);
     if (await this.handlePendingMemoryEdit(ctx, chatId, text)) return;
-    await this.runWithLoader(ctx, '🤔', () => this.replyWithAgent(chatId, withReplyContext(text, getReplyContextText(ctx.message))));
+    await this.runWithLoader(ctx, '🤔', () => this.replyWithAgent(ctx, withReplyContext(text, getReplyContextText(ctx.message))));
   }
 
   private async photoHandler(ctx: Context): Promise<void> {
     if (this.denyIfNotOwner(ctx)) return;
-    const { chatId, photo, text } = getMessageData(ctx);
+    const { photo, text } = getMessageData(ctx);
     const image = Array.isArray(photo) ? photo.at(-1) : photo;
     if (!image) return;
 
     await this.runWithLoader(ctx, '👀', async () => {
       const imageDataUrl = await this.withDownloadedFile(image.file_id, fileToDataUrl);
       const prompt = text?.trim() ? text : 'Please take a look at this image and respond helpfully.';
-      await this.replyWithAgent(chatId, withReplyContext(prompt, getReplyContextText(ctx.message)), { images: [imageDataUrl] });
+      await this.replyWithAgent(ctx, withReplyContext(prompt, getReplyContextText(ctx.message)), { images: [imageDataUrl] });
     });
   }
 
   private async audioHandler(ctx: Context): Promise<void> {
     if (this.denyIfNotOwner(ctx)) return;
-    const { chatId, audio } = getMessageData(ctx);
+    const { audio } = getMessageData(ctx);
     if (!audio) return;
 
     await this.runWithLoader(ctx, '🤔', async () => {
       const transcribedText = await this.withDownloadedFile(audio.file_id, (filePath) => getTranscriptFromAudio(filePath, 'chatbot-transcription'));
-      await this.replyWithAgent(chatId, withReplyContext(transcribedText, getReplyContextText(ctx.message)));
+      await this.replyWithAgent(ctx, withReplyContext(transcribedText, getReplyContextText(ctx.message)));
     });
   }
 
   private async documentHandler(ctx: Context): Promise<void> {
     if (this.denyIfNotOwner(ctx)) return;
-    const { chatId, file, text } = getMessageData(ctx);
+    const { file, text } = getMessageData(ctx);
     if (!file?.file_id) return;
 
     const metadata = {
@@ -460,7 +460,7 @@ export class ChatbotController {
 
     await this.runWithLoader(ctx, '👀', async () => {
       const prepared = await this.withDownloadedFile(file.file_id, (localPath) => this.fileSummaryService.prepareSummary({ ...metadata, localPath, caption: text }));
-      await this.replyWithAgent(chatId, withReplyContext(prepared.prompt, getReplyContextText(ctx.message)), { images: prepared.images });
+      await this.replyWithAgent(ctx, withReplyContext(prepared.prompt, getReplyContextText(ctx.message)), { images: prepared.images });
     });
   }
 
@@ -485,11 +485,12 @@ export class ChatbotController {
     }
   }
 
-  private async replyWithAgent(chatId: number, prompt: string, options?: ProcessMessageOptions): Promise<void> {
+  private async replyWithAgent(ctx: Context, prompt: string, options?: ProcessMessageOptions): Promise<void> {
+    const { chatId, messageId } = getMessageData(ctx);
     const toolStatus = new ToolStatusReporter(this.bot.api, chatId);
     let response: ChatbotResponse;
     try {
-      response = await this.chatbotService.processMessage(prompt, chatId, { ...options, source: 'chatbot-chat', callbacks: [toolStatus] });
+      response = await this.chatbotService.processMessage(prompt, chatId, { ...options, messageId, source: 'chatbot-chat', callbacks: [toolStatus] });
     } finally {
       // Removed before the reply is sent, and also when the turn fails
       await toolStatus.dispose();

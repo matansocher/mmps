@@ -1,7 +1,11 @@
 import { AIMessage } from '@langchain/core/messages';
+import { MemorySaver } from '@langchain/langgraph';
+import { createAgent, fakeModel, tool } from 'langchain';
 import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { ChatbotAgent } from './factory';
 import { AiService } from './service';
+import { createToolRetryMiddleware } from './tool-retry';
 
 function createService() {
   const invoke = vi.fn().mockResolvedValue({ messages: [] });
@@ -54,6 +58,25 @@ describe('AiService invocation metadata', () => {
 
     const config = invoke.mock.calls[0][1];
     expect(JSON.stringify(config.metadata)).not.toContain('super secret prompt');
+  });
+});
+
+describe('AiService messageId', () => {
+  it('reaches the tools of the agent, and changes on every turn', async () => {
+    const seen: unknown[] = [];
+    const spy = tool(async (_args, config) => String(seen.push(config?.configurable?.message_id)), { name: 'spy', description: 'spy', schema: z.object({}) });
+    const model = fakeModel()
+      .respondWithTools([{ name: 'spy', args: {} }])
+      .respond(new AIMessage('done'))
+      .respondWithTools([{ name: 'spy', args: {} }])
+      .respond(new AIMessage('done'));
+    const agent = createAgent({ model, tools: [spy], checkpointer: new MemorySaver(), middleware: [createToolRetryMiddleware()] });
+    const service = new AiService(agent as unknown as ChatbotAgent, { name: 'CHATBOT' });
+
+    await service.invoke('one', { threadId: '1', messageId: 41 });
+    await service.invoke('two', { threadId: '1', messageId: 42 });
+
+    expect(seen).toEqual([41, 42]);
   });
 });
 

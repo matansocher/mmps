@@ -1,23 +1,34 @@
-import type { Job } from 'bullmq';
+import type { ObjectId } from 'mongodb';
+import type { z } from 'zod';
 
-export type BaseJobData = {
-  readonly chatId: number;
-  [key: string]: any;
+export type JobStatus = 'pending' | 'running' | 'done' | 'dead';
+
+export type Job = {
+  readonly _id: ObjectId;
+  readonly type: string;
+  readonly payload: unknown;
+  readonly status: JobStatus;
+  readonly attempts: number; // goes up on every claim, so it also identifies who holds the job
+  readonly maxAttempts: number;
+  readonly runAt: Date; // pending: when to run. running: when the claim expires and the job can be taken again
+  readonly createdAt: Date;
+  readonly dedupeKey?: string;
+  readonly lastError?: string;
+  readonly finishedAt?: Date;
 };
 
-export type QueueConfig = {
-  readonly name: string;
-  readonly attempts?: number;
-  readonly backoff?: { type: 'exponential'; delay: number };
-  readonly removeOnComplete?: number;
-  readonly removeOnFail?: number;
+export type JobDefinition<S extends z.ZodTypeAny> = {
+  readonly type: string;
+  readonly schema: S;
+  readonly maxAttempts?: number;
 };
 
-export type WorkerConfig<T extends BaseJobData> = {
-  readonly queueName: string;
-  readonly handler: (job: Job<T>) => Promise<void>;
-  readonly concurrency?: number;
-  readonly rateLimit?: { max: number; duration: number };
-  readonly onCompleted?: (job: Job<T>) => void | Promise<void>;
-  readonly onFailed?: (job: Job<T> | undefined, err: Error) => void | Promise<void>;
+export type EnqueueOptions = {
+  readonly runAt?: Date;
+  readonly dedupeKey?: string; // a second job with the same key is ignored
+};
+
+export type JobHandler<T> = {
+  readonly run: (payload: T, job: Job) => Promise<void>;
+  readonly onDead?: (payload: T, job: Job) => Promise<void>; // called once, when no attempts are left
 };

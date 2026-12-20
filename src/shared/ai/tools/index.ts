@@ -55,4 +55,6 @@ export { gameScoresTool } from './game-scores';
 
 export { memoryTool } from './memory';
 
+export { videoSummaryTool } from './video-summary';
+
 export { whatsappTool } from './whatsapp';

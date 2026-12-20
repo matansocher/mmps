@@ -25,9 +25,10 @@ const WHATSAPP_NAME_ACTIONS = ['find_contact', 'recent_chats', 'list_settings'];
 
 // Lookups that come before most everyday changes ("move my dentist appointment", "text Dana").
 // These tools stay usable after them: they only touch the user's own data, and WhatsApp drafts
-// need a tap to be sent. Inviting calendar guests emails other people, so it is never exempt.
+// need a tap to be sent. A video summary only sends the user a message. Inviting calendar guests emails other people, so it is never exempt.
 const ALLOWED_AFTER_SOURCE: Readonly<Record<string, readonly string[]>> = {
   calendar: ['calendar', 'smart_reminders'],
+  social: ['summarize_video'],
   [WHATSAPP_NAMES_SOURCE]: ['calendar', 'smart_reminders', 'whatsapp'],
 };
 

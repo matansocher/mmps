@@ -2,6 +2,8 @@ import type { Express } from 'express';
 import { env } from 'node:process';
 import { MY_USER_ID } from '@core/config';
 import { createMongoConnection } from '@core/mongo';
+import { ensureJobIndexes, JOBS_DB_NAME } from '@core/queue';
+import type { JobWorker } from '@core/queue';
 import { Logger } from '@core/utils';
 import { initOctokit } from '@services/github/utils';
 import { warmLightRailTimetable } from '@services/light-rail';
@@ -26,16 +28,22 @@ import { ensureCleanupProposalIndexes, ensureSpamCheckIndexes } from './email-cl
 import { ensureEmailDigestIndexes } from './email-digest';
 import { ensureEmailEventIndexes } from './email-events';
 import { FileSummaryService } from './file-summary';
+import { createChatbotJobWorker } from './jobs';
 import { ensureSecretaryMessageIndexes, SecretaryActionService, SecretaryMessageService } from './secretary';
 
 let stopCollector: (() => Promise<void>) | undefined;
+let jobWorker: JobWorker | undefined;
 
 export async function stopWhatsAppCollector(): Promise<void> {
   await stopCollector?.();
 }
 
+export async function stopChatbotJobs(): Promise<void> {
+  await jobWorker?.stop();
+}
+
 export async function initChatbot(app: Express): Promise<void> {
-  const mongoDbNames = [COACH_DB_NAME, WOLT_DB_NAME, WORLDLY_DB_NAME, USAGE_DB_NAME];
+  const mongoDbNames = [COACH_DB_NAME, WOLT_DB_NAME, WORLDLY_DB_NAME, USAGE_DB_NAME, JOBS_DB_NAME];
   await Promise.all([...mongoDbNames.map(async (mongoDbName) => createMongoConnection(mongoDbName))]);
 
   await ensureUsageIndexes();
@@ -50,6 +58,7 @@ export async function initChatbot(app: Express): Promise<void> {
   await ensurePendingPostIndexes();
   await ensureDigestDeliveryIndexes();
   await ensureFlightTrafficIndexes();
+  await ensureJobIndexes();
 
   // Build the checkpointer BEFORE provideTelegramBot(), which calls bot.start().
   // grammY locks the bot against new listeners once polling begins, so any `await`
@@ -69,6 +78,10 @@ export async function initChatbot(app: Express): Promise<void> {
 
   chatbotController.init();
   chatbotScheduler.init();
+
+  jobWorker = createChatbotJobWorker(bot, chatbotService);
+  jobWorker.start();
+
   registerCalendarEventsRoutes(app);
 
   initOctokit();

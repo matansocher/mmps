@@ -33,6 +33,7 @@ export type AiServiceOptions = {
 
 export type InvokeOptions = {
   threadId?: string;
+  messageId?: number; // The user's Telegram message, so a tool that answers later can reply to it
   system?: string;
   callbacks?: any[];
   recursionLimit?: number;
@@ -63,6 +64,7 @@ export type StructuredChatbotResponse<T extends z.ZodTypeAny> = {
 export type ProcessMessageOptions = {
   readonly source?: string; // What started the turn, as shown in the weekly usage report. Turns without one are reported as "Untagged"
   readonly images?: readonly string[]; // Base64 data URLs or public URLs passed to the model as image blocks
+  readonly messageId?: number; // The Telegram message this turn answers
   readonly callbacks?: readonly BaseCallbackHandler[]; // Per-turn callbacks, e.g. the live tool status reporter
 };
 

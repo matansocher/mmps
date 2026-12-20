@@ -40,6 +40,7 @@ export const TOOL_STATUS_LABELS: Readonly<Record<string, string>> = {
   social: '📱 Checking social feeds',
   spotify: '🎵 Checking Spotify',
   spotify_podcast: '🎙️ Checking podcasts',
+  summarize_video: '🎬 Queueing the video summary',
   top_matches_for_prediction: '⚽ Picking matches',
   weather: '🌤️ Checking the weather',
   web_search: '🔎 Searching the web',

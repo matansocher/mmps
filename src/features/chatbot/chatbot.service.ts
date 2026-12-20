@@ -152,6 +152,7 @@ export class ChatbotService {
         const result = await this.aiService.invoke(contextualMessage, {
           threadId,
           images: options?.images,
+          messageId: options?.messageId,
           signal,
           invocationSource: 'chatbot',
           callbacks: [...(usageHandler ? [usageHandler] : []), ...(options?.callbacks ?? [])],

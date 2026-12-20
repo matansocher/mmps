@@ -1,7 +1,7 @@
 import type { Express } from 'express';
 import { initChatbot } from './chatbot.init';
 
-const { callOrder, createChatbotCheckpointer, provideTelegramBot, controllerInit, schedulerInit } = vi.hoisted(() => {
+const { callOrder, createChatbotCheckpointer, provideTelegramBot, controllerInit, schedulerInit, jobWorkerStart } = vi.hoisted(() => {
   const bot = { polling: false };
   const callOrder: string[] = [];
   return {
@@ -23,10 +23,12 @@ const { callOrder, createChatbotCheckpointer, provideTelegramBot, controllerInit
       callOrder.push('controller.init');
     }),
     schedulerInit: vi.fn(),
+    jobWorkerStart: vi.fn(),
   };
 });
 
 vi.mock('@core/mongo', () => ({ createMongoConnection: vi.fn() }));
+vi.mock('@core/queue', () => ({ ensureJobIndexes: vi.fn(), JOBS_DB_NAME: 'Jobs' }));
 vi.mock('@services/github/utils', () => ({ initOctokit: vi.fn() }));
 vi.mock('@services/telegram', () => ({ provideTelegramBot }));
 vi.mock('@shared/ai', () => ({ ensureUsageIndexes: vi.fn(), USAGE_DB_NAME: 'Chatbot' }));
@@ -56,6 +58,7 @@ vi.mock('./email-cleanup', () => ({ ensureCleanupProposalIndexes: vi.fn(), ensur
 vi.mock('./email-digest', () => ({ ensureEmailDigestIndexes: vi.fn() }));
 vi.mock('./email-events', () => ({ ensureEmailEventIndexes: vi.fn() }));
 vi.mock('./file-summary', () => ({ FileSummaryService: class {} }));
+vi.mock('./jobs', () => ({ createChatbotJobWorker: () => ({ start: jobWorkerStart }) }));
 vi.mock('./secretary', () => ({ ensureSecretaryMessageIndexes: vi.fn(), SecretaryActionService: class {}, SecretaryMessageService: class {} }));
 
 describe('initChatbot()', () => {
@@ -65,5 +68,6 @@ describe('initChatbot()', () => {
     expect(callOrder).toEqual(['checkpointer', 'provideTelegramBot', 'controller.init']);
     expect(controllerInit).toHaveBeenCalledTimes(1);
     expect(schedulerInit).toHaveBeenCalledTimes(1);
+    expect(jobWorkerStart).toHaveBeenCalledTimes(1);
   });
 });

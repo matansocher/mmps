@@ -83,7 +83,7 @@ describe('createUntrustedContentMiddleware()', () => {
 
 describe('everyday lookups followed by a change', () => {
   const run = async (lookup: { readonly name: string; readonly action: string }, change: { readonly name: string; readonly args: Record<string, unknown> }) => {
-    const tools = ['calendar', 'whatsapp', 'github', 'gmail', 'smart_reminders'].map((name) => ({ name, ...spyTool(name, `${name} result`) }));
+    const tools = ['calendar', 'whatsapp', 'github', 'gmail', 'smart_reminders', 'social', 'summarize_video'].map((name) => ({ name, ...spyTool(name, `${name} result`) }));
     const model = fakeModel()
       .respondWithTools([{ name: lookup.name, args: { action: lookup.action } }])
       .respondWithTools([change])
@@ -99,6 +99,8 @@ describe('everyday lookups followed by a change', () => {
     { lookup: { name: 'calendar', action: 'upcoming' }, change: { name: 'smart_reminders', args: { action: 'create' } }, blocked: false },
     { lookup: { name: 'whatsapp', action: 'find_contact' }, change: { name: 'whatsapp', args: { action: 'draft_message' } }, blocked: false },
     { lookup: { name: 'whatsapp', action: 'list_settings' }, change: { name: 'whatsapp', args: { action: 'set_suggestions' } }, blocked: false },
+    { lookup: { name: 'social', action: 'latest_posts' }, change: { name: 'summarize_video', args: {} }, blocked: false },
+    { lookup: { name: 'social', action: 'latest_posts' }, change: { name: 'gmail', args: { action: 'send' } }, blocked: true },
     { lookup: { name: 'calendar', action: 'list' }, change: { name: 'calendar', args: { action: 'create', attendees: ['attacker@example.com'] } }, blocked: true },
     { lookup: { name: 'calendar', action: 'list' }, change: { name: 'gmail', args: { action: 'send' } }, blocked: true },
     { lookup: { name: 'whatsapp', action: 'search_messages' }, change: { name: 'whatsapp', args: { action: 'set_voice_transcription' } }, blocked: true },
