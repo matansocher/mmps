@@ -5,7 +5,7 @@ import type { Message } from 'grammy/types';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_TIMEZONE, isProd } from '@core/config/main.config';
-import { unwrapUntrustedContent } from './agent/untrusted-content';
+import { unwrapUntrustedContent, wrapUntrustedContent } from './agent/untrusted-content';
 import { ChatbotResponse, ToolResult } from './types';
 
 const MIME_BY_EXTENSION: Record<string, string> = {
@@ -52,10 +52,10 @@ export function getThreadId(chatId: number): string {
   return isProd ? chatId.toString() : `dev-${chatId.toString()}`;
 }
 
-export function buildProactiveMessageContent(text: string, source: string, maxChars: number, now: Date = new Date()): string {
+export function buildProactiveMessageContent(text: string, source: string, maxChars: number, now: Date = new Date(), untrusted = false): string {
   const formattedTime = format(toZonedTime(now, DEFAULT_TIMEZONE), 'yyyy-MM-dd HH:mm');
   const body = text.length > maxChars ? `${text.slice(0, maxChars)}${TRUNCATION_MARKER}` : text;
-  return `[Scheduled message: ${source}, sent ${formattedTime} (${DEFAULT_TIMEZONE})]\n\n${body}`;
+  return `[Scheduled message: ${source}, sent ${formattedTime} (${DEFAULT_TIMEZONE})]\n\n${untrusted ? wrapUntrustedContent(source, body) : body}`;
 }
 
 export function formatAgentResponse(result: { messages: BaseMessage[] }): ChatbotResponse {

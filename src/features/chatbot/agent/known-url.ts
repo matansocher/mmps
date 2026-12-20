@@ -3,6 +3,8 @@ import { escapeRegExp } from '@core/utils';
 
 // Marks AIMessages written by our schedulers rather than by the model (see recordProactiveMessage).
 export const PROACTIVE_MESSAGE_KWARGS = { proactive: true } as const;
+// The same, for messages based on third-party content.
+export const UNTRUSTED_PROACTIVE_MESSAGE_KWARGS = { ...PROACTIVE_MESSAGE_KWARGS, untrusted: true } as const;
 
 function containsUrl(text: string, url: URL, rawUrl: string): boolean {
   const strip = (value: string) =>

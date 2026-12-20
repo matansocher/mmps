@@ -33,6 +33,7 @@ const READ_ONLY_TOOL_ACTIONS: Readonly<Record<string, true | readonly string[]>>
   google_places: true,
   polymarket: ['list', 'trending', 'search', 'event'],
   social: ['latest_posts', 'user_info', 'video_transcript', 'list'],
+  summarize_video: true, // only checks the link; the controller starts the summary once the turn ends
   smart_reminders: ['list'],
   exercise_tracker: ['check_today', 'get_history', 'get_streaks'],
   exercise_analytics: ['weekly_summary', 'achievements', 'generate_reminder', 'check_record'],
