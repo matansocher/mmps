@@ -1,3 +1,5 @@
+import type { WAMessage } from 'baileys';
+
 export type WhatsAppDigestMessage = {
   readonly chatId: string;
   readonly contactId?: string; // the person's id in the contact list, direct chats only
@@ -11,6 +13,7 @@ export type WhatsAppDigestMessage = {
 
 export type WhatsAppVoiceNote = {
   readonly message: WhatsAppDigestMessage;
+  readonly original: WAMessage; // to reply to it
   readonly seconds: number;
   readonly ephemeralExpiration?: number; // set in chats with disappearing messages
   readonly download: () => Promise<Buffer>;

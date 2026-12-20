@@ -7,7 +7,7 @@ const voice = (message: WAMessage['message']) => toVoiceNote({ key: { id: 'b' },
 
 describe('toVoiceNote()', () => {
   it('should recognize voice notes, keeping the disappearing timer', () => {
-    expect(voice({ audioMessage: { ptt: true, seconds: 7 } })).toMatchObject({ seconds: 7, message: digest });
+    expect(voice({ audioMessage: { ptt: true, seconds: 7 } })).toMatchObject({ seconds: 7, message: digest, original: { key: { id: 'b' } } });
     expect(voice({ ephemeralMessage: { message: { audioMessage: { ptt: true, contextInfo: { expiration: 86400 } } } } })).toMatchObject({ ephemeralExpiration: 86400 });
   });
 
