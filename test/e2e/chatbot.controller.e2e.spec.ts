@@ -3,6 +3,7 @@ import { ChatbotController } from '@src/features/chatbot/chatbot.controller';
 import { FILE_SUMMARY_MAX_BYTES } from '@src/features/chatbot/file-summary';
 import { buildToolImages } from '@src/features/chatbot/tool-images';
 import { fileToDataUrl } from '@src/features/chatbot/utils';
+import { sendVideoSummaries } from '@src/features/chatbot/video-summary';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { deleteFile } from '@core/utils';
 import { notify } from '@services/notifier';
@@ -20,6 +21,7 @@ import {
   type TestBot,
 } from './harness';
 
+vi.mock('@src/features/chatbot/video-summary', () => ({ sendVideoSummaries: vi.fn() }));
 vi.mock('@services/notifier', () => ({ notify: vi.fn() }));
 vi.mock('@services/openai/utils/get-transcript-from-audio', () => ({ getTranscriptFromAudio: vi.fn() }));
 vi.mock('@src/features/chatbot/tool-images', () => ({ buildToolImages: vi.fn() }));
@@ -92,6 +94,20 @@ describe('ChatbotController E2E', () => {
     expect(sent.length).toBeGreaterThanOrEqual(1);
     const reply = sent[sent.length - 1];
     expect(reply.payload.rich_message.markdown).toEqual('stub reply');
+  });
+
+  it('starts the video summaries after the reply, without waiting for them', async () => {
+    const toolResults = [{ toolName: 'summarize_video', data: { videoUrl: 'https://youtu.be/dQw4w9WgXcQ', request: 'summarize' } }];
+    processMessage.mockResolvedValue({ message: 'On it!', toolResults });
+    vi.mocked(sendVideoSummaries).mockImplementation(() => {
+      expect(testBot.transport.callsByMethod('sendRichMessage')).toHaveLength(1);
+      return new Promise(() => {});
+    });
+    const update = buildTextMessageUpdate({ text: 'https://youtu.be/dQw4w9WgXcQ' });
+
+    await simulateUpdate(testBot, update);
+
+    expect(sendVideoSummaries).toHaveBeenCalledExactlyOnceWith(testBot.bot, expect.anything(), { chatId: update.message?.chat.id, messageId: update.message?.message_id, toolResults });
   });
 
   it('prefixes the prompt with the replied-to message text', async () => {

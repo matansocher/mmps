@@ -36,6 +36,7 @@ import { buildToolImages } from './tool-images';
 import { ToolStatusReporter } from './tool-status';
 import type { ChatbotResponse, ProcessMessageOptions } from './types';
 import { fileToDataUrl, getReplyContextText, replaceRemoteMedia, withReplyContext } from './utils';
+import { sendVideoSummaries } from './video-summary';
 import { handleDigestCallback, handleDigestTimeReply } from './whatsapp/digest-view';
 import { DRAFT_CALLBACK_PREFIX, handleDraftCallback, handleDraftEditReply, sendDraftApprovals } from './whatsapp/draft-approval';
 import { handleNudgeCallback, NUDGE_CALLBACK_PREFIX } from './whatsapp/nudge';
@@ -415,36 +416,36 @@ export class ChatbotController {
     if (await handleDraftEditReply(ctx)) return;
     const { chatId, text } = getMessageData(ctx);
     if (await this.handlePendingMemoryEdit(ctx, chatId, text)) return;
-    await this.runWithLoader(ctx, '🤔', () => this.replyWithAgent(chatId, withReplyContext(text, getReplyContextText(ctx.message))));
+    await this.runWithLoader(ctx, '🤔', () => this.replyWithAgent(ctx, withReplyContext(text, getReplyContextText(ctx.message))));
   }
 
   private async photoHandler(ctx: Context): Promise<void> {
     if (this.denyIfNotOwner(ctx)) return;
-    const { chatId, photo, text } = getMessageData(ctx);
+    const { photo, text } = getMessageData(ctx);
     const image = Array.isArray(photo) ? photo.at(-1) : photo;
     if (!image) return;
 
     await this.runWithLoader(ctx, '👀', async () => {
       const imageDataUrl = await this.withDownloadedFile(image.file_id, fileToDataUrl);
       const prompt = text?.trim() ? text : 'Please take a look at this image and respond helpfully.';
-      await this.replyWithAgent(chatId, withReplyContext(prompt, getReplyContextText(ctx.message)), { images: [imageDataUrl] });
+      await this.replyWithAgent(ctx, withReplyContext(prompt, getReplyContextText(ctx.message)), { images: [imageDataUrl] });
     });
   }
 
   private async audioHandler(ctx: Context): Promise<void> {
     if (this.denyIfNotOwner(ctx)) return;
-    const { chatId, audio } = getMessageData(ctx);
+    const { audio } = getMessageData(ctx);
     if (!audio) return;
 
     await this.runWithLoader(ctx, '🤔', async () => {
       const transcribedText = await this.withDownloadedFile(audio.file_id, (filePath) => getTranscriptFromAudio(filePath, 'chatbot-transcription'));
-      await this.replyWithAgent(chatId, withReplyContext(transcribedText, getReplyContextText(ctx.message)));
+      await this.replyWithAgent(ctx, withReplyContext(transcribedText, getReplyContextText(ctx.message)));
     });
   }
 
   private async documentHandler(ctx: Context): Promise<void> {
     if (this.denyIfNotOwner(ctx)) return;
-    const { chatId, file, text } = getMessageData(ctx);
+    const { file, text } = getMessageData(ctx);
     if (!file?.file_id) return;
 
     const metadata = {
@@ -460,7 +461,7 @@ export class ChatbotController {
 
     await this.runWithLoader(ctx, '👀', async () => {
       const prepared = await this.withDownloadedFile(file.file_id, (localPath) => this.fileSummaryService.prepareSummary({ ...metadata, localPath, caption: text }));
-      await this.replyWithAgent(chatId, withReplyContext(prepared.prompt, getReplyContextText(ctx.message)), { images: prepared.images });
+      await this.replyWithAgent(ctx, withReplyContext(prepared.prompt, getReplyContextText(ctx.message)), { images: prepared.images });
     });
   }
 
@@ -485,7 +486,8 @@ export class ChatbotController {
     }
   }
 
-  private async replyWithAgent(chatId: number, prompt: string, options?: ProcessMessageOptions): Promise<void> {
+  private async replyWithAgent(ctx: Context, prompt: string, options?: ProcessMessageOptions): Promise<void> {
+    const { chatId, messageId } = getMessageData(ctx);
     const toolStatus = new ToolStatusReporter(this.bot.api, chatId);
     let response: ChatbotResponse;
     try {
@@ -495,6 +497,8 @@ export class ChatbotController {
       await toolStatus.dispose();
     }
     await this.handleBotResponse(chatId, response);
+    // Not awaited: the chat stays free while the videos are summarized.
+    void sendVideoSummaries(this.bot, this.chatbotService, { chatId, messageId, toolResults: response.toolResults });
   }
 
   private async handleBotResponse(chatId: number, { message: replyText, toolResults }: ChatbotResponse): Promise<void> {

@@ -1,4 +1,4 @@
-import { BaseMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
+import { AIMessage, BaseMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
 import type { ToolCall } from '@langchain/core/messages/tool';
 import { createMiddleware } from 'langchain';
 import type { GuardrailNotify } from './guardrail-notifier';
@@ -82,6 +82,10 @@ export function getUntrustedSourcesInTurn(messages: readonly BaseMessage[]): str
   return [...new Set(sources.filter((source): source is string => Boolean(source)))];
 }
 
+function isUntrustedMessage(message: BaseMessage): boolean {
+  return Boolean(getUntrustedSource(message)) || (AIMessage.isInstance(message) && message.additional_kwargs.untrusted === true);
+}
+
 function describeCall({ name, args }: Pick<ToolCall, 'name' | 'args'>): string {
   return typeof args?.action === 'string' ? `${name}.${args.action}` : name;
 }
@@ -112,7 +116,7 @@ export function createUntrustedContentMiddleware({ notify }: { readonly notify?:
         }
       }
 
-      if (toolCall.name === 'browse_url' && request.state.messages.some(getUntrustedSource) && !isKnownUrl(String(toolCall.args?.url), request.state.messages)) {
+      if (toolCall.name === 'browse_url' && request.state.messages.some(isUntrustedMessage) && !isKnownUrl(String(toolCall.args?.url), request.state.messages)) {
         notify?.({ kind: 'url_blocked' });
         return new ToolMessage({
           content:
