@@ -1,7 +1,7 @@
-import { MongoBulkWriteError, ObjectId } from 'mongodb';
+import { ObjectId } from 'mongodb';
 import { getMongoCollection } from '@core/mongo';
 import { DB_NAME, EMAIL_EVENTS_COLLECTION } from './constants';
-import type { CreateEmailEventData, EmailEvent, EmailEventStatus } from './types';
+import type { EmailEvent, EmailEventStatus } from './types';
 
 const RETENTION_SECONDS = 30 * 24 * 60 * 60;
 
@@ -21,34 +21,15 @@ export async function getScannedEmailIds(emailIds: ReadonlyArray<string>): Promi
   return new Set(docs.map((doc) => doc.emailId));
 }
 
-// Returns the inserted docs' ids keyed by emailId; already-scanned emails (duplicate key) are skipped.
-export async function saveEmailEvents(data: ReadonlyArray<CreateEmailEventData>): Promise<Map<string, string>> {
-  const ids = new Map<string, string>();
-  if (!data.length) return ids;
-  const createdAt = new Date();
-  const docs = data.map((d) => ({ ...d, _id: new ObjectId(), createdAt }));
-  try {
-    await getCollection().insertMany(docs, { ordered: false });
-    docs.forEach((doc) => ids.set(doc.emailId, doc._id.toHexString()));
-  } catch (err) {
-    const failedIndexes = new Set(getWriteErrors(err).map((writeError) => writeError.index));
-    if (!failedIndexes.size) throw err;
-    docs.forEach((doc, index) => !failedIndexes.has(index) && ids.set(doc.emailId, doc._id.toHexString()));
-  }
-  return ids;
-}
-
-function getWriteErrors(err: unknown): readonly { readonly index: number }[] {
-  return err instanceof MongoBulkWriteError ? [err.writeErrors].flat() : [];
+export async function markEmailsScanned(emailIds: ReadonlyArray<string>): Promise<void> {
+  if (!emailIds.length) return;
+  const scan = { status: 'none' as const, createdAt: new Date() };
+  await getCollection().bulkWrite(emailIds.map((emailId) => ({ updateOne: { filter: { emailId }, update: { $setOnInsert: scan }, upsert: true } })));
 }
 
 export async function getEmailEventById(id: string): Promise<EmailEvent | null> {
   if (!ObjectId.isValid(id)) return null;
   return getCollection().findOne({ _id: new ObjectId(id) });
-}
-
-export async function setEmailEventMessageId(id: string, messageId: number): Promise<void> {
-  await getCollection().updateOne({ _id: new ObjectId(id) }, { $set: { messageId } });
 }
 
 // Atomically moves a pending suggestion to processing so a double tap can't add the event twice.

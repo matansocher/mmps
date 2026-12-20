@@ -2,7 +2,7 @@ import type { Bot } from 'grammy';
 import { z } from 'zod';
 import { MY_USER_ID } from '@core/config';
 import { chunk, getErrorMessage, Logger } from '@core/utils';
-import { fetchUserEmails } from '@services/gmail';
+import { fetchFullEmails, listMessageIds } from '@services/gmail';
 import { getResponse } from '@services/openai';
 import { CHAT_MODEL } from '@services/openai/constants';
 import { sendShortenedMessage } from '@services/telegram';
@@ -14,14 +14,16 @@ import {
   createCleanupProposal,
   deleteCleanupProposal,
   formatEmailCount,
+  getPassedEmailIds,
   getProposedEmailStatuses,
+  markEmailsPassed,
   MAX_EMAILS_PER_PROPOSAL,
   type SuspectedEmail,
 } from '../email-cleanup';
 
 const logger = new Logger('chatbot:scheduler:email-cleanup');
 
-const EMAIL_QUERY = 'in:inbox is:unread newer_than:1d';
+const EMAIL_QUERY = `in:inbox is:unread newer_than:${CHATBOT_CONFIG.emailScan.lookbackDays}d`;
 const CLASSIFICATION_INSTRUCTIONS = `Classify each email independently using only its sender, subject, and snippet.
 Return exactly one result for every input email, copying its id exactly.
 Use "spam" for spam or phishing, "advertisement" for marketing, promotions, sales newsletters, or unsolicited ads,
@@ -88,9 +90,10 @@ async function proposeCleanup(bot: Bot, chatbotService: ChatbotService, emails: 
 export async function emailCleanup(bot: Bot, chatbotService: ChatbotService): Promise<void> {
   const { threshold, maxEmails, batchSize } = CHATBOT_CONFIG.emailCleanup;
   try {
-    const unread = (await fetchUserEmails(EMAIL_QUERY, maxEmails)) ?? [];
-    const proposed = await getProposedEmailStatuses(unread.map((email) => email.id));
-    const emails = unread.filter((email) => !proposed.has(email.id));
+    const unreadIds = await listMessageIds(EMAIL_QUERY, CHATBOT_CONFIG.emailScan.listLimit);
+    const [proposed, passed] = await Promise.all([getProposedEmailStatuses(unreadIds), getPassedEmailIds(unreadIds)]);
+    // Gmail lists the newest first. The oldest go first, so a backlog is cleared before it leaves the query window.
+    const emails = await fetchFullEmails(unreadIds.filter((id) => !proposed.has(id) && !passed.has(id)).slice(-maxEmails));
     if (!emails.length) {
       return;
     }
@@ -107,10 +110,14 @@ export async function emailCleanup(bot: Bot, chatbotService: ChatbotService): Pr
         continue;
       }
 
+      const passedIds: string[] = [];
       for (const { id, from, subject } of batch) {
         const { classification, confidence } = classifications.get(id)!;
         if (classification !== 'keep' && confidence > threshold) suspected.push({ id, from, subject, confidence });
+        else passedIds.push(id);
       }
+      // The email digest only reads unread emails that are recorded here.
+      await markEmailsPassed(passedIds);
     }
 
     logger.log(`Checked ${emails.length} emails, suspected ${suspected.length}, classification failures ${classificationFailures}`);

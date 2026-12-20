@@ -9,7 +9,7 @@ import {
   dailySummary,
   earthquakeMonitor,
   emailCleanup,
-  emailEventSuggest,
+  emailDigest,
   exerciseReminder,
   flightTrafficCheck,
   footballUpdate,
@@ -76,9 +76,9 @@ export class ChatbotSchedulerService {
     createSchedule(`30 22 * * 6`, async () => usageSummary(this.bot, this.chatbotService));
 
     createSchedule(`00 12,20 * * *`, async () => {
-      // Sequential so suspected spam is flagged before scanning the inbox for events.
+      // Sequential so suspected spam is flagged before the digest reads the inbox.
       await emailCleanup(this.bot, this.chatbotService);
-      await emailEventSuggest(this.bot, this.chatbotService);
+      await emailDigest(this.bot, this.chatbotService);
     });
 
     createSchedule(`0 10 1 * *`, async () => modelPricingCheck(this.bot));

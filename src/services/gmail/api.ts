@@ -1,8 +1,11 @@
-import { getErrorMessage, Logger } from '@core/utils';
+import { chunk, getErrorMessage, Logger } from '@core/utils';
 import { getGmailClient } from './auth';
 import { decodeBase64Url, extractBody, flattenParts, stripHtml } from './parts';
 
 const logger = new Logger('gmail');
+
+const FETCH_CONCURRENCY = 5;
+const HIDDEN_LABELS = ['DRAFT', 'TRASH', 'SPAM'];
 
 type Email = {
   readonly id: string;
@@ -20,6 +23,7 @@ export type EmailAttachment = {
 
 export type FullEmail = {
   readonly id: string;
+  readonly threadId: string;
   readonly from: string;
   readonly subject: string;
   readonly date: string;
@@ -115,6 +119,7 @@ export async function fetchEmailFull(messageId: string): Promise<FullEmail | nul
 
   return {
     id: details.data.id as string,
+    threadId: details.data.threadId || messageId,
     from: headerValue('From') || 'Unknown Sender',
     subject: headerValue('Subject') || 'No Subject',
     date: headerValue('Date'),
@@ -122,6 +127,34 @@ export async function fetchEmailFull(messageId: string): Promise<FullEmail | nul
     bodyText,
     attachments,
   };
+}
+
+// Emails that could not be fetched are logged and left out.
+export async function fetchFullEmails(messageIds: ReadonlyArray<string>): Promise<FullEmail[]> {
+  const emails: FullEmail[] = [];
+  for (const group of chunk([...messageIds], FETCH_CONCURRENCY)) {
+    const fetched = await Promise.all(
+      group.map(async (id) => {
+        try {
+          return await fetchEmailFull(id);
+        } catch (err) {
+          logger.error(`Failed to fetch email ${id}: ${getErrorMessage(err)}`);
+          return null;
+        }
+      }),
+    );
+    emails.push(...fetched.filter((email) => email !== null));
+  }
+  return emails;
+}
+
+// False once anyone, including the owner, wrote in the thread after this message.
+export async function isLatestInThread(threadId: string, messageId: string): Promise<boolean> {
+  const gmail = await getGmailClient();
+  const thread = await gmail.users.threads.get({ userId: 'me', id: threadId, format: 'minimal' });
+  const messages = (thread.data.messages || []).filter(({ labelIds }) => !labelIds?.some((label) => HIDDEN_LABELS.includes(label)));
+  const newest = messages.sort((a, b) => Number(b.internalDate) - Number(a.internalDate))[0];
+  return newest?.id === messageId;
 }
 
 export async function downloadAttachment(messageId: string, attachmentId: string): Promise<Buffer> {

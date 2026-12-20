@@ -16,7 +16,7 @@ export const suggestionSchema = z.object({
 
 export type Suggestion = z.infer<typeof suggestionSchema>;
 
-function parseLocalTime(value: string | null): Date | null {
+export function parseLocalTime(value: string | null): Date | null {
   if (value === null || !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value)) return null;
   const instant = fromZonedTime(value, DEFAULT_TIMEZONE);
   return Number.isFinite(instant.valueOf()) && formatInTimeZone(instant, DEFAULT_TIMEZONE, "yyyy-MM-dd'T'HH:mm") === value ? instant : null;
