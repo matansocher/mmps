@@ -84,7 +84,7 @@ async function proposeCleanup(bot: Bot, chatbotService: ChatbotService, emails: 
     await deleteCleanupProposal(proposal._id);
     throw err;
   }
-  await chatbotService.recordProactiveMessage(MY_USER_ID, text, 'email-cleanup');
+  await chatbotService.recordProactiveMessage(MY_USER_ID, text, 'email-cleanup', { untrusted: true });
 }
 
 export async function emailCleanup(bot: Bot, chatbotService: ChatbotService): Promise<void> {

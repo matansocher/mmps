@@ -78,6 +78,7 @@ describe('processDigestForChat()', () => {
     await processDigestForChat(bot, chatbotService, CHAT_ID, [tiktokPost('a')], DIGEST_DATE);
 
     expect(sendShortenedMessage).toHaveBeenCalled();
+    expect(chatbotService.recordProactiveMessage).toHaveBeenCalledWith(CHAT_ID, expect.any(String), 'social-media-digest', { untrusted: true });
     expect(markDigestTextDelivered).toHaveBeenCalledTimes(1);
     expect(deliverDigestVideos).toHaveBeenCalledTimes(1);
   });

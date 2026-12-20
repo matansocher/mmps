@@ -71,7 +71,7 @@ describe('upcomingEventAlert()', () => {
 
     expect(findMatchEventSlug).toHaveBeenCalledWith('Real Madrid', 'Espanyol', new Date('2026-08-22T22:30:00+03:00'));
     expect(sendMessage).toHaveBeenCalledWith(MY_USER_ID, expect.stringContaining('📊 *Polymarket odds*'), { parse_mode: 'Markdown' });
-    expect(chatbotService.recordProactiveMessage).toHaveBeenCalledWith(MY_USER_ID, sendMessage.mock.calls[0][1], 'upcoming-event-alert');
+    expect(chatbotService.recordProactiveMessage).toHaveBeenCalledWith(MY_USER_ID, sendMessage.mock.calls[0][1], 'upcoming-event-alert', { untrusted: true });
   });
 
   it('should send the plain alert when no market is found', async () => {

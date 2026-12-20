@@ -178,7 +178,7 @@ async function sendTextDigest(bot: Bot, chatbotService: ChatbotService, chatId: 
     }
   }
   if (deliveredTexts.length) {
-    await chatbotService.recordProactiveMessage(chatId, deliveredTexts.join(SECTION_SEPARATOR), 'social-media-digest');
+    await chatbotService.recordProactiveMessage(chatId, deliveredTexts.join(SECTION_SEPARATOR), 'social-media-digest', { untrusted: true });
   }
   return { deliveredAny, deliveredAll };
 }
