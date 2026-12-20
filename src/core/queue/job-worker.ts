@@ -1,16 +1,18 @@
 import type { z } from 'zod';
 import { getErrorMessage, Logger, sleep } from '@core/utils';
 import { onJobEnqueued } from './enqueue-job';
-import { buryJob, claimJob, completeJob, extendClaim, getNextRunAt, retryJob } from './job.repository';
+import { buryJob, claimJob, completeJob, extendClaim, getNextRunAt, releaseJob, retryJob } from './job.repository';
 import type { Job, JobDefinition, JobHandler } from './types';
 
 const DEFAULT_OPTIONS = {
   concurrency: 3,
   leaseMs: 2 * 60_000, // how long a crashed job waits before it is taken again. Extended while a job runs
   retryDelayMs: 15_000, // doubles on every attempt
+  maxRetryDelayMs: 10 * 60_000,
   maxIdleMs: 60_000, // the longest wait between two reads of the database
 };
 
+const MAX_DEAD_REPORT_RETRIES = 5; // how many more times onDead may fail before the job is given up
 const DRAIN_TIMEOUT_MS = 5_000; // the process is killed 10 seconds after a shutdown starts
 
 type RegisteredHandler = {
@@ -28,6 +30,7 @@ export class JobWorker {
   private unsubscribe?: () => void;
   private started = false;
   private claiming = false;
+  private claimPass: Promise<void> = Promise.resolve();
   private wokenWhileClaiming = false;
 
   constructor(options: Partial<typeof DEFAULT_OPTIONS> = {}) {
@@ -54,7 +57,17 @@ export class JobWorker {
     this.started = false;
     this.unsubscribe?.();
     clearTimeout(this.timer);
-    await Promise.race([Promise.allSettled(this.running), sleep(DRAIN_TIMEOUT_MS)]);
+    await Promise.race([this.drain(), sleep(DRAIN_TIMEOUT_MS)]);
+  }
+
+  private async drain(): Promise<void> {
+    await this.claimPass;
+    await Promise.allSettled(this.running);
+  }
+
+  // A method, so TypeScript doesn't assume the value is unchanged after an await.
+  private isStopped(): boolean {
+    return !this.started;
   }
 
   private wake(): void {
@@ -63,7 +76,7 @@ export class JobWorker {
       this.wokenWhileClaiming = true;
       return;
     }
-    void this.claimDueJobs();
+    this.claimPass = this.claimDueJobs();
   }
 
   private async claimDueJobs(): Promise<void> {
@@ -80,8 +93,14 @@ export class JobWorker {
           waitMs = Math.min(dueInMs, waitMs);
           break;
         }
-        const job = this.started ? await claimJob(types, this.options.leaseMs) : null;
-        if (job) this.track(job);
+        if (!this.started) break;
+        const job = await claimJob(types, this.options.leaseMs);
+        if (!job) continue;
+        if (this.isStopped()) {
+          await releaseJob(job);
+          break;
+        }
+        this.track(job);
       }
     } catch (err) {
       this.logger.error(`Failed to claim jobs: ${getErrorMessage(err)}`);
@@ -134,14 +153,20 @@ export class JobWorker {
       await this.bury(job, handler, error);
       return;
     }
-    const delayMs = this.options.retryDelayMs * 2 ** (job.attempts - 1);
+    const delayMs = Math.min(this.options.retryDelayMs * 2 ** (job.attempts - 1), this.options.maxRetryDelayMs);
     this.logger.warn(`${job.type} job ${job._id} failed on attempt ${job.attempts}/${job.maxAttempts}, retrying in ${delayMs}ms: ${error}`);
     await retryJob(job, new Date(Date.now() + delayMs), error);
   }
 
   private async bury(job: Job, handler: RegisteredHandler, error: string): Promise<void> {
     this.logger.error(`${job.type} job ${job._id} is dead after ${job.maxAttempts} attempts: ${error}`);
+    // Reported before the job is closed. When that fails, the claim expires and the job comes back here.
+    try {
+      await handler.onDead(job);
+    } catch (err) {
+      if (job.attempts < job.maxAttempts + MAX_DEAD_REPORT_RETRIES) throw err;
+      this.logger.error(`Giving up on reporting dead ${job.type} job ${job._id}: ${getErrorMessage(err)}`);
+    }
     await buryJob(job, error);
-    await handler.onDead(job);
   }
 }

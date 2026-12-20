@@ -8,10 +8,11 @@ import { replaceRemoteMedia } from '../utils';
 
 export function createTelegramMessageHandler(bot: Bot, chatbotService: ChatbotService): JobHandler<z.infer<typeof telegramMessageJob.schema>> {
   return {
-    run: async ({ chatId, replyToMessageId, text, source }) => {
+    run: async ({ chatId, replyToMessageId, text, source, untrusted }) => {
       const form = replyToMessageId ? { reply_parameters: { message_id: replyToMessageId, allow_sending_without_reply: true } } : {};
       await sendRichMessage(bot, chatId, replaceRemoteMedia(text), form);
-      await chatbotService.recordProactiveMessage(chatId, text, source);
+      // Not awaited: it can wait for a running turn, and a restart in that time would send the message again.
+      void chatbotService.recordProactiveMessage(chatId, text, source, { untrusted });
     },
   };
 }

@@ -25,6 +25,8 @@ import {
   createUntrustedContentMiddleware,
   describeMissingStructuredResponse,
   PROACTIVE_MESSAGE_KWARGS,
+  ThreadGate,
+  UNTRUSTED_PROACTIVE_MESSAGE_KWARGS,
 } from './agent';
 import { CHATBOT_CONFIG, CHATBOT_SUMMARIZATION_TRIGGER, CHATBOT_SUMMARY_PROMPT } from './chatbot.config';
 import { ChatbotResponse, ProcessMessageOptions, StructuredChatbotResponse } from './types';
@@ -39,6 +41,7 @@ export class ChatbotService {
   private readonly model: ChatOpenAI;
   private readonly summaryModel: ChatOpenAI;
   private readonly aiService: AiService;
+  private readonly threadGate = new ThreadGate();
 
   constructor(checkpointer?: BaseCheckpointSaver, sendGuardrailAlert?: (text: string) => Promise<unknown>) {
     this.model = new ChatOpenAI({ model: CHAT_MODEL, reasoning: { effort: CHAT_MODEL_REASONING_EFFORT }, temperature: 0.2, apiKey: env.OPENAI_API_KEY, timeout: 120_000 });
@@ -145,19 +148,20 @@ export class ChatbotService {
 
       const usageHandler = CHATBOT_CONFIG.usageTracking ? new UsageCallbackHandler() : undefined;
       const startedAt = Date.now();
-      // Single wall-clock deadline for the whole turn, regardless of how many model/tool calls it makes.
-      const signal = AbortSignal.timeout(CHATBOT_CONFIG.execution.turnTimeoutMs);
       // Recorded in `finally` so the turn's usage is captured even if a later step throws.
       try {
-        const result = await this.aiService.invoke(contextualMessage, {
-          threadId,
-          images: options?.images,
-          messageId: options?.messageId,
-          signal,
-          invocationSource: 'chatbot',
-          callbacks: [...(usageHandler ? [usageHandler] : []), ...(options?.callbacks ?? [])],
-          responseSchema,
-        });
+        const result = await this.threadGate.runTurn(threadId, () =>
+          this.aiService.invoke(contextualMessage, {
+            threadId,
+            images: options?.images,
+            messageId: options?.messageId,
+            // Single wall-clock deadline for the whole turn, regardless of how many model/tool calls it makes.
+            signal: AbortSignal.timeout(CHATBOT_CONFIG.execution.turnTimeoutMs),
+            invocationSource: 'chatbot',
+            callbacks: [...(usageHandler ? [usageHandler] : []), ...(options?.callbacks ?? [])],
+            responseSchema,
+          }),
+        );
 
         const agentResponse = formatAgentResponse(result);
 
@@ -192,16 +196,15 @@ export class ChatbotService {
   }
 
   // Best effort: a scheduler's send must never fail because recording it in memory did.
-  async recordProactiveMessage(chatId: number, text: string, source: string): Promise<void> {
+  async recordProactiveMessage(chatId: number, text: string, source: string, { untrusted = false }: { readonly untrusted?: boolean } = {}): Promise<void> {
     if (!text?.trim()) {
       return;
     }
     try {
-      const content = buildProactiveMessageContent(text, source, CHATBOT_CONFIG.proactiveMemory.maxChars);
-      await this.aiService.appendMessages([new AIMessage({ content, additional_kwargs: PROACTIVE_MESSAGE_KWARGS })], {
-        threadId: getThreadId(chatId),
-        invocationSource: `chatbot-proactive-${source}`,
-      });
+      const content = buildProactiveMessageContent(text, source, CHATBOT_CONFIG.proactiveMemory.maxChars, undefined, untrusted);
+      const message = new AIMessage({ content, additional_kwargs: untrusted ? UNTRUSTED_PROACTIVE_MESSAGE_KWARGS : PROACTIVE_MESSAGE_KWARGS });
+      const threadId = getThreadId(chatId);
+      await this.threadGate.runAppend(threadId, () => this.aiService.appendMessages([message], { threadId, invocationSource: `chatbot-proactive-${source}` }));
     } catch (err) {
       this.logger.warn(`Failed to record ${source} message in memory for chat ${chatId}: ${getErrorMessage(err)}`);
     }

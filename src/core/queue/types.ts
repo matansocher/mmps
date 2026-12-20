@@ -30,5 +30,5 @@ export type EnqueueOptions = {
 
 export type JobHandler<T> = {
   readonly run: (payload: T, job: Job) => Promise<void>;
-  readonly onDead?: (payload: T, job: Job) => Promise<void>; // called once, when no attempts are left
+  readonly onDead?: (payload: T, job: Job) => Promise<void>; // called when no attempts are left, and again if it fails, so it must be safe to repeat
 };

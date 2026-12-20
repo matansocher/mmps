@@ -2,7 +2,7 @@ import { ObjectId } from 'mongodb';
 import { z } from 'zod';
 import { enqueueJob } from './enqueue-job';
 import { JobWorker } from './job-worker';
-import { buryJob, claimJob, completeJob, getNextRunAt, insertJob, retryJob } from './job.repository';
+import { buryJob, claimJob, completeJob, getNextRunAt, insertJob, releaseJob, retryJob } from './job.repository';
 import type { Job } from './types';
 
 vi.mock('./job.repository', () => ({
@@ -12,6 +12,7 @@ vi.mock('./job.repository', () => ({
   extendClaim: vi.fn(),
   getNextRunAt: vi.fn(),
   insertJob: vi.fn(),
+  releaseJob: vi.fn(),
   retryJob: vi.fn(),
 }));
 
@@ -77,8 +78,9 @@ describe('JobWorker', () => {
   test.each([
     { attempts: 1, delayMs: 15_000 },
     { attempts: 2, delayMs: 30_000 },
+    { attempts: 12, delayMs: 10 * 60_000 },
   ])('should retry attempt $attempts after $delayMs ms', async ({ attempts, delayMs }) => {
-    const job = buildJob({ attempts });
+    const job = buildJob({ attempts, maxAttempts: 20 });
     queueOneJob(job);
     run.mockRejectedValue(new Error('boom'));
 
@@ -99,6 +101,45 @@ describe('JobWorker', () => {
 
     expect(buryJob).toHaveBeenCalledWith(job, 'boom');
     expect(onDead).toHaveBeenCalledWith({ n: 1 }, job);
+    expect(onDead).toHaveBeenCalledBefore(vi.mocked(buryJob));
+  });
+
+  test.each([
+    { attempts: 3, buried: false },
+    { attempts: 7, buried: false },
+    { attempts: 8, buried: true },
+  ])('should keep a dead job open until it is reported, but not forever: attempt $attempts, buried=$buried', async ({ attempts, buried }) => {
+    queueOneJob(buildJob({ attempts }));
+    run.mockRejectedValue(new Error('boom'));
+    onDead.mockRejectedValue(new Error('mongo down'));
+
+    worker.start();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(onDead).toHaveBeenCalledTimes(1);
+    expect(buryJob).toHaveBeenCalledTimes(buried ? 1 : 0);
+  });
+
+  it('should put back a job that was claimed while stopping', async () => {
+    const job = buildJob();
+    let finishClaim = (_job: Job) => {};
+    vi.mocked(getNextRunAt).mockResolvedValueOnce(NOW);
+    vi.mocked(claimJob).mockReturnValueOnce(new Promise((resolve) => (finishClaim = resolve)));
+    worker.start();
+    await vi.advanceTimersByTimeAsync(0);
+
+    let stopped = false;
+    const stopping = (async () => {
+      await worker.stop();
+      stopped = true;
+    })();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stopped).toEqual(false);
+    finishClaim(job);
+    await stopping;
+
+    expect(releaseJob).toHaveBeenCalledWith(job);
+    expect(run).not.toHaveBeenCalled();
   });
 
   it('should keep going after a database error', async () => {

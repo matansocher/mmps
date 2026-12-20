@@ -29,6 +29,7 @@ export const telegramMessageJob = defineJob({
     replyToMessageId: z.number().optional(),
     text: z.string(),
     source: z.string(), // recorded in the chat's memory, so follow-up questions have context
+    untrusted: z.boolean().optional(), // the text is based on third-party content
   }),
-  maxAttempts: 5,
+  maxAttempts: 20, // about 2.5 hours: the text is ready, so it is worth outlasting a Telegram outage
 });

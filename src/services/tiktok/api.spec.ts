@@ -1,4 +1,4 @@
-import { getUserVideosBySecUid } from './api';
+import { getUserVideosBySecUid, getVideoDetails } from './api';
 
 function mockResponse(body: unknown) {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(body))));
@@ -40,5 +40,30 @@ describe('getUserVideosBySecUid()', () => {
     mockResponse(body);
 
     await expect(getUserVideosBySecUid('sec')).rejects.toThrow('unexpected shape');
+  });
+});
+
+describe('getVideoDetails()', () => {
+  beforeEach(() => {
+    vi.stubEnv('SUPADATA_API_KEY', 'test');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.includes('tikwm') ? new Response(JSON.stringify({ code: 0, data: { id: '1', title: 'A cat', author: { unique_id: 'acme' } } })) : new Response('busy', { status: 429 }),
+      ),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it('should return the caption without a transcript when the lookup fails', async () => {
+    expect(await getVideoDetails('https://vt.tiktok.com/a/')).toMatchObject({ description: 'A cat', transcript: null });
+  });
+
+  it('should throw when the caller requires the lookup to work', async () => {
+    await expect(getVideoDetails('https://vt.tiktok.com/a/', { requireTranscriptLookup: true })).rejects.toThrow('429');
   });
 });

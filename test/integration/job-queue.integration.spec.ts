@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { getMongoCollection } from '@core/mongo';
 import { enqueueJob, ensureJobIndexes, JOBS_COLLECTION, JOBS_DB_NAME, JobWorker } from '@core/queue';
 import type { Job, JobHandler } from '@core/queue';
-import { claimJob, completeJob } from '@core/queue/job.repository';
+import { claimJob, completeJob, releaseJob } from '@core/queue/job.repository';
 import { clearCollection, startMongoContainer, stopMongoContainer } from './helpers/mongo-container';
 
 const testJob = { type: 'test', schema: z.object({ n: z.number() }), maxAttempts: 2 };
@@ -147,6 +147,16 @@ describe('job queue', () => {
     await vi.waitFor(async () => expect(await jobs().countDocuments({ status: 'done' })).toEqual(20), { timeout: 5000 });
     expect(seen.sort((a, b) => a - b)).toEqual(Array.from({ length: 20 }, (_, n) => n));
     expect(maxActive).toBeLessThanOrEqual(4);
+  });
+
+  it('should release a claimed job without using up an attempt', async () => {
+    await enqueueJob(testJob, { n: 1 });
+    const job = await claimJob(['test'], 60_000);
+
+    await releaseJob(job!);
+
+    expect((await getJobs())[0]).toMatchObject({ status: 'pending', attempts: 0 });
+    expect(await claimJob(['test'], 60_000)).toMatchObject({ attempts: 1 });
   });
 
   it('should ignore a second job with the same dedupe key', async () => {

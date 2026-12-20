@@ -19,26 +19,39 @@ Say only what the transcript supports.`;
 
 const schema = z.object({ summary: z.string().describe('The summary, in markdown') });
 
-async function getVideoText(videoUrl: string): Promise<string> {
-  if (!new URL(videoUrl).hostname.endsWith('tiktok.com')) return getTranscriptText(videoUrl);
-  const { description, transcript } = await getVideoDetails(videoUrl);
-  return [description, transcript].filter(Boolean).join('\n\n');
+type VideoText = {
+  readonly transcript: string | null;
+  readonly caption: string | null;
+};
+
+async function getVideoText(videoUrl: string, isLastAttempt: boolean): Promise<VideoText> {
+  if (!new URL(videoUrl).hostname.endsWith('tiktok.com')) {
+    return { transcript: (await getTranscriptText(videoUrl)).trim() || null, caption: null };
+  }
+  // A failed transcript lookup fails the attempt, so it is retried. The last attempt settles for the caption.
+  const { transcript, description } = await getVideoDetails(videoUrl, { requireTranscriptLookup: !isLastAttempt });
+  return { transcript, caption: description };
+}
+
+function describeMissingTranscript(videoUrl: string, caption: string | null): string {
+  if (!caption) return `I couldn't find a transcript for this video, so there is nothing to summarize.\n${videoUrl}`;
+  return `I couldn't get a transcript for this video, so I can't summarize it. Its caption says:\n\n${caption}\n\n${videoUrl}`;
 }
 
 // The key keeps a repeated job from sending a second reply.
 async function reply({ chatId, messageId }: VideoSummaryPayload, job: Job, text: string): Promise<void> {
-  await enqueueJob(telegramMessageJob, { chatId, replyToMessageId: messageId, text, source: 'video summary' }, { dedupeKey: `${job._id}:reply` });
+  await enqueueJob(telegramMessageJob, { chatId, replyToMessageId: messageId, text, source: 'video summary', untrusted: true }, { dedupeKey: `${job._id}:reply` });
 }
 
 export const videoSummaryHandler: JobHandler<VideoSummaryPayload> = {
   run: async (payload, job) => {
     const { videoUrl, request } = payload;
-    const videoText = (await getVideoText(videoUrl)).trim();
-    if (!videoText) {
-      await reply(payload, job, `I couldn't find a transcript for this video, so there is nothing to summarize.\n${videoUrl}`);
+    const { transcript, caption } = await getVideoText(videoUrl, job.attempts >= job.maxAttempts);
+    if (!transcript) {
+      await reply(payload, job, describeMissingTranscript(videoUrl, caption));
       return;
     }
-    const input = JSON.stringify({ request, transcript: videoText.slice(0, MAX_TRANSCRIPT_CHARS) });
+    const input = JSON.stringify({ request, caption, transcript: transcript.slice(0, MAX_TRANSCRIPT_CHARS) });
     const { result } = await getResponse({ source: SOURCE, instructions: INSTRUCTIONS, input, schema, store: false });
     await reply(payload, job, `🎬 ${result.summary}\n\n${videoUrl}`);
   },

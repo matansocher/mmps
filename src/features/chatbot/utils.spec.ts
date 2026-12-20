@@ -156,6 +156,14 @@ describe('buildProactiveMessageContent()', () => {
   });
 });
 
+describe('buildProactiveMessageContent() with untrusted text', () => {
+  it('should keep the header outside the wrapper, and the closing tag after a cut', () => {
+    const content = buildProactiveMessageContent('12345678901', 'video summary', 10, new Date('2025-06-01T07:30:00Z'), true);
+
+    expect(content).toMatch(/^\[Scheduled message: video summary, sent [^\]]+\]\n\n<untrusted_content source="video summary">\n1234567890…\(truncated\)\n<\/untrusted_content>\n/);
+  });
+});
+
 describe('replaceRemoteMedia()', () => {
   test.each([
     { markdown: 'See ![](https://evil.example/?d=secret)', expected: 'See [image](https://evil.example/?d=secret)' },

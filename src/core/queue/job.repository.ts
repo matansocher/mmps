@@ -66,6 +66,11 @@ export async function completeJob(job: Job): Promise<void> {
   await getCollection().updateOne(claimedJob(job), { $set: { status: 'done', finishedAt: new Date() } });
 }
 
+// Puts back a job that was claimed but never ran, without using up an attempt.
+export async function releaseJob(job: Job): Promise<void> {
+  await getCollection().updateOne(claimedJob(job), { $set: { status: 'pending', runAt: new Date() }, $inc: { attempts: -1 } });
+}
+
 export async function retryJob(job: Job, runAt: Date, lastError: string): Promise<void> {
   await getCollection().updateOne(claimedJob(job), { $set: { status: 'pending', runAt, lastError } });
 }
