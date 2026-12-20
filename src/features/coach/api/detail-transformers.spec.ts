@@ -1,5 +1,17 @@
-import type { ScoresAthleteDetails, ScoresBracket, ScoresGame, ScoresGameDetails, ScoresHeadToHead, ScoresNews, ScoresStandings } from '@services/scores-365';
-import { toDashboardForm, toDashboardStandings, toGameDetail, toGameStatRows, toHeadToHead, toKnockoutStages, toMatchdays, toPlayerDetail, toStandingsTables, toNews } from './detail-transformers';
+import type { CompetitionTopPlayers, ScoresAthleteDetails, ScoresBracket, ScoresGame, ScoresGameDetails, ScoresHeadToHead, ScoresNews, ScoresStandings } from '@services/scores-365';
+import {
+  toDashboardForm,
+  toDashboardStandings,
+  toGameDetail,
+  toGameStatRows,
+  toHeadToHead,
+  toKnockoutStages,
+  toMatchdays,
+  toNews,
+  toPlayerDetail,
+  toStandingsTables,
+  toTopPlayers,
+} from './detail-transformers';
 import { toDashboardGame } from './transformers';
 
 const details: ScoresGameDetails = {
@@ -353,5 +365,29 @@ describe('toNews()', () => {
 
   test('should return an empty list when news failed to load', () => {
     expect(toNews(undefined)).toEqual([]);
+  });
+});
+
+describe('toTopPlayers()', () => {
+  const topPlayers = (players: CompetitionTopPlayers['players']): CompetitionTopPlayers => ({ competition: { id: 7, name: 'Premier League' }, stat: 'goals', players });
+
+  test('should map players and omit missing team names and penalties', () => {
+    const players = [
+      { rank: 1, id: 1, name: 'Haaland', teamId: 110, team: 'Manchester City', value: 15, penalties: 0 },
+      { rank: 2, id: 2, name: 'Rice', teamId: 104, value: 6 },
+    ];
+    expect(toTopPlayers(topPlayers(players))).toEqual([
+      { rank: 1, athleteId: 1, name: 'Haaland', teamId: 110, teamName: 'Manchester City', value: 15, penalties: 0 },
+      { rank: 2, athleteId: 2, name: 'Rice', teamId: 104, value: 6 },
+    ]);
+  });
+
+  test('should keep only the first 10 players', () => {
+    const players = Array.from({ length: 20 }, (_, i) => ({ rank: i + 1, id: i + 1, name: `Player ${i + 1}`, teamId: 1, value: 20 - i }));
+    expect(toTopPlayers(topPlayers(players)).map((p) => p.rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+
+  test('should return an empty list when the competition has no stats', () => {
+    expect(toTopPlayers(null)).toEqual([]);
   });
 });

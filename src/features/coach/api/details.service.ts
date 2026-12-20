@@ -1,17 +1,29 @@
 import { getErrorMessage, Logger } from '@core/utils';
-import { COMPETITIONS, getAthleteDetails, getBrackets, getCompetitionGames, getCompetitorDetails, getCompetitorGames, getCompetitorSquad, getNews, getStandings } from '@services/scores-365';
-import { getDashboardPreferences } from '@shared/coach';
+import {
+  COMPETITIONS,
+  getAthleteDetails,
+  getBrackets,
+  getCompetitionGames,
+  getCompetitionTopPlayers,
+  getCompetitorDetails,
+  getCompetitorGames,
+  getCompetitorSquad,
+  getNews,
+  getStandings,
+} from '@services/scores-365';
 import type { ScoresNewsFilter } from '@services/scores-365';
+import { getDashboardPreferences } from '@shared/coach';
 import type { DashboardLanguage } from '@shared/coach';
 import { LANGUAGE_IDS, LIVE_DATA_TTL_SEC } from './constants';
-import { toGameDetail, toKnockoutStages, toMatchdays, toPlayerDetail, toStandingsTables, toTeamDetail, toNews } from './detail-transformers';
+import { toGameDetail, toKnockoutStages, toMatchdays, toNews, toPlayerDetail, toStandingsTables, toTeamDetail, toTopPlayers } from './detail-transformers';
 import { getCachedGameDetails, getCachedGameStats, getCachedHeadToHead } from './scores-cache';
 import { classifyGameStatus, getCompetitionName, toDashboardGame } from './transformers';
 import { TtlCache } from './ttl-cache';
-import type { CompetitionDetailResponse, GameDetailResponse, PlayerDetailResponse, TeamDetailResponse, NewsItem } from './types';
+import type { CompetitionDetailResponse, CompetitionTopPlayersResponse, GameDetailResponse, NewsItem, PlayerDetailResponse, TeamDetailResponse } from './types';
 
 const PROFILE_TTL_MS = 30 * 60_000;
 const NEWS_TTL_MS = 10 * 60_000;
+const TOP_PLAYERS_TTL_MS = 10 * 60_000;
 const COMPETITION_TTL_MS = 2 * 60_000;
 const LIVE_COMPETITION_TTL_MS = LIVE_DATA_TTL_SEC * 1000;
 
@@ -20,6 +32,7 @@ export class CoachDetailsService {
   private readonly teamCache = new TtlCache<TeamDetailResponse | null>();
   private readonly playerCache = new TtlCache<PlayerDetailResponse | null>();
   private readonly competitionCache = new TtlCache<CompetitionDetailResponse | null>();
+  private readonly topPlayersCache = new TtlCache<CompetitionTopPlayersResponse>();
   private readonly newsCache = new TtlCache<NewsItem[]>();
 
   async getGame(telegramUserId: number, gameId: number, lang: DashboardLanguage): Promise<GameDetailResponse | null> {
@@ -64,6 +77,15 @@ export class CoachDetailsService {
 
   async getCompetitionNews(competitionId: number, lang: DashboardLanguage): Promise<NewsItem[]> {
     return this.getNews({ type: 'competitions', id: competitionId }, lang);
+  }
+
+  async getTopPlayers(competitionId: number, lang: DashboardLanguage): Promise<CompetitionTopPlayersResponse | null> {
+    if (!COMPETITIONS.some((c) => c.id === competitionId)) return null;
+    return this.topPlayersCache.get(`${lang}:${competitionId}`, TOP_PLAYERS_TTL_MS, async () => {
+      const langId = LANGUAGE_IDS[lang];
+      const [goals, assists] = await Promise.all([getCompetitionTopPlayers(competitionId, 'goals', langId), getCompetitionTopPlayers(competitionId, 'assists', langId)]);
+      return { goals: toTopPlayers(goals), assists: toTopPlayers(assists) };
+    });
   }
 
   // Hebrew coverage is sparse (especially for players), so fall back to English when it's empty.

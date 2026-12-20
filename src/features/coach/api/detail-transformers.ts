@@ -1,4 +1,5 @@
 import type {
+  CompetitionTopPlayers,
   ScoresAthleteDetails,
   ScoresBracket,
   ScoresCompetitorDetails,
@@ -27,15 +28,17 @@ import type {
   KnockoutStage,
   LineupPlayer,
   Matchday,
+  NewsItem,
   PlayerDetailResponse,
   SquadPlayer,
   StandingsTable,
   TeamDetailResponse,
   TeamLineup,
-  NewsItem,
+  TopPlayer,
 } from './types';
 
 const HALFTIME_STAGE_ID = 7;
+const MAX_TOP_PLAYERS = 10;
 const SUBSTITUTION_EVENT_ID = 1000;
 const STARTING_STATUS = 1;
 const SUBSTITUTE_STATUS = 2;
@@ -154,6 +157,18 @@ type ToTeamDetailInput = {
   readonly squad: readonly ScoresSquadAthlete[];
   readonly lang: DashboardLanguage;
 };
+
+export function toTopPlayers(topPlayers: CompetitionTopPlayers | null): TopPlayer[] {
+  return (topPlayers?.players ?? []).slice(0, MAX_TOP_PLAYERS).map(({ rank, id, name, teamId, team, value, penalties }) => ({
+    rank,
+    athleteId: id,
+    name,
+    teamId,
+    ...(team ? { teamName: team } : {}),
+    value,
+    ...(penalties !== undefined ? { penalties } : {}),
+  }));
+}
 
 export function toNews(news: ScoresNews | undefined): NewsItem[] {
   if (!news) return [];

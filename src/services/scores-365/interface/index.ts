@@ -107,6 +107,7 @@ export type CompetitionTopPlayer = {
   readonly rank: number;
   readonly id: number;
   readonly name: string;
+  readonly teamId: number;
   readonly team?: string;
   readonly value: number;
   readonly penalties?: number; // Only for goals

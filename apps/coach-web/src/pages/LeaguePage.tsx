@@ -7,12 +7,13 @@ import { PageHeader } from '../components/PageHeader';
 import { MatchdayView } from '../components/MatchdayView';
 import { NewsFeed } from '../components/NewsList';
 import { LiveTableNote, StandingsTableView, ZonesLegend } from '../components/StandingsTableView';
+import { TopPlayersView } from '../components/TopPlayersView';
 import { ErrorState, Loading, Section, Tabs } from '../components/ui';
 import { useDashboard } from '../hooks/useDashboard';
 import { useLiveCompetition } from '../hooks/useLiveCompetition';
 import { api } from '../lib/api';
 
-type LeagueTab = 'table' | 'matchdays' | 'knockout' | 'news';
+type LeagueTab = 'table' | 'matchdays' | 'knockout' | 'players' | 'news';
 
 export function LeaguePage({ id }: { readonly id: number }) {
   const resource = useLiveCompetition(id);
@@ -27,6 +28,7 @@ export function LeaguePage({ id }: { readonly id: number }) {
   if (competition?.matchdays?.length) tabs.push({ id: 'matchdays', label: messages().league.matchdays });
   if (competition?.knockout.length) tabs.push({ id: 'knockout', label: messages().league.knockout });
   const hasData = tabs.length > 0;
+  tabs.push({ id: 'players', label: messages().league.players });
   tabs.push({ id: 'news', label: messages().common.news });
   const activeTab = tab && tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id;
 
@@ -74,6 +76,7 @@ export function LeaguePage({ id }: { readonly id: number }) {
           )}
           {activeTab === 'matchdays' && <MatchdayView matchdays={competition.matchdays} favoriteIds={favoriteIds} />}
           {activeTab === 'knockout' && <BracketView stages={competition.knockout} />}
+          {activeTab === 'players' && <TopPlayersView competitionId={competition.id} favoriteIds={favoriteIds} />}
           {activeTab === 'news' && <NewsFeed load={() => api.competitionNews(competition.id)} cacheKey={`competition-news:${competition.id}`} />}
         </main>
       )}
