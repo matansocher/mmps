@@ -10,3 +10,9 @@ export const exerciseReminderJob = defineJob({
   type: 'exercise-reminder',
   schema: z.object({}),
 });
+
+// Sends every reminder that is due when it runs. Queued for each reminder's due time and snooze end.
+export const reminderDueJob = defineJob({
+  type: 'reminder-due',
+  schema: z.object({}),
+});
