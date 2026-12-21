@@ -2,7 +2,7 @@ import { ObjectId } from 'mongodb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getMongoCollection } from '@core/mongo';
 import { scheduleReminderCheck } from '../schedule-reminder-check';
-import { createReminder, deleteReminder, getReminderById, getRemindersByUser, markReminderNotified, updateReminder, updateReminderStatus } from './reminder.repository';
+import { claimReminderForSending, createReminder, deleteReminder, getReminderById, getRemindersByUser, markReminderNotified, updateReminder, updateReminderStatus } from './reminder.repository';
 
 vi.mock('@core/mongo', () => ({
   getMongoCollection: vi.fn(),
@@ -119,20 +119,30 @@ describe('reminder check scheduling', () => {
   });
 });
 
-describe('markReminderNotified()', () => {
+describe('reminder send claim', () => {
   const updateOne = vi.fn();
+  const id = new ObjectId();
 
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(getMongoCollection).mockReturnValue({ updateOne } as never);
+    updateOne.mockResolvedValue({ modifiedCount: 1 });
   });
 
-  it('should only claim a pending reminder that was not sent yet', async () => {
-    const id = new ObjectId();
+  it('should only claim a pending, unsent reminder that no check holds, or whose claim expired', async () => {
     updateOne.mockResolvedValue({ modifiedCount: 0 });
 
-    await expect(markReminderNotified(id, 123)).resolves.toEqual(false);
+    await expect(claimReminderForSending(id, 123)).resolves.toEqual(false);
 
-    expect(updateOne).toHaveBeenCalledWith({ _id: id, chatId: 123, status: 'pending', notifiedAt: { $exists: false } }, { $set: { notifiedAt: expect.any(Date) } });
+    expect(updateOne).toHaveBeenCalledWith(
+      { _id: id, chatId: 123, status: 'pending', notifiedAt: { $exists: false }, $or: [{ sendingAt: { $exists: false } }, { sendingAt: { $lte: expect.any(Date) } }] },
+      { $set: { sendingAt: expect.any(Date) } },
+    );
+  });
+
+  it('should mark a reminder as sent and drop its claim', async () => {
+    await markReminderNotified(id, 123);
+
+    expect(updateOne).toHaveBeenCalledWith({ _id: id, chatId: 123 }, { $set: { notifiedAt: expect.any(Date) }, $unset: { sendingAt: '' } });
   });
 });

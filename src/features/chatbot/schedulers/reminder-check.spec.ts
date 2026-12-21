@@ -1,15 +1,16 @@
 import type { Bot } from 'grammy';
 import { ObjectId } from 'mongodb';
-import { getDueReminders, markReminderNotified, type Reminder, unmarkReminderNotified } from '@shared/reminders';
+import { claimReminderForSending, getDueReminders, markReminderNotified, releaseReminderClaim, type Reminder } from '@shared/reminders';
 import type { ChatbotService } from '../chatbot.service';
 import { addOpenChatButtons } from '../whatsapp-suggestions';
 import { reminderCheck, sendDueReminders } from './reminder-check';
 
 vi.mock('@shared/reminders', () => ({
+  claimReminderForSending: vi.fn(),
   getDueReminders: vi.fn(),
   markReminderNotified: vi.fn(),
   reactivateSnoozedReminders: vi.fn(),
-  unmarkReminderNotified: vi.fn(),
+  releaseReminderClaim: vi.fn(),
 }));
 vi.mock('../whatsapp-suggestions', () => ({ addOpenChatButtons: vi.fn(), closeAnsweredReminders: vi.fn() }));
 
@@ -25,7 +26,7 @@ describe('sendDueReminders()', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    vi.mocked(markReminderNotified).mockResolvedValue(true);
+    vi.mocked(claimReminderForSending).mockResolvedValue(true);
     sendMessage.mockResolvedValue({ message_id: 99 });
   });
 
@@ -43,11 +44,19 @@ describe('sendDueReminders()', () => {
 
   it('should skip a reminder another check already claimed', async () => {
     vi.mocked(getDueReminders).mockResolvedValue([reminder('Call Dana')]);
-    vi.mocked(markReminderNotified).mockResolvedValue(false);
+    vi.mocked(claimReminderForSending).mockResolvedValue(false);
 
     await sendDueReminders(bot, chatbotService);
 
     expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('should mark a reminder as sent only after Telegram accepted it', async () => {
+    vi.mocked(getDueReminders).mockResolvedValue([reminder('Call Dana')]);
+
+    await sendDueReminders(bot, chatbotService);
+
+    expect(vi.mocked(markReminderNotified).mock.invocationCallOrder[0]).toBeGreaterThan(sendMessage.mock.invocationCallOrder[0]);
   });
 
   it('should release a reminder that failed to send, keep sending the rest, then throw so the job retries', async () => {
@@ -57,7 +66,8 @@ describe('sendDueReminders()', () => {
 
     await expect(sendDueReminders(bot, chatbotService)).rejects.toThrow('Failed to send 1 of 2');
 
-    expect(unmarkReminderNotified).toHaveBeenCalledExactlyOnceWith(due[0]._id, 7);
+    expect(releaseReminderClaim).toHaveBeenCalledExactlyOnceWith(due[0]._id, 7);
+    expect(markReminderNotified).toHaveBeenCalledExactlyOnceWith(due[1]._id, 7);
     expect(sendMessage).toHaveBeenCalledTimes(2);
     expect(addOpenChatButtons).toHaveBeenCalledExactlyOnceWith(bot, due[1], 99);
   });
@@ -66,7 +76,7 @@ describe('sendDueReminders()', () => {
 describe('reminderCheck()', () => {
   it('should log instead of throwing when a reminder failed to send', async () => {
     vi.mocked(getDueReminders).mockResolvedValue([reminder('Call Dana')]);
-    vi.mocked(markReminderNotified).mockResolvedValue(true);
+    vi.mocked(claimReminderForSending).mockResolvedValue(true);
     const bot = { api: { sendMessage: vi.fn().mockRejectedValue(new Error('telegram down')) } } as unknown as Bot;
 
     await expect(reminderCheck(bot, { recordProactiveMessage: vi.fn() } as unknown as ChatbotService)).resolves.toBeUndefined();
