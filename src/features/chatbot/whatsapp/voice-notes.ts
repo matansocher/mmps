@@ -6,7 +6,7 @@ import { deleteFile } from '@core/utils';
 import { getTranscriptFromAudio } from '@services/openai/utils/get-transcript-from-audio';
 import { sendLinkedMessage } from '@services/whatsapp/linked-sender';
 import type { WhatsAppDigestMessage, WhatsAppVoiceNote } from '@services/whatsapp/types';
-import { getWhatsAppContact, resumeWhatsAppVoiceTranscriptionFromChat, stopWhatsAppVoiceTranscriptionFromChat } from '@shared/whatsapp-outbox';
+import { claimWhatsAppTranscriptionHint, getWhatsAppContact, resumeWhatsAppVoiceTranscriptionFromChat, stopWhatsAppVoiceTranscriptionFromChat } from '@shared/whatsapp-outbox';
 import { TRANSCRIPTION_HEADER } from '../secretary/secretary.config';
 import { claimVoiceNote, saveVoiceTranscript } from './digest.repository';
 
@@ -18,6 +18,8 @@ const STOP_PHRASE = 'עצור תמלול';
 const RESUME_PHRASE = 'הפעל תמלול';
 const STOPPED_REPLY = `🔇 התמלול של הודעות קוליות כובה בשיחה הזו. כדי להפעיל אותו שוב, שלחו: ${RESUME_PHRASE}`;
 const RESUMED_REPLY = `🔊 התמלול של הודעות קוליות הופעל שוב בשיחה הזו. כדי לעצור אותו, שלחו: ${STOP_PHRASE}`;
+// Added to the first transcript in each chat only, so people learn they can stop it without seeing it every time.
+const STOP_HINT = `לא רוצים תמלול בשיחה הזו? שלחו: ${STOP_PHRASE}`;
 
 type NotifyOwner = (text: string) => Promise<void>;
 
@@ -47,7 +49,8 @@ export async function transcribeVoiceNote({ message, original, seconds, ephemera
   const transcript = await transcribe(await download());
   if (!transcript) return;
   await saveVoiceTranscript(message, transcript);
-  await sendLinkedMessage(chatId, `${TRANSCRIPTION_HEADER}\n${transcript}`, { ephemeralExpiration, replyTo: original });
+  const hint = (await claimWhatsAppTranscriptionHint(chatId)) ? `\n\n${STOP_HINT}` : '';
+  await sendLinkedMessage(chatId, `${TRANSCRIPTION_HEADER}\n${transcript}${hint}`, { ephemeralExpiration, replyTo: original });
 }
 
 export async function handleTranscriptionCommand(message: WhatsAppDigestMessage, notifyOwner: NotifyOwner): Promise<void> {

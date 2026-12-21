@@ -1,4 +1,5 @@
 export {
+  claimWhatsAppTranscriptionHint,
   findSavedPeople,
   getRecentWhatsAppChats,
   getWhatsAppChatsWithSettings,

@@ -1,13 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getTranscriptFromAudio } from '@services/openai/utils/get-transcript-from-audio';
 import { sendLinkedMessage } from '@services/whatsapp/linked-sender';
-import { getWhatsAppContact, resumeWhatsAppVoiceTranscriptionFromChat, stopWhatsAppVoiceTranscriptionFromChat } from '@shared/whatsapp-outbox';
+import { claimWhatsAppTranscriptionHint, getWhatsAppContact, resumeWhatsAppVoiceTranscriptionFromChat, stopWhatsAppVoiceTranscriptionFromChat } from '@shared/whatsapp-outbox';
 import { claimVoiceNote, saveVoiceTranscript } from './digest.repository';
 import { handleTranscriptionCommand, transcribeVoiceNote } from './voice-notes';
 
 vi.mock('@services/openai/utils/get-transcript-from-audio', () => ({ getTranscriptFromAudio: vi.fn() }));
 vi.mock('@services/whatsapp/linked-sender', () => ({ sendLinkedMessage: vi.fn() }));
-vi.mock('@shared/whatsapp-outbox', () => ({ getWhatsAppContact: vi.fn(), resumeWhatsAppVoiceTranscriptionFromChat: vi.fn(), stopWhatsAppVoiceTranscriptionFromChat: vi.fn() }));
+vi.mock('@shared/whatsapp-outbox', () => ({
+  claimWhatsAppTranscriptionHint: vi.fn(),
+  getWhatsAppContact: vi.fn(),
+  resumeWhatsAppVoiceTranscriptionFromChat: vi.fn(),
+  stopWhatsAppVoiceTranscriptionFromChat: vi.fn(),
+}));
 vi.mock('./digest.repository', () => ({ claimVoiceNote: vi.fn(), saveVoiceTranscript: vi.fn() }));
 
 const PHONE = '5@s.whatsapp.net';
@@ -33,6 +38,14 @@ describe('transcribeVoiceNote()', () => {
     await transcribeVoiceNote(voiceNote);
     expect(saveVoiceTranscript).toHaveBeenCalledWith(voiceNote.message, 'שלום');
     expect(sendLinkedMessage).toHaveBeenCalledExactlyOnceWith(PHONE, 'תמלול ההודעה:\nשלום', { ephemeralExpiration: 60, replyTo: voiceNote.original });
+  });
+
+  it('should tell the chat how to stop transcription in its first transcript', async () => {
+    vi.mocked(claimWhatsAppTranscriptionHint).mockResolvedValue(true);
+    const voiceNote = note();
+    await transcribeVoiceNote(voiceNote);
+    expect(claimWhatsAppTranscriptionHint).toHaveBeenCalledWith(PHONE);
+    expect(sendLinkedMessage).toHaveBeenCalledExactlyOnceWith(PHONE, 'תמלול ההודעה:\nשלום\n\nלא רוצים תמלול בשיחה הזו? שלחו: עצור תמלול', { replyTo: voiceNote.original });
   });
 
   it.each([

@@ -7,6 +7,7 @@ export type WhatsAppContact = {
   readonly suggestMessages?: boolean; // suggest writing in this chat; off until the owner turns it on
   readonly transcribeVoice?: boolean; // post transcriptions of voice notes in this chat
   readonly transcriptionStoppedInChat?: boolean; // someone in the chat turned transcription off by sending the stop phrase
+  readonly transcriptionHintSent?: boolean; // the first transcript in the chat told everyone how to stop it
   readonly lastMessageAt?: Date; // newest message in the chat, from either side
   readonly ownerWroteAt?: Date; // newest message the owner sent in the chat
   readonly updatedAt: Date;
