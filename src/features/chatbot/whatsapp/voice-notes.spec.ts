@@ -92,9 +92,16 @@ describe('handleTranscriptionCommand()', () => {
 
   it('should turn transcription back on in a group by its chat id', async () => {
     await handleTranscriptionCommand(message({ chatId: '1@g.us', contactId: undefined, chatName: 'Family', text: 'הפעל תמלול' }), notifyOwner);
-    expect(resumeWhatsAppVoiceTranscriptionFromChat).toHaveBeenCalledExactlyOnceWith('1@g.us');
+    expect(resumeWhatsAppVoiceTranscriptionFromChat).toHaveBeenCalledExactlyOnceWith('1@g.us', false);
     expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(whatsAppTranscriptionReplyJob, { chatId: '1@g.us', chatName: 'Family', stop: false }, expect.anything());
     expect(notifyOwner).toHaveBeenCalledExactlyOnceWith('Dana turned voice transcription back on in the WhatsApp chat "Family".');
+  });
+
+  it('should let the owner turn transcription on in a chat where it was never on', async () => {
+    await handleTranscriptionCommand(message({ fromOwner: true, sender: 'Me', text: 'הפעל תמלול' }), notifyOwner);
+    expect(resumeWhatsAppVoiceTranscriptionFromChat).toHaveBeenCalledExactlyOnceWith(PHONE, true);
+    expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(whatsAppTranscriptionReplyJob, { chatId: PHONE, chatName: 'Dana', stop: false }, expect.anything());
+    expect(notifyOwner).not.toHaveBeenCalled();
   });
 
   it('should not tell the owner about their own command', async () => {
@@ -131,7 +138,7 @@ describe('createTranscriptionReplyHandler()', () => {
 
   it.each([
     { stop: true, reply: 'כובה' },
-    { stop: false, reply: 'הופעל שוב' },
+    { stop: false, reply: 'הופעל בשיחה' },
   ])('should confirm in the chat when stop is $stop', async ({ stop, reply }) => {
     await handler.run({ chatId: PHONE, chatName: 'Dana', stop }, job);
     expect(sendLinkedMessage).toHaveBeenCalledExactlyOnceWith(PHONE, expect.stringContaining(reply));
