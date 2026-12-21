@@ -1,10 +1,13 @@
 import type { Bot } from 'grammy';
 import { z } from 'zod';
+import { enqueueJob } from '@core/queue';
+import type { JobHandler } from '@core/queue';
 import { getErrorMessage, Logger } from '@core/utils';
 import { getResponse } from '@services/openai';
 import { sendRichMessage } from '@services/telegram';
 import { getVideoDetails } from '@services/tiktok';
 import { getTranscriptText } from '@services/youtube';
+import { videoSummaryJob } from '@shared/jobs';
 import type { ChatbotService } from '../chatbot.service';
 import type { ToolResult } from '../types';
 import { replaceRemoteMedia } from '../utils';
@@ -31,7 +34,9 @@ type VideoText = {
   readonly caption: string | null;
 };
 
-type SendVideoSummariesOptions = {
+type VideoSummaryPayload = z.infer<typeof videoSummaryJob.schema>;
+
+type QueueVideoSummariesOptions = {
   readonly chatId: number;
   readonly messageId: number; // the message the summaries reply to
   readonly toolResults: readonly ToolResult[];
@@ -62,21 +67,27 @@ async function buildSummary({ videoUrl, request }: VideoRequest): Promise<string
   return `🎬 ${result.summary}${cutNote}`;
 }
 
-async function sendVideoSummary(bot: Bot, chatbotService: Pick<ChatbotService, 'recordProactiveMessage'>, chatId: number, messageId: number, video: VideoRequest): Promise<void> {
-  try {
-    const summary = await buildSummary(video).catch((err) => {
-      logger.error(`Failed to summarize ${video.videoUrl}: ${getErrorMessage(err)}`);
-      return "I couldn't summarize this video. Please try again later.";
-    });
-    const text = `${summary}\n\n${video.videoUrl}`;
-    await sendRichMessage(bot, chatId, replaceRemoteMedia(text), { reply_parameters: { message_id: messageId, allow_sending_without_reply: true } });
-    await chatbotService.recordProactiveMessage(chatId, text, 'video-summary', { untrusted: true });
-  } catch (err) {
-    logger.error(`Failed to send the summary of ${video.videoUrl}: ${getErrorMessage(err)}`);
-  }
+async function sendSummary(bot: Bot, chatbotService: Pick<ChatbotService, 'recordProactiveMessage'>, { chatId, messageId, videoUrl }: VideoSummaryPayload, summary: string): Promise<void> {
+  const text = `${summary}\n\n${videoUrl}`;
+  await sendRichMessage(bot, chatId, replaceRemoteMedia(text), { reply_parameters: { message_id: messageId, allow_sending_without_reply: true } });
+  await chatbotService.recordProactiveMessage(chatId, text, 'video-summary', { untrusted: true });
 }
 
-// Summarizes the videos the agent accepted in this turn. Runs in memory only, so a restart drops a summary in progress.
-export async function sendVideoSummaries(bot: Bot, chatbotService: Pick<ChatbotService, 'recordProactiveMessage'>, { chatId, messageId, toolResults }: SendVideoSummariesOptions): Promise<void> {
-  await Promise.all(getVideoRequests(toolResults).map((video) => sendVideoSummary(bot, chatbotService, chatId, messageId, video)));
+// A failed attempt is retried by the queue. A retry after a failed send makes the summary again.
+export function createVideoSummaryHandler(bot: Bot, chatbotService: Pick<ChatbotService, 'recordProactiveMessage'>): JobHandler<VideoSummaryPayload> {
+  return {
+    run: async (payload) => sendSummary(bot, chatbotService, payload, await buildSummary(payload)),
+    onDead: async (payload) => sendSummary(bot, chatbotService, payload, "I couldn't summarize this video. Please try again later."),
+  };
+}
+
+// Queues the videos the agent accepted in this turn. The job worker summarizes them, so a restart doesn't drop one.
+export async function queueVideoSummaries({ chatId, messageId, toolResults }: QueueVideoSummariesOptions): Promise<void> {
+  await Promise.all(
+    getVideoRequests(toolResults).map(async ({ videoUrl, request }) =>
+      enqueueJob(videoSummaryJob, { chatId, messageId, videoUrl, request }, { dedupeKey: `video-summary:${chatId}:${messageId}:${videoUrl}` }).catch((err) =>
+        logger.error(`Failed to queue the summary of ${videoUrl}: ${getErrorMessage(err)}`),
+      ),
+    ),
+  );
 }

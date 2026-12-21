@@ -28,7 +28,7 @@ function getVideoUrl(video: string): string | null {
   return url && isVideoLink(url) ? url.toString() : null;
 }
 
-// Only checks the link. The chatbot starts the summary after the reply is sent (see sendVideoSummaries).
+// Only checks the link. The chatbot starts the summary after the reply is sent (see queueVideoSummaries).
 async function runner({ video, request }: z.infer<typeof schema>) {
   const videoUrl = getVideoUrl(video.trim());
   if (!videoUrl) {

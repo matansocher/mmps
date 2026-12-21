@@ -38,7 +38,7 @@ import { buildToolImages } from './tool-images';
 import { ToolStatusReporter } from './tool-status';
 import type { ChatbotResponse, ProcessMessageOptions } from './types';
 import { fileToDataUrl, getReplyContextText, replaceRemoteMedia, withReplyContext } from './utils';
-import { sendVideoSummaries } from './video-summary';
+import { queueVideoSummaries } from './video-summary';
 import { handleDigestCallback, handleDigestTimeReply } from './whatsapp/digest-view';
 import { DRAFT_CALLBACK_PREFIX, handleDraftCallback, handleDraftEditReply, sendDraftApprovals } from './whatsapp/draft-approval';
 import { handleNudgeCallback, NUDGE_CALLBACK_PREFIX } from './whatsapp/nudge';
@@ -497,8 +497,8 @@ export class ChatbotController {
       await toolStatus.dispose();
     }
     await this.handleBotResponse(chatId, response);
-    // Not awaited: the chat stays free while the videos are summarized.
-    void sendVideoSummaries(this.bot, this.chatbotService, { chatId, messageId, toolResults: response.toolResults });
+    // After the reply, so the user sees it first. The job worker summarizes the videos in the background.
+    await queueVideoSummaries({ chatId, messageId, toolResults: response.toolResults });
   }
 
   private async handleBotResponse(chatId: number, { message: replyText, toolResults }: ChatbotResponse): Promise<void> {
