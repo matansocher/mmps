@@ -70,6 +70,12 @@ export async function setWhatsAppVoiceTranscription(chatId: string, transcribeVo
   await getCollection().updateOne({ _id: chatId }, { $set: { transcribeVoice }, $unset: { transcriptionStoppedInChat: '' } });
 }
 
+// Returns true only the first time for a chat, so the hint goes out once even when voice notes arrive together.
+export async function claimWhatsAppTranscriptionHint(chatId: string): Promise<boolean> {
+  const { modifiedCount } = await getCollection().updateOne({ _id: chatId, transcriptionHintSent: { $ne: true } }, { $set: { transcriptionHintSent: true } });
+  return modifiedCount > 0;
+}
+
 // Only where it is on, so the stop phrase does nothing in other chats. Returns whether it changed.
 export async function stopWhatsAppVoiceTranscriptionFromChat(chatId: string): Promise<boolean> {
   const { modifiedCount } = await getCollection().updateOne({ _id: chatId, transcribeVoice: true }, { $set: { transcribeVoice: false, transcriptionStoppedInChat: true } });
