@@ -14,6 +14,7 @@ export type Reminder = {
   readonly completedAt?: Date;
   readonly snoozedUntil?: Date;
   readonly notifiedAt?: Date;
+  readonly sendingAt?: Date; // a check claimed it and is sending it now
 };
 
 export type CreateReminderData = {

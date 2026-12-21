@@ -1,7 +1,7 @@
 import type { Bot } from 'grammy';
 import { DEFAULT_TIMEZONE } from '@core/config';
 import { getErrorMessage, Logger } from '@core/utils';
-import { getDueReminders, markReminderNotified, reactivateSnoozedReminders, type Reminder, unmarkReminderNotified } from '@shared/reminders';
+import { claimReminderForSending, getDueReminders, markReminderNotified, reactivateSnoozedReminders, releaseReminderClaim, type Reminder } from '@shared/reminders';
 import type { ChatbotService } from '../chatbot.service';
 import { addOpenChatButtons, closeAnsweredReminders } from '../whatsapp-suggestions';
 import { buildReminderKeyboard } from './reminder-actions';
@@ -23,7 +23,7 @@ export async function sendDueReminders(bot: Bot, chatbotService: ChatbotService)
   let failed = 0;
   for (const reminder of dueReminders) {
     // Another check may have sent it in the meantime.
-    if (!(await markReminderNotified(reminder._id, reminder.chatId))) continue;
+    if (!(await claimReminderForSending(reminder._id, reminder.chatId))) continue;
     try {
       const message = `🔔 *Reminder*\n${reminder.message}\n_Due: ${reminder.dueDate.toLocaleString('en-US', {
         timeZone: DEFAULT_TIMEZONE,
@@ -35,6 +35,7 @@ export async function sendDueReminders(bot: Bot, chatbotService: ChatbotService)
         parse_mode: 'Markdown',
         reply_markup: buildReminderKeyboard(reminder._id.toString(), reminder.recipient && [reminder.recipient]),
       });
+      await markReminderNotified(reminder._id, reminder.chatId);
 
       await chatbotService.recordProactiveMessage(reminder.chatId, message, 'reminder');
 
@@ -43,7 +44,7 @@ export async function sendDueReminders(bot: Bot, chatbotService: ChatbotService)
       logger.log(`Sent reminder ${reminder._id.toString()} to chat ${reminder.chatId}`);
     } catch (err) {
       failed += 1;
-      await unmarkReminderNotified(reminder._id, reminder.chatId);
+      await releaseReminderClaim(reminder._id, reminder.chatId);
       logger.error(`Failed to send reminder ${reminder._id.toString()} to chat ${reminder.chatId}: ${getErrorMessage(err)}`);
     }
   }

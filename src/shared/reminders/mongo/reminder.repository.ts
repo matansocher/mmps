@@ -44,16 +44,26 @@ export async function getOpenRecipientReminders(): Promise<(Reminder & Required<
     .toArray();
 }
 
+// A claim older than this belongs to a check that stopped before it finished, e.g. on a restart, so the next check takes the reminder again.
+const SEND_CLAIM_MS = 5 * 60_000;
+
 // Claims a due reminder before it is sent, so two checks running at once never both send it.
-export async function markReminderNotified(id: string | ObjectId, chatId: number): Promise<boolean> {
-  const remindersCollection = getCollection();
-  const result = await remindersCollection.updateOne({ _id: new ObjectId(id), chatId, status: 'pending', notifiedAt: { $exists: false } }, { $set: { notifiedAt: new Date() } });
+export async function claimReminderForSending(id: string | ObjectId, chatId: number): Promise<boolean> {
+  const now = new Date();
+  const result = await getCollection().updateOne(
+    { _id: new ObjectId(id), chatId, status: 'pending', notifiedAt: { $exists: false }, $or: [{ sendingAt: { $exists: false } }, { sendingAt: { $lte: new Date(now.getTime() - SEND_CLAIM_MS) } }] },
+    { $set: { sendingAt: now } },
+  );
   return result.modifiedCount > 0;
 }
 
-// Undoes markReminderNotified() when sending failed, so the next check tries again.
-export async function unmarkReminderNotified(id: string | ObjectId, chatId: number): Promise<void> {
-  await getCollection().updateOne({ _id: new ObjectId(id), chatId }, { $unset: { notifiedAt: '' } });
+// Undoes claimReminderForSending() when sending failed, so the next check tries again.
+export async function releaseReminderClaim(id: string | ObjectId, chatId: number): Promise<void> {
+  await getCollection().updateOne({ _id: new ObjectId(id), chatId }, { $unset: { sendingAt: '' } });
+}
+
+export async function markReminderNotified(id: string | ObjectId, chatId: number): Promise<void> {
+  await getCollection().updateOne({ _id: new ObjectId(id), chatId }, { $set: { notifiedAt: new Date() }, $unset: { sendingAt: '' } });
 }
 
 export async function getPendingRemindersDueOnOrBefore(chatId: number, before: Date): Promise<Reminder[]> {
@@ -128,7 +138,7 @@ export async function reactivateSnoozedReminders(): Promise<number> {
   const remindersCollection = getCollection();
   const now = new Date();
 
-  const result = await remindersCollection.updateMany({ status: 'snoozed', snoozedUntil: { $lte: now } }, { $set: { status: 'pending' }, $unset: { snoozedUntil: '', notifiedAt: '' } });
+  const result = await remindersCollection.updateMany({ status: 'snoozed', snoozedUntil: { $lte: now } }, { $set: { status: 'pending' }, $unset: { snoozedUntil: '', notifiedAt: '', sendingAt: '' } });
 
   return result.modifiedCount;
 }
