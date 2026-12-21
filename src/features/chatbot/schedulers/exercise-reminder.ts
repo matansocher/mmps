@@ -7,7 +7,7 @@ import { buildExerciseKeyboard } from './exercise-actions';
 
 const logger = new Logger('chatbot:scheduler:exercise-reminder');
 
-export async function sendExerciseReminder(bot: Bot, chatbotService: ChatbotService): Promise<void> {
+async function sendExerciseReminder(bot: Bot, chatbotService: ChatbotService): Promise<void> {
   const todayExercise = await getTodayExercise(MY_USER_ID);
   if (todayExercise) {
     return;
