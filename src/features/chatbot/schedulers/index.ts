@@ -8,7 +8,6 @@ export { emailDigest } from './email-digest';
 export { parseEmailEventCallbackData } from './email-event-actions';
 export type { EmailEventAction, ParsedEmailEventCallback } from './email-event-actions';
 export { exerciseReminder } from './exercise-reminder';
-export { sendExerciseReminder } from './exercise-reminder';
 export { buildExerciseKeyboard, parseExerciseCallbackData } from './exercise-actions';
 export type { ExerciseAction } from './exercise-actions';
 export { footballPredictions } from './football-predictions';

@@ -44,6 +44,14 @@ describe('exerciseReminder()', () => {
 
     expect(sendMessage).not.toHaveBeenCalled();
   });
+
+  it('should swallow a failed send, so the job never runs the agent turn again', async () => {
+    sendMessage.mockRejectedValue(new Error("Bad Request: can't parse entities"));
+
+    await expect(exerciseReminder(bot, chatbotService)).resolves.toBeUndefined();
+
+    expect(processMessage).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('parseExerciseCallbackData()', () => {
