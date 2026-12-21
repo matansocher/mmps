@@ -42,6 +42,15 @@ describe('sendDueReminders()', () => {
     expect(addOpenChatButtons).toHaveBeenCalledWith(bot, due[1], 99);
   });
 
+  it('should send every reminder before recording any of them in the chat memory', async () => {
+    vi.mocked(getDueReminders).mockResolvedValue([reminder('Call Dana'), reminder('Pay rent')]);
+
+    await sendDueReminders(bot, chatbotService);
+
+    const lastSend = Math.max(...sendMessage.mock.invocationCallOrder);
+    expect(Math.min(...recordProactiveMessage.mock.invocationCallOrder)).toBeGreaterThan(lastSend);
+  });
+
   it('should skip a reminder another check already claimed', async () => {
     vi.mocked(getDueReminders).mockResolvedValue([reminder('Call Dana')]);
     vi.mocked(claimReminderForSending).mockResolvedValue(false);

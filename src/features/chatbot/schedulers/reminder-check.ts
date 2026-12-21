@@ -19,7 +19,7 @@ export async function sendDueReminders(bot: Bot, chatbotService: ChatbotService)
     return;
   }
 
-  const sentReminders: { readonly reminder: Reminder; readonly messageId: number }[] = [];
+  const sentReminders: { readonly reminder: Reminder; readonly message: string; readonly messageId: number }[] = [];
   let failed = 0;
   for (const reminder of dueReminders) {
     // Another check may have sent it in the meantime.
@@ -37,9 +37,7 @@ export async function sendDueReminders(bot: Bot, chatbotService: ChatbotService)
       });
       await markReminderNotified(reminder._id, reminder.chatId);
 
-      await chatbotService.recordProactiveMessage(reminder.chatId, message, 'reminder');
-
-      sentReminders.push({ reminder, messageId });
+      sentReminders.push({ reminder, message, messageId });
 
       logger.log(`Sent reminder ${reminder._id.toString()} to chat ${reminder.chatId}`);
     } catch (err) {
@@ -49,8 +47,11 @@ export async function sendDueReminders(bot: Bot, chatbotService: ChatbotService)
     }
   }
 
-  // After every reminder is out, so a slow model never delays one.
-  for (const { reminder, messageId } of sentReminders) await addOpenChatButtons(bot, reminder, messageId);
+  // After every reminder is out: recording waits for any agent turn running in the chat, and a slow model never delays one either.
+  for (const { reminder, message, messageId } of sentReminders) {
+    await chatbotService.recordProactiveMessage(reminder.chatId, message, 'reminder');
+    await addOpenChatButtons(bot, reminder, messageId);
+  }
 
   if (failed > 0) {
     throw new Error(`Failed to send ${failed} of ${dueReminders.length} due reminder(s)`);
