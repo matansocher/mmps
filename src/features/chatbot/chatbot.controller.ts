@@ -2,12 +2,14 @@ import { InputFile } from 'grammy';
 import type { Bot, Context } from 'grammy';
 import type { ReactionTypeEmoji } from 'grammy/types';
 import { LOCAL_FILES_PATH, MY_USER_ID, WIFE_USER_ID } from '@core/config';
+import { enqueueJob } from '@core/queue';
 import { getErrorMessage, Logger } from '@core/utils';
 import { deleteFile } from '@core/utils';
 import { createEvent } from '@services/google-calendar';
 import { notify } from '@services/notifier';
 import { getTranscriptFromAudio } from '@services/openai/utils/get-transcript-from-audio';
 import { downloadFile, getCallbackQueryData, getMessageData, MessageLoader, sendRichMessage } from '@services/telegram';
+import { exerciseReminderJob } from '@shared/jobs';
 import { deleteAllMemories, deleteMemory, getMemories, getMemoryById, updateMemory } from '@shared/memories';
 import { getReminderById, updateReminderStatus } from '@shared/reminders';
 import { addExercise } from '@shared/trainer';
@@ -18,7 +20,7 @@ import { EMAIL_DIGEST_CALLBACK_PREFIX, handleEmailDigestCallback } from './email
 import { buildCalendarEvent, claimEmailEvent, resolveEmailEvent } from './email-events';
 import { FileSummaryService, getFileSummaryRejection } from './file-summary';
 import { buildCancelEditKeyboard, buildClearConfirmKeyboard, buildMemoryView, MEMORY_CALLBACK_PREFIX, parseMemoryCallbackData } from './memory';
-import { describeSnoozeOption, parseEmailEventCallbackData, parseExerciseCallbackData, parseReminderCallbackData, resolveSnoozeUntil, sendExerciseReminder } from './schedulers';
+import { describeSnoozeOption, parseEmailEventCallbackData, parseExerciseCallbackData, parseReminderCallbackData, resolveSnoozeUntil } from './schedulers';
 import {
   ACTION_CALLBACK_PREFIX,
   buildActionsKeyboard,
@@ -360,9 +362,7 @@ export class ChatbotController {
           await ctx.answerCallbackQuery({ text: 'Skipped for today' }).catch(() => {});
           break;
         case 'remind':
-          setTimeout(() => {
-            sendExerciseReminder(this.bot, this.chatbotService).catch((err) => this.logger.error(`Failed to re-send exercise reminder: ${getErrorMessage(err)}`));
-          }, EXERCISE_REMIND_DELAY_MS);
+          await enqueueJob(exerciseReminderJob, {}, { runAt: new Date(Date.now() + EXERCISE_REMIND_DELAY_MS) });
           await ctx.editMessageText('😴 Okay, I will remind you again in 1 hour.', { parse_mode: 'Markdown' }).catch(() => {});
           await ctx.answerCallbackQuery({ text: 'Reminding in 1 hour' }).catch(() => {});
           break;

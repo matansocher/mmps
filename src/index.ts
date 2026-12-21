@@ -9,7 +9,7 @@ import { registerSwaggerRoutes } from '@core/openapi';
 import { closeRedisConnection } from '@core/services';
 import { stopTelemetry } from '@core/telemetry';
 import { getErrorMessage, gracefulShutdown, Logger } from '@core/utils';
-import { BOT_CONFIG as chatbotConfig, initChatbot, stopWhatsAppCollector } from '@features/chatbot';
+import { BOT_CONFIG as chatbotConfig, initChatbot, stopChatbotJobs, stopWhatsAppCollector } from '@features/chatbot';
 import { BOT_CONFIG as chilliConfig, initChilli } from '@features/chilli';
 import { initClaims } from '@features/claims';
 import { BOT_CONFIG as coachConfig, initCoach } from '@features/coach';
@@ -118,7 +118,7 @@ async function main() {
   });
 
   const closeHttpServer = () => new Promise<void>((resolve) => server.close(() => resolve()));
-  gracefulShutdown(closeHttpServer, stopWhatsAppCollector, stopAllTelegramBots, closeMongoConnections, closeRedisConnection);
+  gracefulShutdown(closeHttpServer, stopWhatsAppCollector, stopChatbotJobs, stopAllTelegramBots, closeMongoConnections, closeRedisConnection);
 }
 
 main().catch((err) => {
