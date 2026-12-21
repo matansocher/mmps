@@ -1,1 +1,1 @@
-export { exerciseReminderJob, reminderDueJob } from './definitions';
+export { exerciseReminderJob, reminderDueJob, videoSummaryJob } from './definitions';

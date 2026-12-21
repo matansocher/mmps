@@ -16,3 +16,13 @@ export const reminderDueJob = defineJob({
   type: 'reminder-due',
   schema: z.object({}),
 });
+
+export const videoSummaryJob = defineJob({
+  type: 'video-summary',
+  schema: z.object({
+    chatId: z.number(),
+    messageId: z.number(), // the message the summary replies to
+    videoUrl: z.string(),
+    request: z.string(),
+  }),
+});

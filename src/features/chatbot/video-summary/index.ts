@@ -1,1 +1,1 @@
-export { sendVideoSummaries } from './video-summary';
+export { createVideoSummaryHandler, queueVideoSummaries } from './video-summary';
