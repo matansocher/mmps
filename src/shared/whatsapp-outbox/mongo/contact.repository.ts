@@ -82,8 +82,9 @@ export async function stopWhatsAppVoiceTranscriptionFromChat(chatId: string): Pr
   return modifiedCount > 0;
 }
 
-// Only where it was stopped from the chat, so nobody in a chat can turn it on where the owner never did. Returns whether it changed.
-export async function resumeWhatsAppVoiceTranscriptionFromChat(chatId: string): Promise<boolean> {
-  const { modifiedCount } = await getCollection().updateOne({ _id: chatId, transcriptionStoppedInChat: true }, { $set: { transcribeVoice: true }, $unset: { transcriptionStoppedInChat: '' } });
+// Others can only turn it back on where it was stopped from the chat, so nobody but the owner turns it on where the owner never did. Returns whether it changed.
+export async function resumeWhatsAppVoiceTranscriptionFromChat(chatId: string, byOwner = false): Promise<boolean> {
+  const filter = byOwner ? { _id: chatId, transcribeVoice: { $ne: true } } : { _id: chatId, transcriptionStoppedInChat: true };
+  const { modifiedCount } = await getCollection().updateOne(filter, { $set: { transcribeVoice: true }, $unset: { transcriptionStoppedInChat: '' } });
   return modifiedCount > 0;
 }

@@ -16,11 +16,11 @@ import { claimVoiceNote, saveVoiceTranscript } from './digest.repository';
 const MAX_SECONDS = 15 * 60;
 // After downtime WhatsApp delivers old messages too. Transcribing those into the chat would come out of nowhere.
 const MAX_AGE_MS = 15 * 60_000;
-// Anyone in a chat can send these, as the whole message, to stop transcription there or turn it back on.
+// Anyone in a chat can send these, as the whole message, to stop transcription there or turn it back on. The owner can also turn it on in any chat.
 const STOP_PHRASE = 'עצור תמלול';
 const RESUME_PHRASE = 'הפעל תמלול';
 const STOPPED_REPLY = `🔇 התמלול של הודעות קוליות כובה בשיחה הזו. כדי להפעיל אותו שוב, שלחו: ${RESUME_PHRASE}`;
-const RESUMED_REPLY = `🔊 התמלול של הודעות קוליות הופעל שוב בשיחה הזו. כדי לעצור אותו, שלחו: ${STOP_PHRASE}`;
+const RESUMED_REPLY = `🔊 התמלול של הודעות קוליות הופעל בשיחה הזו. כדי לעצור אותו, שלחו: ${STOP_PHRASE}`;
 // Added to the first transcript in each chat only, so people learn they can stop it without seeing it every time.
 const STOP_HINT = `לא רוצים תמלול בשיחה הזו? שלחו: ${STOP_PHRASE}`;
 
@@ -63,7 +63,7 @@ export async function handleTranscriptionCommand(message: WhatsAppDigestMessage,
   if ((command !== STOP_PHRASE && command !== RESUME_PHRASE) || !isRecent(message)) return;
   const chatId = message.contactId ?? message.chatId;
   const stop = command === STOP_PHRASE;
-  const changed = stop ? await stopWhatsAppVoiceTranscriptionFromChat(chatId) : await resumeWhatsAppVoiceTranscriptionFromChat(chatId);
+  const changed = stop ? await stopWhatsAppVoiceTranscriptionFromChat(chatId) : await resumeWhatsAppVoiceTranscriptionFromChat(chatId, message.fromOwner);
   if (!changed) return;
   await enqueueJob(whatsAppTranscriptionReplyJob, { chatId, chatName: message.chatName, stop }, { dedupeKey: `whatsapp-transcription-reply:${message.messageId}` });
   if (!message.fromOwner) await notifyOwner(`${message.sender} turned voice transcription ${stop ? 'off' : 'back on'} in the WhatsApp chat "${message.chatName}".`);
