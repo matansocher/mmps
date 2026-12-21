@@ -1,5 +1,6 @@
 import { type Filter, type InsertOneResult, ObjectId } from 'mongodb';
 import { getMongoCollection } from '@core/mongo';
+import { scheduleReminderCheck } from '../schedule-reminder-check';
 import type { CreateReminderData, Reminder, UpdateReminderData } from '../types';
 import { DB_NAME } from './constants';
 
@@ -22,7 +23,9 @@ export async function createReminder(data: CreateReminderData): Promise<InsertOn
     createdAt: new Date(),
   };
 
-  return remindersCollection.insertOne(reminder as Reminder);
+  const result = await remindersCollection.insertOne(reminder as Reminder);
+  await scheduleReminderCheck(reminder.dueDate);
+  return result;
 }
 
 export async function getDueReminders(): Promise<Reminder[]> {
@@ -41,10 +44,16 @@ export async function getOpenRecipientReminders(): Promise<(Reminder & Required<
     .toArray();
 }
 
+// Claims a due reminder before it is sent, so two checks running at once never both send it.
 export async function markReminderNotified(id: string | ObjectId, chatId: number): Promise<boolean> {
   const remindersCollection = getCollection();
-  const result = await remindersCollection.updateOne({ _id: new ObjectId(id), chatId }, { $set: { notifiedAt: new Date() } });
+  const result = await remindersCollection.updateOne({ _id: new ObjectId(id), chatId, status: 'pending', notifiedAt: { $exists: false } }, { $set: { notifiedAt: new Date() } });
   return result.modifiedCount > 0;
+}
+
+// Undoes markReminderNotified() when sending failed, so the next check tries again.
+export async function unmarkReminderNotified(id: string | ObjectId, chatId: number): Promise<void> {
+  await getCollection().updateOne({ _id: new ObjectId(id), chatId }, { $unset: { notifiedAt: '' } });
 }
 
 export async function getPendingRemindersDueOnOrBefore(chatId: number, before: Date): Promise<Reminder[]> {
@@ -88,6 +97,7 @@ export async function updateReminderStatus(id: string | ObjectId, chatId: number
   }
 
   const result = await remindersCollection.updateOne({ _id: new ObjectId(id), chatId }, { $set: update });
+  if (result.modifiedCount > 0 && update.snoozedUntil) await scheduleReminderCheck(update.snoozedUntil);
 
   return result.modifiedCount > 0;
 }
@@ -96,6 +106,7 @@ export async function updateReminder(id: string | ObjectId, chatId: number, upda
   const remindersCollection = getCollection();
 
   const result = await remindersCollection.updateOne({ _id: new ObjectId(id), chatId }, { $set: updates });
+  if (result.modifiedCount > 0 && updates.dueDate) await scheduleReminderCheck(updates.dueDate);
 
   return result.modifiedCount > 0;
 }

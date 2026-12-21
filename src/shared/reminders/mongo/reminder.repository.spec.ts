@@ -1,11 +1,13 @@
 import { ObjectId } from 'mongodb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getMongoCollection } from '@core/mongo';
-import { deleteReminder, getReminderById, getRemindersByUser, updateReminder } from './reminder.repository';
+import { scheduleReminderCheck } from '../schedule-reminder-check';
+import { createReminder, deleteReminder, getReminderById, getRemindersByUser, markReminderNotified, updateReminder, updateReminderStatus } from './reminder.repository';
 
 vi.mock('@core/mongo', () => ({
   getMongoCollection: vi.fn(),
 }));
+vi.mock('../schedule-reminder-check', () => ({ scheduleReminderCheck: vi.fn() }));
 
 describe('getRemindersByUser()', () => {
   const toArray = vi.fn();
@@ -65,5 +67,72 @@ describe('reminder repository ObjectId handling', () => {
 
     expect(updateOne).toHaveBeenCalledWith({ _id: id, chatId: 123 }, { $set: { message: 'Updated' } });
     expect(deleteOne).toHaveBeenCalledWith({ _id: id, chatId: 123 });
+  });
+});
+
+describe('reminder check scheduling', () => {
+  const insertOne = vi.fn();
+  const updateOne = vi.fn();
+  const id = new ObjectId();
+  const at = new Date('2026-12-21T18:00:00Z');
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getMongoCollection).mockReturnValue({ insertOne, updateOne } as never);
+    insertOne.mockResolvedValue({ insertedId: id });
+    updateOne.mockResolvedValue({ modifiedCount: 1 });
+  });
+
+  it('should schedule a check for the due date of a new reminder', async () => {
+    await createReminder({ chatId: 123, message: 'Call Dana', dueDate: at });
+
+    expect(scheduleReminderCheck).toHaveBeenCalledExactlyOnceWith(at);
+  });
+
+  it('should schedule a check for a new due date', async () => {
+    await updateReminder(id, 123, { dueDate: at });
+
+    expect(scheduleReminderCheck).toHaveBeenCalledExactlyOnceWith(at);
+  });
+
+  it('should schedule a check for the end of a snooze', async () => {
+    await updateReminderStatus(id, 123, 'snoozed', at);
+
+    expect(scheduleReminderCheck).toHaveBeenCalledExactlyOnceWith(at);
+  });
+
+  test.each([
+    { name: 'only the message changes', run: () => updateReminder(id, 123, { message: 'Updated' }) },
+    { name: 'the reminder is completed', run: () => updateReminderStatus(id, 123, 'completed', at) },
+  ])('should not schedule a check when $name', async ({ run }) => {
+    await run();
+
+    expect(scheduleReminderCheck).not.toHaveBeenCalled();
+  });
+
+  it('should not schedule a check when no reminder was updated', async () => {
+    updateOne.mockResolvedValue({ modifiedCount: 0 });
+
+    await updateReminder(id, 123, { dueDate: at });
+
+    expect(scheduleReminderCheck).not.toHaveBeenCalled();
+  });
+});
+
+describe('markReminderNotified()', () => {
+  const updateOne = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getMongoCollection).mockReturnValue({ updateOne } as never);
+  });
+
+  it('should only claim a pending reminder that was not sent yet', async () => {
+    const id = new ObjectId();
+    updateOne.mockResolvedValue({ modifiedCount: 0 });
+
+    await expect(markReminderNotified(id, 123)).resolves.toEqual(false);
+
+    expect(updateOne).toHaveBeenCalledWith({ _id: id, chatId: 123, status: 'pending', notifiedAt: { $exists: false } }, { $set: { notifiedAt: expect.any(Date) } });
   });
 });

@@ -6,6 +6,7 @@ export {
   getDueReminders,
   getOpenRecipientReminders,
   markReminderNotified,
+  unmarkReminderNotified,
   getPendingRemindersDueOnOrBefore,
   getRemindersCompletedBetween,
   getRemindersByUser,

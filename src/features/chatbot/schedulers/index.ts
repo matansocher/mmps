@@ -15,7 +15,7 @@ export { footballPredictions } from './football-predictions';
 export { footballUpdate } from './football-update';
 export { footballPredictionsResults } from './football-predictions-results';
 export { makavdiaUpdate } from './makavdia-update';
-export { reminderCheck } from './reminder-check';
+export { reminderCheck, sendDueReminders } from './reminder-check';
 export { buildReminderKeyboard, parseReminderCallbackData, resolveSnoozeUntil, describeSnoozeOption } from './reminder-actions';
 export type { ReminderAction, ReminderSnoozeOption, ParsedReminderCallback } from './reminder-actions';
 export { sportsCalendar } from './sports-calendar';

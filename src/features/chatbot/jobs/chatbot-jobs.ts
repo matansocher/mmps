@@ -1,9 +1,9 @@
 import type { Bot } from 'grammy';
 import { JobWorker } from '@core/queue';
-import { exerciseReminderJob } from '@shared/jobs';
+import { exerciseReminderJob, reminderDueJob } from '@shared/jobs';
 import type { ChatbotService } from '../chatbot.service';
-import { sendExerciseReminder } from '../schedulers';
+import { sendDueReminders, sendExerciseReminder } from '../schedulers';
 
 export function createChatbotJobWorker(bot: Bot, chatbotService: ChatbotService): JobWorker {
-  return new JobWorker().register(exerciseReminderJob, { run: () => sendExerciseReminder(bot, chatbotService) });
+  return new JobWorker().register(exerciseReminderJob, { run: () => sendExerciseReminder(bot, chatbotService) }).register(reminderDueJob, { run: () => sendDueReminders(bot, chatbotService) });
 }
