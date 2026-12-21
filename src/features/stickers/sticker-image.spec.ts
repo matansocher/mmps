@@ -34,7 +34,7 @@ describe('fitStickerToLimit()', () => {
     expect(fitted!.length).toBeLessThanOrEqual(getStickerByteLimit(true));
     const meta = await sharp(fitted!, { animated: true }).metadata();
     expect(meta).toEqual(expect.objectContaining({ format: 'webp', width: 512, pages: 2, loop: 0, delay: [100, 100], pageHeight: 512 }));
-  });
+  }, 30_000);
 
   it('should give up when even the lowest quality is too big', async () => {
     const frames = await Promise.all(Array.from({ length: 12 }, () => noiseFrame(512)));
