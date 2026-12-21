@@ -42,14 +42,6 @@ describe('sendDueReminders()', () => {
     expect(addOpenChatButtons).toHaveBeenCalledWith(bot, due[1], 99);
   });
 
-  it('should mark a reminder as sent only after Telegram accepted it', async () => {
-    vi.mocked(getDueReminders).mockResolvedValue([reminder('Call Dana')]);
-
-    await sendDueReminders(bot, chatbotService);
-
-    expect(vi.mocked(markReminderNotified).mock.invocationCallOrder[0]).toBeGreaterThan(sendMessage.mock.invocationCallOrder[0]);
-  });
-
   it('should skip a reminder another check already claimed', async () => {
     vi.mocked(getDueReminders).mockResolvedValue([reminder('Call Dana')]);
     vi.mocked(claimReminderForSending).mockResolvedValue(false);
@@ -57,6 +49,14 @@ describe('sendDueReminders()', () => {
     await sendDueReminders(bot, chatbotService);
 
     expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('should mark a reminder as sent only after Telegram accepted it', async () => {
+    vi.mocked(getDueReminders).mockResolvedValue([reminder('Call Dana')]);
+
+    await sendDueReminders(bot, chatbotService);
+
+    expect(vi.mocked(markReminderNotified).mock.invocationCallOrder[0]).toBeGreaterThan(sendMessage.mock.invocationCallOrder[0]);
   });
 
   it('should release a reminder that failed to send, keep sending the rest, then throw so the job retries', async () => {
