@@ -3,15 +3,13 @@ import { ChatbotController } from '@src/features/chatbot/chatbot.controller';
 import { FILE_SUMMARY_MAX_BYTES } from '@src/features/chatbot/file-summary';
 import { buildToolImages } from '@src/features/chatbot/tool-images';
 import { fileToDataUrl } from '@src/features/chatbot/utils';
+import { sendVideoSummaries } from '@src/features/chatbot/video-summary';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { enqueueJob } from '@core/queue';
 import { deleteFile } from '@core/utils';
 import { notify } from '@services/notifier';
 import { getTranscriptFromAudio } from '@services/openai/utils/get-transcript-from-audio';
 import { downloadFile } from '@services/telegram';
-import { exerciseReminderJob } from '@shared/jobs';
 import {
-  buildCallbackQueryUpdate,
   buildDocumentMessageUpdate,
   buildPhotoMessageUpdate,
   buildTextMessageUpdate,
@@ -23,7 +21,7 @@ import {
   type TestBot,
 } from './harness';
 
-vi.mock('@core/queue', () => ({ enqueueJob: vi.fn() }));
+vi.mock('@src/features/chatbot/video-summary', () => ({ sendVideoSummaries: vi.fn() }));
 vi.mock('@services/notifier', () => ({ notify: vi.fn() }));
 vi.mock('@services/openai/utils/get-transcript-from-audio', () => ({ getTranscriptFromAudio: vi.fn() }));
 vi.mock('@src/features/chatbot/tool-images', () => ({ buildToolImages: vi.fn() }));
@@ -98,32 +96,18 @@ describe('ChatbotController E2E', () => {
     expect(reply.payload.rich_message.markdown).toEqual('stub reply');
   });
 
-  it('passes the message id on, so a background job can reply to it', async () => {
-    const update = buildTextMessageUpdate({ text: 'summarize this video' });
+  it('starts the video summaries after the reply, without waiting for them', async () => {
+    const toolResults = [{ toolName: 'summarize_video', data: { videoUrl: 'https://youtu.be/dQw4w9WgXcQ', request: 'summarize' } }];
+    processMessage.mockResolvedValue({ message: 'On it!', toolResults });
+    vi.mocked(sendVideoSummaries).mockImplementation(() => {
+      expect(testBot.transport.callsByMethod('sendRichMessage')).toHaveLength(1);
+      return new Promise(() => {});
+    });
+    const update = buildTextMessageUpdate({ text: 'https://youtu.be/dQw4w9WgXcQ' });
 
     await simulateUpdate(testBot, update);
 
-    expect(processMessage.mock.calls[0][2]).toMatchObject({ messageId: update.message?.message_id });
-  });
-
-  it('queues the exercise reminder for an hour later', async () => {
-    const before = Date.now();
-
-    await simulateUpdate(testBot, buildCallbackQueryUpdate({ data: 'exercise:remind' }));
-
-    expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(exerciseReminderJob, {}, { runAt: expect.any(Date) });
-    const runAt = vi.mocked(enqueueJob).mock.calls[0][2]?.runAt?.getTime() ?? 0;
-    expect(runAt - before).toBeGreaterThanOrEqual(60 * 60 * 1000);
-    expect(testBot.transport.callsByMethod('editMessageText')[0].payload.text).toContain('in 1 hour');
-  });
-
-  it('does not promise a reminder that could not be queued', async () => {
-    vi.mocked(enqueueJob).mockRejectedValueOnce(new Error('mongo down'));
-
-    await simulateUpdate(testBot, buildCallbackQueryUpdate({ data: 'exercise:remind' }));
-
-    expect(testBot.transport.callsByMethod('editMessageText')).toHaveLength(0);
-    expect(testBot.transport.callsByMethod('answerCallbackQuery')[0].payload.text).toContain('Something went wrong');
+    expect(sendVideoSummaries).toHaveBeenCalledExactlyOnceWith(testBot.bot, expect.anything(), { chatId: update.message?.chat.id, messageId: update.message?.message_id, toolResults });
   });
 
   it('prefixes the prompt with the replied-to message text', async () => {

@@ -30,7 +30,7 @@ describe('WhatsApp transcript persistence', () => {
 
   it('ignores the transcriptions it posted itself, and claims a voice note only once', async () => {
     db.updateOne.mockReset();
-    const message = { chatId: 'a', chatName: 'A', messageId: 'b', sender: 'Me', fromOwner: true, text: 'Message transcription:\nhi', sentAt: new Date() };
+    const message = { chatId: 'a', chatName: 'A', messageId: 'b', sender: 'Me', fromOwner: true, text: 'תמלול ההודעה:\nhi', sentAt: new Date() };
     vi.mocked(recordWhatsAppActivity).mockClear();
     await storeWhatsAppMessage(message);
     expect(db.updateOne).not.toHaveBeenCalled();

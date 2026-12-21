@@ -1,30 +1,27 @@
-import { enqueueJob } from '@core/queue';
-import { videoSummaryJob } from '@shared/jobs';
 import { videoSummaryTool } from './video-summary.tool';
 
-vi.mock('@core/config', () => ({ MY_USER_ID: 1 }));
-vi.mock('@core/queue', () => ({ enqueueJob: vi.fn() }));
-
 describe('videoSummaryTool', () => {
-  beforeEach(() => {
-    vi.mocked(enqueueJob).mockReset();
+  test.each([
+    { video: 'dQw4w9WgXcQ', videoUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
+    { video: 'https://youtu.be/dQw4w9WgXcQ?si=abc', videoUrl: 'https://youtu.be/dQw4w9WgXcQ?si=abc' },
+    { video: 'https://m.youtube.com/watch?v=dQw4w9WgXcQ&t=10s', videoUrl: 'https://m.youtube.com/watch?v=dQw4w9WgXcQ&t=10s' },
+    { video: 'youtube.com/shorts/dQw4w9WgXcQ', videoUrl: 'https://youtube.com/shorts/dQw4w9WgXcQ' },
+    { video: 'https://www.youtube.com/live/dQw4w9WgXcQ', videoUrl: 'https://www.youtube.com/live/dQw4w9WgXcQ' },
+    { video: 'https://vt.tiktok.com/ZSgUAqY7h/', videoUrl: 'https://vt.tiktok.com/ZSgUAqY7h/' },
+    { video: 'https://www.tiktok.com/@a.b/video/7300000000000000000', videoUrl: 'https://www.tiktok.com/@a.b/video/7300000000000000000' },
+    { video: 'https://www.tiktok.com/t/ZT8abc/', videoUrl: 'https://www.tiktok.com/t/ZT8abc/' },
+  ])('should accept $video', async ({ video, videoUrl }) => {
+    expect(await videoSummaryTool.invoke({ video, request: 'summarize' })).toMatchObject({ videoUrl, request: 'summarize' });
   });
 
   test.each([
-    { video: 'dQw4w9WgXcQ', videoUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
-    { video: 'https://youtu.be/dQw4w9WgXcQ', videoUrl: 'https://youtu.be/dQw4w9WgXcQ' },
-    { video: 'youtube.com/shorts/dQw4w9WgXcQ', videoUrl: 'https://youtube.com/shorts/dQw4w9WgXcQ' },
-    { video: 'https://vt.tiktok.com/ZSgUAqY7h/', videoUrl: 'https://vt.tiktok.com/ZSgUAqY7h/' },
-  ])('should queue $video with the message to reply to', async ({ video, videoUrl }) => {
-    await videoSummaryTool.invoke({ video, request: 'summarize' }, { configurable: { message_id: 42 } });
-
-    expect(enqueueJob).toHaveBeenCalledWith(videoSummaryJob, { chatId: 1, messageId: 42, videoUrl, request: 'summarize' });
-  });
-
-  test.each(['https://example.com/a', 'https://youtube.com.evil.com/watch?v=1', 'https://notyoutube.com/watch?v=1', 'not a link'])('should reject %s', async (video) => {
-    const result = await videoSummaryTool.invoke({ video, request: 'summarize' });
-
-    expect(result).toContain('Not started');
-    expect(enqueueJob).not.toHaveBeenCalled();
+    'https://www.youtube.com/@Fireship',
+    'https://www.youtube.com/playlist?list=PL123',
+    'https://www.tiktok.com/@khaby.lame',
+    'https://example.com/a',
+    'https://youtube.com.evil.com/watch?v=dQw4w9WgXcQ',
+    'not a link',
+  ])('should reject %s', async (video) => {
+    expect(await videoSummaryTool.invoke({ video, request: 'summarize' })).toEqual({ error: expect.stringContaining('Not started') });
   });
 });

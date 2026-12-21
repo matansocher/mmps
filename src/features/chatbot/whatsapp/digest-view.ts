@@ -100,7 +100,7 @@ async function showIdea(ctx: Context, view: DigestView, recorder: ProactiveRecor
   }
   await ctx.reply(`✨ ${answer}`, { link_preview_options: { is_disabled: true } });
   // Lets the owner continue in the chat, such as asking to add it to the calendar.
-  await recorder.recordProactiveMessage(MY_USER_ID, `${idea.reason}\n${answer}`, 'whatsapp-idea');
+  await recorder.recordProactiveMessage(MY_USER_ID, `${idea.reason}\n${answer}`, 'whatsapp-idea', { untrusted: true });
   return completeSuggestion(ctx, view, 'i0');
 }
 

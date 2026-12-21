@@ -14,6 +14,7 @@ const PHONE = '5@s.whatsapp.net';
 const contact = { _id: PHONE, savedName: 'Dana', updatedAt: new Date() };
 const note = (overrides = {}) => ({
   message: { chatId: '9@lid', contactId: PHONE, chatName: 'Dana', messageId: 'b', sender: 'Dana', fromOwner: false, text: '[audio not processed]', sentAt: new Date() },
+  original: { key: { id: 'b', remoteJid: '9@lid' } },
   seconds: 5,
   download: vi.fn().mockResolvedValue(Buffer.from('audio')),
   ...overrides,
@@ -27,11 +28,11 @@ describe('transcribeVoiceNote()', () => {
     vi.mocked(getTranscriptFromAudio).mockResolvedValue(' שלום ');
   });
 
-  it('should post the transcript in the chat and keep it for the digest', async () => {
+  it('should post the transcript as a reply to the voice note and keep it for the digest', async () => {
     const voiceNote = note({ ephemeralExpiration: 60 });
     await transcribeVoiceNote(voiceNote);
     expect(saveVoiceTranscript).toHaveBeenCalledWith(voiceNote.message, 'שלום');
-    expect(sendLinkedMessage).toHaveBeenCalledExactlyOnceWith(PHONE, 'Message transcription:\nשלום', 60);
+    expect(sendLinkedMessage).toHaveBeenCalledExactlyOnceWith(PHONE, 'תמלול ההודעה:\nשלום', { ephemeralExpiration: 60, replyTo: voiceNote.original });
   });
 
   it.each([

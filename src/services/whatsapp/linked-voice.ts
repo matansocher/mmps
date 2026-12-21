@@ -11,6 +11,7 @@ export function toVoiceNote(item: WAMessage, message: WhatsAppDigestMessage, soc
   const expiration = audio.contextInfo?.expiration;
   return {
     message,
+    original: item,
     seconds: audio.seconds ?? 0,
     ...(expiration && { ephemeralExpiration: expiration }),
     download: async () => downloadMediaMessage(item, 'buffer', {}, { logger: WHATSAPP_SOCKET_OPTIONS.logger, reuploadRequest: socket.updateMediaMessage }),

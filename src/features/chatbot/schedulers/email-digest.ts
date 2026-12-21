@@ -200,7 +200,7 @@ async function sendDigest(bot: Bot, chatbotService: ChatbotService, items: Reado
   }
   await markEmailsScanned(items.map(({ emailId }) => emailId));
   await setEmailDigestMessageId(digest._id, messageId);
-  await chatbotService.recordProactiveMessage(MY_USER_ID, text, 'email-digest');
+  await chatbotService.recordProactiveMessage(MY_USER_ID, text, 'email-digest', { untrusted: true });
 }
 
 // Emails that were not scanned yet and are not suspected spam. Gmail lists the newest first.

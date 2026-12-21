@@ -199,8 +199,7 @@ async function fetchTikwmDownloadUrl(videoUrl: string): Promise<string | null> {
 }
 
 // Works with any TikTok video link, including vt.tiktok.com / vm.tiktok.com short links.
-// A failed transcript lookup is returned as a missing transcript, unless requireTranscriptLookup is set.
-export async function getVideoDetails(videoUrl: string, { requireTranscriptLookup = false }: { readonly requireTranscriptLookup?: boolean } = {}): Promise<TikTokVideoDetails> {
+export async function getVideoDetails(videoUrl: string): Promise<TikTokVideoDetails> {
   const tikwm = await fetchTikwmVideo(videoUrl).catch((err) => {
     logger.warn(`tikwm video lookup failed for ${videoUrl}: ${getErrorMessage(err)}`);
     return null;
@@ -212,7 +211,6 @@ export async function getVideoDetails(videoUrl: string, { requireTranscriptLooku
   const transcript = await getTranscriptText(canonicalUrl)
     .then((text) => text.trim() || null)
     .catch((err) => {
-      if (requireTranscriptLookup) throw err;
       logger.warn(`transcript lookup failed for ${canonicalUrl}: ${getErrorMessage(err)}`);
       return null;
     });

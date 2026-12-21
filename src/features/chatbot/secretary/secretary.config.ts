@@ -3,7 +3,7 @@ import { DEFAULT_TIMEZONE } from '@core/config';
 
 export const OWNER_NAME = 'Guz | (hebrew: גוז)';
 
-export const TRANSCRIPTION_HEADER = 'Message transcription:';
+export const TRANSCRIPTION_HEADER = 'תמלול ההודעה:';
 
 // Check-in feature: ask the owner to approve sending a fixed message to a chat on Mon/Tue/Wed.
 export const OWNER_BUSINESS_CONNECTION_ID = env.OWNER_BUSINESS_CONNECTION_ID;

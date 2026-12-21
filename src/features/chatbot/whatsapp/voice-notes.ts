@@ -39,7 +39,7 @@ async function transcribe(audio: Buffer): Promise<string> {
 }
 
 // Posts without asking each time, so it only runs in chats where the owner turned it on.
-export async function transcribeVoiceNote({ message, seconds, ephemeralExpiration, download }: WhatsAppVoiceNote): Promise<void> {
+export async function transcribeVoiceNote({ message, original, seconds, ephemeralExpiration, download }: WhatsAppVoiceNote): Promise<void> {
   const chatId = message.contactId ?? message.chatId;
   if (seconds > MAX_SECONDS || !isRecent(message)) return;
   if (!(await getWhatsAppContact(chatId))?.transcribeVoice) return;
@@ -47,7 +47,7 @@ export async function transcribeVoiceNote({ message, seconds, ephemeralExpiratio
   const transcript = await transcribe(await download());
   if (!transcript) return;
   await saveVoiceTranscript(message, transcript);
-  await sendLinkedMessage(chatId, `${TRANSCRIPTION_HEADER}\n${transcript}`, ephemeralExpiration);
+  await sendLinkedMessage(chatId, `${TRANSCRIPTION_HEADER}\n${transcript}`, { ephemeralExpiration, replyTo: original });
 }
 
 export async function handleTranscriptionCommand(message: WhatsAppDigestMessage, notifyOwner: NotifyOwner): Promise<void> {

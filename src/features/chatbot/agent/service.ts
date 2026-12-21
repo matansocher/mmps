@@ -52,7 +52,7 @@ export class AiService {
     }
 
     if (opts.threadId) {
-      config.configurable = { thread_id: opts.threadId, ...(opts.messageId ? { message_id: opts.messageId } : {}) };
+      config.configurable = { thread_id: opts.threadId };
     }
 
     // Invocation metadata so the full agent lifecycle is traceable and correlatable, not just

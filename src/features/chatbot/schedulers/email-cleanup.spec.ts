@@ -69,7 +69,7 @@ describe('emailCleanup()', () => {
     expect(sendShortenedMessage).toHaveBeenCalledTimes(1);
     expect(vi.mocked(sendShortenedMessage).mock.calls[0][2]).toContain('Subject c (76% confidence)');
     expect(vi.mocked(sendShortenedMessage).mock.calls[0][2]).toContain('Subject d (90% confidence)');
-    expect(chatbotService.recordProactiveMessage).toHaveBeenCalledWith(MY_USER_ID, vi.mocked(sendShortenedMessage).mock.calls[0][2], 'email-cleanup');
+    expect(chatbotService.recordProactiveMessage).toHaveBeenCalledWith(MY_USER_ID, vi.mocked(sendShortenedMessage).mock.calls[0][2], 'email-cleanup', { untrusted: true });
   });
 
   it('should classify 50 emails in three requests of 20, 20, and 10 using the cheap model without storage', async () => {

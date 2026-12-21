@@ -154,7 +154,6 @@ export class ChatbotService {
           this.aiService.invoke(contextualMessage, {
             threadId,
             images: options?.images,
-            messageId: options?.messageId,
             // Single wall-clock deadline for the whole turn, regardless of how many model/tool calls it makes.
             signal: AbortSignal.timeout(CHATBOT_CONFIG.execution.turnTimeoutMs),
             invocationSource: 'chatbot',

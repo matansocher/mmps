@@ -32,7 +32,7 @@ export async function secretaryDailyDigest(bot: Bot, messageService: SecretaryMe
     const summaries = await messageService.buildDailySummaries();
     for (const { summary, actions } of summaries) {
       await sendSummaryWithActions(bot, summary, actions);
-      await chatbotService.recordProactiveMessage(MY_USER_ID, summary, 'secretary-daily-digest');
+      await chatbotService.recordProactiveMessage(MY_USER_ID, summary, 'secretary-daily-digest', { untrusted: true });
     }
     const deleted = await messageService.clearMessagesBefore(cutoff);
     logger.log(`Sent ${summaries.length} daily summaries, cleared ${deleted} messages.`);
