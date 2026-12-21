@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { enqueueJob, type Job } from '@core/queue';
 import { getTranscriptFromAudio } from '@services/openai/utils/get-transcript-from-audio';
 import { sendLinkedMessage } from '@services/whatsapp/linked-sender';
+import { whatsAppTranscriptionReplyJob } from '@shared/jobs';
 import { claimWhatsAppTranscriptionHint, getWhatsAppContact, resumeWhatsAppVoiceTranscriptionFromChat, stopWhatsAppVoiceTranscriptionFromChat } from '@shared/whatsapp-outbox';
 import { claimVoiceNote, saveVoiceTranscript } from './digest.repository';
-import { handleTranscriptionCommand, transcribeVoiceNote } from './voice-notes';
+import { createTranscriptionReplyHandler, handleTranscriptionCommand, transcribeVoiceNote } from './voice-notes';
 
+vi.mock('@core/queue', () => ({ enqueueJob: vi.fn() }));
 vi.mock('@services/openai/utils/get-transcript-from-audio', () => ({ getTranscriptFromAudio: vi.fn() }));
 vi.mock('@services/whatsapp/linked-sender', () => ({ sendLinkedMessage: vi.fn() }));
 vi.mock('@shared/whatsapp-outbox', () => ({
@@ -79,23 +82,24 @@ describe('handleTranscriptionCommand()', () => {
     vi.mocked(resumeWhatsAppVoiceTranscriptionFromChat).mockResolvedValue(true);
   });
 
-  it.each(['עצור תמלול', '  עצור   תמלול!! '])('should stop transcription, confirm in the chat and tell the owner for %j', async (text) => {
+  it.each(['עצור תמלול', '  עצור   תמלול!! '])('should stop transcription, queue the confirmation and tell the owner for %j', async (text) => {
     await handleTranscriptionCommand(message({ text }), notifyOwner);
     expect(stopWhatsAppVoiceTranscriptionFromChat).toHaveBeenCalledExactlyOnceWith(PHONE);
-    expect(sendLinkedMessage).toHaveBeenCalledExactlyOnceWith(PHONE, expect.stringContaining('כובה'));
+    expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(whatsAppTranscriptionReplyJob, { chatId: PHONE, chatName: 'Dana', stop: true }, { dedupeKey: 'whatsapp-transcription-reply:b' });
+    expect(sendLinkedMessage).not.toHaveBeenCalled();
     expect(notifyOwner).toHaveBeenCalledExactlyOnceWith('Dana turned voice transcription off in the WhatsApp chat "Dana".');
   });
 
   it('should turn transcription back on in a group by its chat id', async () => {
     await handleTranscriptionCommand(message({ chatId: '1@g.us', contactId: undefined, chatName: 'Family', text: 'הפעל תמלול' }), notifyOwner);
     expect(resumeWhatsAppVoiceTranscriptionFromChat).toHaveBeenCalledExactlyOnceWith('1@g.us');
-    expect(sendLinkedMessage).toHaveBeenCalledExactlyOnceWith('1@g.us', expect.stringContaining('הופעל שוב'));
+    expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(whatsAppTranscriptionReplyJob, { chatId: '1@g.us', chatName: 'Family', stop: false }, expect.anything());
     expect(notifyOwner).toHaveBeenCalledExactlyOnceWith('Dana turned voice transcription back on in the WhatsApp chat "Family".');
   });
 
   it('should not tell the owner about their own command', async () => {
     await handleTranscriptionCommand(message({ fromOwner: true, sender: 'Me' }), notifyOwner);
-    expect(sendLinkedMessage).toHaveBeenCalledOnce();
+    expect(enqueueJob).toHaveBeenCalledOnce();
     expect(notifyOwner).not.toHaveBeenCalled();
   });
 
@@ -105,13 +109,41 @@ describe('handleTranscriptionCommand()', () => {
   ])('should do nothing when $name', async ({ overrides }) => {
     await handleTranscriptionCommand(message(overrides), notifyOwner);
     expect(stopWhatsAppVoiceTranscriptionFromChat).not.toHaveBeenCalled();
-    expect(sendLinkedMessage).not.toHaveBeenCalled();
+    expect(enqueueJob).not.toHaveBeenCalled();
   });
 
   it('should stay silent when nothing changed', async () => {
     vi.mocked(resumeWhatsAppVoiceTranscriptionFromChat).mockResolvedValue(false);
     await handleTranscriptionCommand(message({ text: 'הפעל תמלול' }), notifyOwner);
-    expect(sendLinkedMessage).not.toHaveBeenCalled();
+    expect(enqueueJob).not.toHaveBeenCalled();
     expect(notifyOwner).not.toHaveBeenCalled();
+  });
+});
+
+describe('createTranscriptionReplyHandler()', () => {
+  const notifyOwner = vi.fn();
+  const handler = createTranscriptionReplyHandler(notifyOwner);
+  const job = {} as Job;
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it.each([
+    { stop: true, reply: 'כובה' },
+    { stop: false, reply: 'הופעל שוב' },
+  ])('should confirm in the chat when stop is $stop', async ({ stop, reply }) => {
+    await handler.run({ chatId: PHONE, chatName: 'Dana', stop }, job);
+    expect(sendLinkedMessage).toHaveBeenCalledExactlyOnceWith(PHONE, expect.stringContaining(reply));
+  });
+
+  it('should let the send error through so the job is retried', async () => {
+    vi.mocked(sendLinkedMessage).mockRejectedValue(new Error('WhatsApp is not connected right now.'));
+    await expect(handler.run({ chatId: PHONE, chatName: 'Dana', stop: true }, job)).rejects.toThrow('not connected');
+  });
+
+  it('should tell the owner when the confirmation could not be sent', async () => {
+    await handler.onDead?.({ chatId: PHONE, chatName: 'Dana', stop: true }, job);
+    expect(notifyOwner).toHaveBeenCalledExactlyOnceWith('Voice transcription is off in the WhatsApp chat "Dana", but I couldn\'t confirm it in the chat.');
   });
 });

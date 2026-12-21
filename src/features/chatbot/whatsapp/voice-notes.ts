@@ -2,10 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import type { z } from 'zod';
+import { enqueueJob, type JobHandler } from '@core/queue';
 import { deleteFile } from '@core/utils';
 import { getTranscriptFromAudio } from '@services/openai/utils/get-transcript-from-audio';
 import { sendLinkedMessage } from '@services/whatsapp/linked-sender';
 import type { WhatsAppDigestMessage, WhatsAppVoiceNote } from '@services/whatsapp/types';
+import { whatsAppTranscriptionReplyJob } from '@shared/jobs';
 import { claimWhatsAppTranscriptionHint, getWhatsAppContact, resumeWhatsAppVoiceTranscriptionFromChat, stopWhatsAppVoiceTranscriptionFromChat } from '@shared/whatsapp-outbox';
 import { TRANSCRIPTION_HEADER } from '../secretary/secretary.config';
 import { claimVoiceNote, saveVoiceTranscript } from './digest.repository';
@@ -22,6 +25,7 @@ const RESUMED_REPLY = `🔊 התמלול של הודעות קוליות הופע
 const STOP_HINT = `לא רוצים תמלול בשיחה הזו? שלחו: ${STOP_PHRASE}`;
 
 type NotifyOwner = (text: string) => Promise<void>;
+type TranscriptionReplyPayload = z.infer<typeof whatsAppTranscriptionReplyJob.schema>;
 
 const isRecent = (message: WhatsAppDigestMessage) => Date.now() - message.sentAt.getTime() <= MAX_AGE_MS;
 const toCommand = (text: string) =>
@@ -53,6 +57,7 @@ export async function transcribeVoiceNote({ message, original, seconds, ephemera
   await sendLinkedMessage(chatId, `${TRANSCRIPTION_HEADER}\n${transcript}${hint}`, { ephemeralExpiration, replyTo: original });
 }
 
+// Switches transcription right away. The confirmation in the chat goes through the queue, so it's retried while WhatsApp is disconnected.
 export async function handleTranscriptionCommand(message: WhatsAppDigestMessage, notifyOwner: NotifyOwner): Promise<void> {
   const command = toCommand(message.text);
   if ((command !== STOP_PHRASE && command !== RESUME_PHRASE) || !isRecent(message)) return;
@@ -60,6 +65,13 @@ export async function handleTranscriptionCommand(message: WhatsAppDigestMessage,
   const stop = command === STOP_PHRASE;
   const changed = stop ? await stopWhatsAppVoiceTranscriptionFromChat(chatId) : await resumeWhatsAppVoiceTranscriptionFromChat(chatId);
   if (!changed) return;
-  await sendLinkedMessage(chatId, stop ? STOPPED_REPLY : RESUMED_REPLY);
+  await enqueueJob(whatsAppTranscriptionReplyJob, { chatId, chatName: message.chatName, stop }, { dedupeKey: `whatsapp-transcription-reply:${message.messageId}` });
   if (!message.fromOwner) await notifyOwner(`${message.sender} turned voice transcription ${stop ? 'off' : 'back on'} in the WhatsApp chat "${message.chatName}".`);
+}
+
+export function createTranscriptionReplyHandler(notifyOwner: NotifyOwner): JobHandler<TranscriptionReplyPayload> {
+  return {
+    run: ({ chatId, stop }) => sendLinkedMessage(chatId, stop ? STOPPED_REPLY : RESUMED_REPLY),
+    onDead: ({ chatName, stop }) => notifyOwner(`Voice transcription is ${stop ? 'off' : 'back on'} in the WhatsApp chat "${chatName}", but I couldn't confirm it in the chat.`),
+  };
 }

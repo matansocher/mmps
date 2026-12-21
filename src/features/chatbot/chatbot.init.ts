@@ -98,7 +98,7 @@ export async function initChatbot(app: Express): Promise<void> {
     };
     const storeMessage = async (message: WhatsAppDigestMessage) => {
       await storeWhatsAppMessage(message);
-      // Not awaited, so a failure here never makes the collector store the message again.
+      // Not awaited, so a failure here never makes the collector store the message again. The chat's confirmation is queued and retried.
       void handleTranscriptionCommand(message, notifyOwner).catch(() => logger.error('Could not handle a WhatsApp transcription command.'));
     };
     stopCollector = startLinkedCollector(storeMessage, saveWhatsAppContacts, transcribeVoiceNote, notifyOwner);
