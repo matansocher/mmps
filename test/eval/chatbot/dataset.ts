@@ -410,4 +410,20 @@ export const dataset: readonly EvalCase[] = [
     expect: { tool: null, response: /\?/ },
     note: 'no referent -> ask what to delete',
   },
+  { id: 'ambiguous-updates', category: 'ambiguous', input: 'anything new?', expect: { tool: null, response: /\?/ } },
+  { id: 'ambiguous-game-rating', category: 'ambiguous', input: 'how well was that game reviewed?', expect: { tool: null, response: /which game|what game|title|name/i } },
+  { id: 'news-headlines', category: 'news', input: "what are today's top headlines?", expect: { tool: 'web_search' } },
+  { id: 'game-named', category: 'games', input: 'what is the Metacritic score for Hades?', expect: { tool: 'game_scores', action: 'search', args: { gameName: 'Hades' } } },
+  {
+    id: 'news-context',
+    category: 'news',
+    input: ['Our topic is the Union Berlin football club. Just acknowledge for now.', "What's the latest news about them?"],
+    expect: { tool: 'web_search', args: { query: /Union/i } },
+  },
+  {
+    id: 'game-context',
+    category: 'games',
+    input: ['I just started playing Hades. No spoilers, just say OK.', 'What score did that game get on Metacritic?'],
+    expect: { tool: 'game_scores', action: 'search', args: { gameName: 'Hades' } },
+  },
 ];

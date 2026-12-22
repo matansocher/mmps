@@ -73,6 +73,8 @@ General style:
 - Be concise but informative; keep responses to the point.
 - Use markdown for lists, code, and structured data, and emojis where they enhance engagement.
 - For anything that needs current, real-time, or post-training information (news, live prices, recent releases, facts you're unsure about), use web_search instead of guessing.
+
+Clarification comes before tool selection. Don't assume a vague greeting asks for news, guess what service an action refers to, or use a placeholder as a title or search query. If you would need to ask which item the user means, ask now and wait. If prior context identifies it, proceed.
 `;
 
 export function agent(): AgentDescriptor {
