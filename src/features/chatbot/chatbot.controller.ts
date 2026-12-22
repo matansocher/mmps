@@ -26,8 +26,11 @@ import {
   buildActionsKeyboard,
   CHECK_IN_MESSAGE,
   CHECK_IN_SEND_CALLBACK,
+  claimTranscriptionHint,
   getActionByShortId,
   getActionsByMessageId,
+  handleTranscriptionCommand,
+  isTranscriptionOff,
   OWNER_BUSINESS_CONNECTION_ID,
   type SecretaryActionService,
   type SecretaryMessageService,
@@ -36,6 +39,7 @@ import {
 } from './secretary';
 import { buildToolImages } from './tool-images';
 import { ToolStatusReporter } from './tool-status';
+import { TRANSCRIPTION_STOP_HINT } from './transcription-command';
 import type { ChatbotResponse, ProcessMessageOptions } from './types';
 import { fileToDataUrl, getReplyContextText, replaceRemoteMedia, withReplyContext } from './utils';
 import { queueVideoSummaries } from './video-summary';
@@ -192,7 +196,8 @@ export class ChatbotController {
   }
 
   // Log every business-chat message (both sides). Voice notes are transcribed, echoed into the
-  // chat as the owner, and stored so the daily summary stays complete.
+  // chat as the owner, and stored so the daily summary stays complete. In the wife's chat either
+  // side can turn that off.
   private async businessMessageHandler(ctx: Context): Promise<void> {
     const message = ctx.businessMessage;
     if (!message) return;
@@ -204,11 +209,14 @@ export class ChatbotController {
     const businessConnectionId = message.business_connection_id;
 
     const voiceFileId = message.voice?.file_id ?? message.audio?.file_id;
+    const canToggleTranscription = chatId === WIFE_USER_ID;
 
     if (voiceFileId) {
+      if (canToggleTranscription && (await isTranscriptionOff(chatId))) return;
       const transcript = await this.transcribeBusinessVoice(voiceFileId);
       if (transcript) {
-        await this.bot.api.sendMessage(chatId, `${TRANSCRIPTION_HEADER}\n${transcript}`, businessConnectionId ? { business_connection_id: businessConnectionId } : undefined);
+        const hint = canToggleTranscription && (await claimTranscriptionHint(chatId)) ? `\n\n${TRANSCRIPTION_STOP_HINT}` : '';
+        await this.bot.api.sendMessage(chatId, `${TRANSCRIPTION_HEADER}\n${transcript}${hint}`, businessConnectionId ? { business_connection_id: businessConnectionId } : undefined);
         await this.secretaryMessageService.storeMessage({ chatId, fromOwner, text: transcript, transcribed: true, senderName, senderUsername });
       }
       return;
@@ -218,6 +226,7 @@ export class ChatbotController {
     if (!text) return;
 
     await this.secretaryMessageService.storeMessage({ chatId, fromOwner, text, senderName, senderUsername });
+    if (canToggleTranscription && message.text) await handleTranscriptionCommand(this.bot, message, fromOwner);
   }
 
   private async transcribeBusinessVoice(fileId: string): Promise<string> {

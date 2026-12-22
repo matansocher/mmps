@@ -42,3 +42,10 @@ export type CreateSecretaryActionData = SecretarySummaryAction & {
   readonly shortId: string;
   readonly ownerChatId: number;
 };
+
+// Transcription is on unless turned off, so a chat without a document has it on.
+export type SecretaryChatSettings = {
+  readonly _id: number; // Telegram chat id
+  readonly transcriptionOff?: boolean;
+  readonly transcriptionHintSent?: boolean;
+};
