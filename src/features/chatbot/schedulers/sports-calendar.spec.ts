@@ -91,6 +91,7 @@ describe('sportsCalendar()', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   it('should create a provider-backed calendar event without invoking AI', async () => {
@@ -144,6 +145,9 @@ describe('sportsCalendar()', () => {
   });
 
   it('should send a match cards image before the summary when matches are selected', async () => {
+    // The cards are drawn without logos, so the test doesn't depend on the logo CDN's speed.
+    const fetchMock = vi.fn().mockRejectedValue(new Error('offline'));
+    vi.stubGlobal('fetch', fetchMock);
     vi.mocked(getUpcomingMatches).mockResolvedValue([createMatch()]);
 
     await sportsCalendar(bot, chatbotService);
@@ -152,6 +156,7 @@ describe('sportsCalendar()', () => {
     expect(fileName).toEqual('sports-calendar.png');
     expect(sendText).toBe(sendShortenedMessage);
     expect(typeof image === 'function' ? await image() : image).toBeInstanceOf(Buffer);
+    expect(fetchMock).toHaveBeenCalled();
     expect(sendShortenedMessage).toHaveBeenCalledWith(bot, expect.any(Number), expect.stringContaining('Real Madrid vs Opponent'));
   });
 
