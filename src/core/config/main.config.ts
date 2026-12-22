@@ -1,4 +1,5 @@
 import { env } from 'node:process';
+import { z } from 'zod';
 
 export const isProd = env.IS_PROD === 'true';
 
@@ -7,6 +8,14 @@ export const MMPS_BASE_URL = env.MMPS_BASE_URL || 'https://mmps-a9baabab2459.her
 export const MY_USER_ID = Number(env.MY_USER_ID);
 export const WIFE_USER_ID = Number(env.WIFE_USER_ID);
 export const MY_USER_NAME = env.MY_USER_NAME;
+
+// Read on use, not at import: .env is loaded after this module is evaluated. Errors never include the value.
+export function getMyEmail(): string {
+  const email = env.MY_EMAIL?.trim();
+  if (!email) throw new Error('MY_EMAIL is not configured');
+  if (!z.string().email().safeParse(email).success) throw new Error('MY_EMAIL is not a valid email address');
+  return email;
+}
 
 export const DEFAULT_TIMEZONE = 'Asia/Jerusalem';
 

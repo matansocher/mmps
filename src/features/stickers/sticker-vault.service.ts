@@ -21,10 +21,7 @@ import {
   NEW_STICKER_TEMPLATE_LANGUAGE,
   NEW_STICKER_TEMPLATE_NAME,
   PUBLISH_DELIVERY_TRACKING_MS,
-  PUBLISH_EXCLUDED_PHONES,
   PUBLISH_SEND_DELAY_MS,
-  SEARCHER_NAMES,
-  STATS_HIDDEN_SEARCHERS,
   STICKER_MEDIA_REUSE_MS,
   STICKER_PAGE_SIZE,
   STICKER_RATE_LIMIT_BACKOFF_MS,
@@ -57,6 +54,7 @@ import {
 } from './mongo';
 import type { CreateSearchEventData } from './mongo';
 import { fitStickerToLimit, getStickerByteLimit } from './sticker-image';
+import { getStickersConfig } from './stickers.config';
 import { createStepTimer, formatStatsMessage, normalizePhone, parseTagEdits, tokenize } from './stickers.utils';
 import type { StepTimer, TagEdits } from './stickers.utils';
 import type { StickerSummary } from './types';
@@ -160,7 +158,7 @@ async function handleSticker({ from, id, mediaId, animated }: IncomingStickerMes
   const sizeNote = fitted === data ? `${data.length} bytes` : `${data.length} → ${fitted.length} bytes`;
   logger.log(`Saved sticker ${sha256.slice(0, 12)} for ${from} (${sizeNote}, animated=${animated})`);
   const savedText = `נשמר ✅\n${ADD_WORDS_HINT}`;
-  if (!getPublishRecipients(from).length) {
+  if (!canPublish(from)) {
     await timer.time('reply', () => sendWhatsAppMessage(from, savedText));
     return;
   }
@@ -168,13 +166,24 @@ async function handleSticker({ from, id, mediaId, animated }: IncomingStickerMes
 }
 
 function getPublishRecipients(uploader: string): string[] {
-  if (PUBLISH_EXCLUDED_PHONES.includes(uploader)) return [];
-  return Object.keys(SEARCHER_NAMES).filter((phone) => phone !== uploader && !PUBLISH_EXCLUDED_PHONES.includes(phone));
+  const { contacts, ownerPhone } = getStickersConfig();
+  if (uploader === ownerPhone) return [];
+  return Object.keys(contacts).filter((phone) => phone !== uploader && phone !== ownerPhone);
+}
+
+// A bad config is logged at boot. Saving still works without it, only the publish button is left out.
+function canPublish(uploader: string): boolean {
+  try {
+    return getPublishRecipients(uploader).length > 0;
+  } catch {
+    return false;
+  }
 }
 
 async function sendStats(to: string, timer: StepTimer): Promise<void> {
+  const { ownerPhone } = getStickersConfig();
   const [topTags, topWords, searchers] = await timer.time('stats', () => Promise.all([getTopStickerTags(STATS_TOP_TAGS_LIMIT), getTopSearchWords(STATS_TOP_WORDS_LIMIT), getTopSearchers()]));
-  const topSearchers = searchers.filter(({ value }) => !STATS_HIDDEN_SEARCHERS.includes(normalizePhone(value)));
+  const topSearchers = searchers.filter(({ value }) => normalizePhone(value) !== ownerPhone);
   await timer.time('reply', () => sendWhatsAppMessage(to, formatStatsMessage({ topTags, topWords, topSearchers })));
 }
 
@@ -261,6 +270,8 @@ async function handleButton({ from, id, senderName, buttonId }: IncomingButtonRe
 
 // Only the owner can publish, and only once, so a double tap doesn't spam everyone.
 async function publishSticker(from: string, senderName: string | undefined, confirmationId: string | undefined, stickerId: ObjectId, timer: StepTimer): Promise<void> {
+  // Before the claim, so a bad config doesn't use up the only publish.
+  const recipients = getPublishRecipients(from);
   const claimed = await timer.time('claimPublish', () => claimStickerPublish(stickerId, from));
   if (!claimed) {
     await timer.time('reply', () => sendWhatsAppMessage(from, ALREADY_PUBLISHED_MESSAGE));
@@ -268,7 +279,6 @@ async function publishSticker(from: string, senderName: string | undefined, conf
   }
   // Template params can't contain newlines/tabs or runs of spaces.
   const uploaderName = senderName?.replace(/\s+/g, ' ').trim() || UNKNOWN_UPLOADER_NAME;
-  const recipients = getPublishRecipients(from);
   let failures = 0;
   for (const [index, to] of recipients.entries()) {
     if (index > 0) await timer.time('delay', () => sleep(PUBLISH_SEND_DELAY_MS));

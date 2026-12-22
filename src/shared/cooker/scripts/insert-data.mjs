@@ -12,6 +12,8 @@ const recipes = JSON.parse(fs.readFileSync(path.join(__dirname, './data.json'), 
 
 async function main() {
   config({ path: join(cwd(), '.env.serve') });
+  const chatId = Number(env.MY_USER_ID);
+  if (!Number.isSafeInteger(chatId) || chatId <= 0) throw new Error('MY_USER_ID is missing or not a valid Telegram user id');
   const client = new MongoClient(env.MONGO_DB_URL);
 
   try {
@@ -24,7 +26,7 @@ async function main() {
         const { title, ingredients, instructions, tags, link, emoji } = recipe;
         const newRecipe = {
           _id: new ObjectId(),
-          chatId: 862305226,
+          chatId,
           title,
           ingredients,
           instructions,

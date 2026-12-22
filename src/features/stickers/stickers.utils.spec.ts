@@ -64,6 +64,13 @@ describe('createStepTimer()', () => {
 });
 
 describe('formatStatsMessage()', () => {
+  beforeEach(() => {
+    vi.stubEnv('STICKERS_CONTACTS', '{"972500000009":"אלון","972500000002":"נועם"}');
+    vi.stubEnv('STICKERS_OWNER_PHONE', '972500000009');
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
   it('should number each section', () => {
     const message = formatStatsMessage({
       topTags: [{ value: 'cat', count: 3 }],
@@ -71,22 +78,29 @@ describe('formatStatsMessage()', () => {
         { value: 'dog', count: 2 },
         { value: 'cat', count: 1 },
       ],
-      topSearchers: [{ value: '972545429402', count: 5 }],
+      topSearchers: [{ value: '972500000009', count: 5 }],
     });
     expect(message).toEqual(
-      ['📊 *סטטיסטיקות*', '🏷️ *מילות החיפוש הנפוצות בסטיקרים*\n1. cat (3)', '🔎 *המילים שחיפשו הכי הרבה*\n1. dog (2)\n2. cat (1)', '🏆 *המחפשים המובילים*\n1. מתן — 5 חיפושים'].join('\n\n'),
+      ['📊 *סטטיסטיקות*', '🏷️ *מילות החיפוש הנפוצות בסטיקרים*\n1. cat (3)', '🔎 *המילים שחיפשו הכי הרבה*\n1. dog (2)\n2. cat (1)', '🏆 *המחפשים המובילים*\n1. אלון — 5 חיפושים'].join('\n\n'),
     );
   });
 });
 
 describe('getSearcherName()', () => {
+  beforeEach(() => {
+    vi.stubEnv('STICKERS_CONTACTS', '{"972500000009":"אלון","972500000002":"נועם"}');
+    vi.stubEnv('STICKERS_OWNER_PHONE', '972500000009');
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
   test.each([
-    { phone: '972545429402', expected: 'מתן' },
-    { phone: '+972545429402', expected: 'מתן' },
-    { phone: '+972 54-542-9402', expected: 'מתן' },
-    { phone: '972509404893', expected: 'שרון' },
-    { phone: '972501231234', expected: '972501231234' },
-    { phone: '+972501231234', expected: '+972501231234' },
+    { phone: '972500000009', expected: 'אלון' },
+    { phone: '+972500000009', expected: 'אלון' },
+    { phone: '+972 50-000-0009', expected: 'אלון' },
+    { phone: '972500000002', expected: 'נועם' },
+    { phone: '972500000034', expected: '972500000034' },
+    { phone: '+972500000034', expected: '+972500000034' },
   ])('should return $expected when phone is $phone', ({ phone, expected }) => {
     expect(getSearcherName(phone)).toEqual(expected);
   });
