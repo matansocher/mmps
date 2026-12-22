@@ -12,7 +12,7 @@ const MAX_DESCRIPTION_LENGTH = 400;
 
 const schema = z.object({
   action: z.enum(['search', 'details']).describe('search: find games matching a (possibly misspelled) name. details: get the full score card of one game.'),
-  gameName: z.string().optional().describe('The game name as the user wrote it, typos are fine. Required for search. For details, used when no slug or igdbId is given.'),
+  gameName: z.string().optional().describe('An actual video game title from the conversation, typos included. Never use a generic reference as a title. Required for search. For details, used when no slug or igdbId is given.'),
   slug: z.string().optional().describe('The Metacritic slug of the game, returned by search when source is metacritic. Preferred for details.'),
   igdbId: z.number().optional().describe('The IGDB id of the game, returned by search when source is igdb (the fallback). Use it for details on fallback results.'),
 });
@@ -142,14 +142,15 @@ async function runner({ action, gameName, slug, igdbId }: z.infer<typeof schema>
 
 export const gameScoresTool = tool(runner, {
   name: 'game_scores',
-  description: `Look up how good a video game is: its Metacritic score (metascore, critics 0-100), user score (0-10), and details like platforms, release date, genres, developer and a short description. Data comes from Metacritic, with IGDB as a fallback when Metacritic is unavailable or finds nothing.
+  description: `Only for a named video game. If the conversation gives no title, ask "Which game?" without calling this tool. References like "that game" and "the game" are not titles.
+Look up its Metacritic score (metascore, critics 0-100), user score (0-10), and details like platforms, release date, genres, developer and a short description. Data comes from Metacritic, with IGDB as a fallback when Metacritic is unavailable or finds nothing.
 
 Actions:
 - search: Find games by name. The search is fuzzy, so pass the name exactly as the user wrote it, typos included. Returns up to 5 matches with their slug (Metacritic) or igdbId (IGDB fallback).
 - details: Get the full score card of one game, by slug (preferred), igdbId (for IGDB results) or gameName (uses the top match).
 
 Call order:
-1. Always run search first with the user's game name.
+1. Search first with the user's game name.
 2. If one result clearly matches what the user asked for, call details with its slug (or igdbId) and answer.
 3. If the name is ambiguous or misspelled and several results could fit, do NOT pick one silently. List the matches (title, year, metascore) and ask the user which game they meant.
 4. If there are no results, say so and suggest checking the spelling.

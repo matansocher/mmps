@@ -32,7 +32,7 @@ export const contactsTool = tool(runner, {
   description: `Manage a personal friends list and get random contact suggestions.
 
 Actions:
-- suggest: Randomly pick 5 friends from the list to suggest calling or reaching out to
+- suggest: Pick 5 random friends only when asked to choose whom to contact. Never suggest alternatives when the user already mentions someone or is just thinking aloud.
 - list: Return the full friends list with names and IDs
 - add: Add a new person to the friends list by name
 - remove: Remove a person from the friends list by their exact full name
