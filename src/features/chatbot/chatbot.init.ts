@@ -1,4 +1,3 @@
-import type { Express } from 'express';
 import { env } from 'node:process';
 import { MY_USER_ID } from '@core/config';
 import { createMongoConnection } from '@core/mongo';
@@ -10,7 +9,6 @@ import { warmLightRailTimetable } from '@services/light-rail';
 import { provideTelegramBot } from '@services/telegram';
 import type { WhatsAppDigestMessage } from '@services/whatsapp';
 import { ensureUsageIndexes, USAGE_DB_NAME } from '@shared/ai';
-import { registerCalendarEventsRoutes } from '@shared/calendar-events';
 import { DB_NAME as COACH_DB_NAME } from '@shared/coach';
 import { ensureFlightTrafficIndexes } from '@shared/flight-traffic';
 import { ensureMemoryIndexes } from '@shared/memories';
@@ -42,7 +40,7 @@ export async function stopChatbotJobs(): Promise<void> {
   await jobWorker?.stop();
 }
 
-export async function initChatbot(app: Express): Promise<void> {
+export async function initChatbot(): Promise<void> {
   const mongoDbNames = [COACH_DB_NAME, WOLT_DB_NAME, WORLDLY_DB_NAME, USAGE_DB_NAME, JOBS_DB_NAME];
   await Promise.all([...mongoDbNames.map(async (mongoDbName) => createMongoConnection(mongoDbName))]);
 
@@ -81,8 +79,6 @@ export async function initChatbot(app: Express): Promise<void> {
 
   jobWorker = createChatbotJobWorker(bot, chatbotService);
   jobWorker.start();
-
-  registerCalendarEventsRoutes(app);
 
   initOctokit();
   warmLightRailTimetable();

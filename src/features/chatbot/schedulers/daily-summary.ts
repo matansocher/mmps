@@ -2,13 +2,13 @@ import { addDays, format } from 'date-fns';
 import { toZonedTime } from 'date-fns-tz';
 import type { Bot } from 'grammy';
 import { DEFAULT_TIMEZONE, MY_USER_ID } from '@core/config';
-import { getErrorMessage, Logger } from '@core/utils';
+import { getErrorMessage, getStartOfDay, Logger } from '@core/utils';
+import { getEventsForDate } from '@services/google-calendar';
+import type { CalendarEvent } from '@services/google-calendar';
 import { sendImageThenText } from '@services/telegram';
 import { getTomorrowHourlyForecast } from '@services/weather';
 import type { HourlyWeather } from '@services/weather';
 import { generateAgendaImage } from '@shared/agenda-image';
-import { getTomorrowEvents } from '@shared/calendar-events';
-import type { CalendarEvent } from '@shared/calendar-events';
 import { getPendingRemindersDueOnOrBefore } from '@shared/reminders';
 import type { Reminder } from '@shared/reminders';
 import { CHATBOT_CONFIG } from '../chatbot.config';
@@ -88,7 +88,7 @@ export async function dailySummary(bot: Bot, chatbotService: ChatbotService): Pr
         logger.error(`Failed to fetch tomorrow's forecast: ${getErrorMessage(err)}`);
         return null;
       }),
-      getTomorrowEvents(),
+      getEventsForDate(getStartOfDay(new Date(), 1)),
       getPendingRemindersDueOnOrBefore(MY_USER_ID, new Date()).catch((err) => {
         logger.error(`Failed to fetch unfinished reminders: ${getErrorMessage(err)}`);
         return [] as Reminder[];

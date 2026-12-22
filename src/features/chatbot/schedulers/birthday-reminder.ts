@@ -1,15 +1,15 @@
 import type { Bot } from 'grammy';
 import { MY_USER_ID } from '@core/config';
 import { getErrorMessage, Logger } from '@core/utils';
+import { getEventsForDate } from '@services/google-calendar';
 import { sendShortenedMessage } from '@services/telegram';
-import { getTodayEvents } from '@shared/calendar-events';
 import type { ChatbotService } from '../chatbot.service';
 
 const logger = new Logger('chatbot:scheduler:birthday-reminder');
 
 export async function birthdayReminder(bot: Bot, chatbotService: Pick<ChatbotService, 'recordProactiveMessage'>): Promise<void> {
   try {
-    const events = await getTodayEvents();
+    const events = await getEventsForDate();
     const birthdays = events.filter((event) => event.start.date && event.summary.toLowerCase().includes('birthday'));
 
     if (!birthdays.length) {

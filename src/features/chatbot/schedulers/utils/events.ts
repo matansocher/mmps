@@ -1,7 +1,7 @@
 import { format } from 'date-fns';
 import { toZonedTime } from 'date-fns-tz';
 import { DEFAULT_TIMEZONE } from '@core/config';
-import { type CalendarEvent } from '@shared/calendar-events';
+import { type CalendarEvent } from '@services/google-calendar';
 
 export function formatEventTime({ start, end }: CalendarEvent): string {
   if (start.dateTime && end.dateTime) {

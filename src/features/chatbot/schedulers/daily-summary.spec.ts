@@ -1,11 +1,11 @@
 import type { Bot } from 'grammy';
 import { ObjectId } from 'mongodb';
+import { getEventsForDate } from '@services/google-calendar';
+import type { CalendarEvent } from '@services/google-calendar';
 import { sendImageThenText, sendRichMessage } from '@services/telegram';
 import { getTomorrowHourlyForecast } from '@services/weather';
 import type { HourlyWeather, TomorrowForecast } from '@services/weather';
 import { generateAgendaImage } from '@shared/agenda-image';
-import { getTomorrowEvents } from '@shared/calendar-events';
-import type { CalendarEvent } from '@shared/calendar-events';
 import { getPendingRemindersDueOnOrBefore } from '@shared/reminders';
 import type { Reminder } from '@shared/reminders';
 import type { ChatbotService } from '../chatbot.service';
@@ -25,7 +25,7 @@ vi.mock('@services/telegram', () => {
 });
 vi.mock('@shared/agenda-image', () => ({ generateAgendaImage: vi.fn(() => Buffer.from('png')) }));
 vi.mock('@services/weather', () => ({ getTomorrowHourlyForecast: vi.fn() }));
-vi.mock('@shared/calendar-events', () => ({ getTomorrowEvents: vi.fn() }));
+vi.mock('@services/google-calendar', () => ({ getEventsForDate: vi.fn() }));
 vi.mock('@shared/reminders', () => ({ getPendingRemindersDueOnOrBefore: vi.fn() }));
 
 const bot = { api: { sendMessage: vi.fn() } } as unknown as Bot;
@@ -56,14 +56,11 @@ function createForecast(): TomorrowForecast {
 
 function createEvent(summary: string, location?: string): CalendarEvent {
   return {
-    _id: undefined as never,
-    googleEventId: summary,
+    id: summary,
     summary,
     location,
     start: { dateTime: '2026-08-16T09:00:00+03:00' },
     end: { dateTime: '2026-08-16T10:00:00+03:00' },
-    createdAt: new Date(),
-    updatedAt: new Date(),
   };
 }
 
@@ -94,17 +91,17 @@ describe('dailySummary()', () => {
 
   it('should fetch weather and calendar in parallel', async () => {
     vi.mocked(getTomorrowHourlyForecast).mockResolvedValue(createForecast());
-    vi.mocked(getTomorrowEvents).mockResolvedValue([]);
+    vi.mocked(getEventsForDate).mockResolvedValue([]);
 
     await dailySummary(bot, chatbotService);
 
     expect(getTomorrowHourlyForecast).toHaveBeenCalledTimes(1);
-    expect(getTomorrowEvents).toHaveBeenCalledTimes(1);
+    expect(getEventsForDate).toHaveBeenCalledTimes(1);
   });
 
   it('should render the weather section as a table in the text message', async () => {
     vi.mocked(getTomorrowHourlyForecast).mockResolvedValue(createForecast());
-    vi.mocked(getTomorrowEvents).mockResolvedValue([createEvent('Standup')]);
+    vi.mocked(getEventsForDate).mockResolvedValue([createEvent('Standup')]);
 
     await dailySummary(bot, chatbotService);
 
@@ -116,7 +113,7 @@ describe('dailySummary()', () => {
 
   it('should send the weather section first in the text message', async () => {
     vi.mocked(getTomorrowHourlyForecast).mockResolvedValue(createForecast());
-    vi.mocked(getTomorrowEvents).mockResolvedValue([createEvent('Standup')]);
+    vi.mocked(getEventsForDate).mockResolvedValue([createEvent('Standup')]);
 
     await dailySummary(bot, chatbotService);
 
@@ -125,7 +122,7 @@ describe('dailySummary()', () => {
 
   it('should render the calendar section as a table', async () => {
     vi.mocked(getTomorrowHourlyForecast).mockResolvedValue(createForecast());
-    vi.mocked(getTomorrowEvents).mockResolvedValue([createEvent('Dentist', 'Weizmann 12')]);
+    vi.mocked(getEventsForDate).mockResolvedValue([createEvent('Dentist', 'Weizmann 12')]);
 
     await dailySummary(bot, chatbotService);
 
@@ -136,7 +133,7 @@ describe('dailySummary()', () => {
 
   it('should list a birthday once, in its own section and not in the calendar table', async () => {
     vi.mocked(getTomorrowHourlyForecast).mockResolvedValue(createForecast());
-    vi.mocked(getTomorrowEvents).mockResolvedValue([createEvent('Standup'), createEvent('Dana birthday')]);
+    vi.mocked(getEventsForDate).mockResolvedValue([createEvent('Standup'), createEvent('Dana birthday')]);
 
     await dailySummary(bot, chatbotService);
 
@@ -148,7 +145,7 @@ describe('dailySummary()', () => {
 
   it('should omit the birthdays section when there are none', async () => {
     vi.mocked(getTomorrowHourlyForecast).mockResolvedValue(createForecast());
-    vi.mocked(getTomorrowEvents).mockResolvedValue([createEvent('Standup')]);
+    vi.mocked(getEventsForDate).mockResolvedValue([createEvent('Standup')]);
 
     await dailySummary(bot, chatbotService);
 
@@ -157,7 +154,7 @@ describe('dailySummary()', () => {
 
   it('should not include a greeting or closing line', async () => {
     vi.mocked(getTomorrowHourlyForecast).mockResolvedValue(createForecast());
-    vi.mocked(getTomorrowEvents).mockResolvedValue([createEvent('Standup')]);
+    vi.mocked(getEventsForDate).mockResolvedValue([createEvent('Standup')]);
 
     await dailySummary(bot, chatbotService);
 
@@ -168,7 +165,7 @@ describe('dailySummary()', () => {
 
   it('should separate every section heading from its table with a blank line', async () => {
     vi.mocked(getTomorrowHourlyForecast).mockResolvedValue(createForecast());
-    vi.mocked(getTomorrowEvents).mockResolvedValue([createEvent('Standup'), createEvent('Dana birthday')]);
+    vi.mocked(getEventsForDate).mockResolvedValue([createEvent('Standup'), createEvent('Dana birthday')]);
 
     await dailySummary(bot, chatbotService);
 
@@ -179,7 +176,7 @@ describe('dailySummary()', () => {
 
   it('should render the weather table with all four summary hours', async () => {
     vi.mocked(getTomorrowHourlyForecast).mockResolvedValue(createForecast());
-    vi.mocked(getTomorrowEvents).mockResolvedValue([]);
+    vi.mocked(getEventsForDate).mockResolvedValue([]);
 
     await dailySummary(bot, chatbotService);
 
@@ -193,7 +190,7 @@ describe('dailySummary()', () => {
 
   it('should show the weather as not available when there is no forecast', async () => {
     vi.mocked(getTomorrowHourlyForecast).mockResolvedValue({ ...createForecast(), hourly: [] });
-    vi.mocked(getTomorrowEvents).mockResolvedValue([]);
+    vi.mocked(getEventsForDate).mockResolvedValue([]);
 
     await dailySummary(bot, chatbotService);
 
@@ -202,7 +199,7 @@ describe('dailySummary()', () => {
 
   it('should keep a multi-line event location on a single table row', async () => {
     vi.mocked(getTomorrowHourlyForecast).mockResolvedValue(createForecast());
-    vi.mocked(getTomorrowEvents).mockResolvedValue([createEvent('Yoman', 'Zoom\nmeeting\n  id 123')]);
+    vi.mocked(getEventsForDate).mockResolvedValue([createEvent('Yoman', 'Zoom\nmeeting\n  id 123')]);
 
     await dailySummary(bot, chatbotService);
 
@@ -211,7 +208,7 @@ describe('dailySummary()', () => {
 
   it('should escape pipes coming from calendar text', async () => {
     vi.mocked(getTomorrowHourlyForecast).mockResolvedValue(createForecast());
-    vi.mocked(getTomorrowEvents).mockResolvedValue([createEvent('BI weekly | backlog', 'Room | 2')]);
+    vi.mocked(getEventsForDate).mockResolvedValue([createEvent('BI weekly | backlog', 'Room | 2')]);
 
     await dailySummary(bot, chatbotService);
 
@@ -220,7 +217,7 @@ describe('dailySummary()', () => {
 
   it('should still send a summary when the forecast fails', async () => {
     vi.mocked(getTomorrowHourlyForecast).mockRejectedValue(new Error('weather down'));
-    vi.mocked(getTomorrowEvents).mockResolvedValue([createEvent('Standup')]);
+    vi.mocked(getEventsForDate).mockResolvedValue([createEvent('Standup')]);
 
     await dailySummary(bot, chatbotService);
 
@@ -230,7 +227,7 @@ describe('dailySummary()', () => {
 
   it('should render unfinished reminders as a table', async () => {
     vi.mocked(getTomorrowHourlyForecast).mockResolvedValue(createForecast());
-    vi.mocked(getTomorrowEvents).mockResolvedValue([]);
+    vi.mocked(getEventsForDate).mockResolvedValue([]);
     vi.mocked(getPendingRemindersDueOnOrBefore).mockResolvedValue([createReminder('Call plumber', '2026-08-16T09:00:00+03:00')]);
 
     await dailySummary(bot, chatbotService);
@@ -242,7 +239,7 @@ describe('dailySummary()', () => {
 
   it('should not attach an inline keyboard even when there are reminders', async () => {
     vi.mocked(getTomorrowHourlyForecast).mockResolvedValue(createForecast());
-    vi.mocked(getTomorrowEvents).mockResolvedValue([]);
+    vi.mocked(getEventsForDate).mockResolvedValue([]);
     vi.mocked(getPendingRemindersDueOnOrBefore).mockResolvedValue([createReminder('Call plumber', '2026-08-16T09:00:00+03:00')]);
 
     await dailySummary(bot, chatbotService);
@@ -252,7 +249,7 @@ describe('dailySummary()', () => {
 
   it('should not attach an inline keyboard when there are no reminders', async () => {
     vi.mocked(getTomorrowHourlyForecast).mockResolvedValue(createForecast());
-    vi.mocked(getTomorrowEvents).mockResolvedValue([]);
+    vi.mocked(getEventsForDate).mockResolvedValue([]);
     vi.mocked(getPendingRemindersDueOnOrBefore).mockResolvedValue([]);
 
     await dailySummary(bot, chatbotService);
@@ -262,7 +259,7 @@ describe('dailySummary()', () => {
 
   it('should omit the reminders section when there are none', async () => {
     vi.mocked(getTomorrowHourlyForecast).mockResolvedValue(createForecast());
-    vi.mocked(getTomorrowEvents).mockResolvedValue([]);
+    vi.mocked(getEventsForDate).mockResolvedValue([]);
     vi.mocked(getPendingRemindersDueOnOrBefore).mockResolvedValue([]);
 
     await dailySummary(bot, chatbotService);
@@ -272,7 +269,7 @@ describe('dailySummary()', () => {
 
   it('should escape pipes coming from reminder text', async () => {
     vi.mocked(getTomorrowHourlyForecast).mockResolvedValue(createForecast());
-    vi.mocked(getTomorrowEvents).mockResolvedValue([]);
+    vi.mocked(getEventsForDate).mockResolvedValue([]);
     vi.mocked(getPendingRemindersDueOnOrBefore).mockResolvedValue([createReminder('Buy milk | eggs', '2026-08-16T09:00:00+03:00')]);
 
     await dailySummary(bot, chatbotService);
@@ -282,7 +279,7 @@ describe('dailySummary()', () => {
 
   it('should still send a summary when fetching reminders fails', async () => {
     vi.mocked(getTomorrowHourlyForecast).mockResolvedValue(createForecast());
-    vi.mocked(getTomorrowEvents).mockResolvedValue([createEvent('Standup')]);
+    vi.mocked(getEventsForDate).mockResolvedValue([createEvent('Standup')]);
     vi.mocked(getPendingRemindersDueOnOrBefore).mockRejectedValue(new Error('mongo down'));
 
     await dailySummary(bot, chatbotService);
@@ -296,10 +293,12 @@ describe('dailySummary()', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-08-15T20:00:00Z'));
     vi.mocked(getTomorrowHourlyForecast).mockResolvedValue(createForecast());
-    vi.mocked(getTomorrowEvents).mockResolvedValue([createEvent('Dentist', 'Weizmann 12'), createEvent('Dana birthday')]);
+    vi.mocked(getEventsForDate).mockResolvedValue([createEvent('Dentist', 'Weizmann 12'), createEvent('Dana birthday')]);
 
     await dailySummary(bot, chatbotService);
     vi.useRealTimers();
+
+    expect(getEventsForDate).toHaveBeenCalledWith(new Date('2026-08-15T21:00:00Z'));
 
     expect(sendImageThenText).toHaveBeenCalledWith(bot, expect.any(Number), expect.objectContaining({ fileName: 'daily-agenda.png', text: lastSentMessage() }));
     expect(generateAgendaImage).toHaveBeenCalledWith(
@@ -313,7 +312,7 @@ describe('dailySummary()', () => {
 
   it('should not build an agenda image when nothing is scheduled', async () => {
     vi.mocked(getTomorrowHourlyForecast).mockResolvedValue(createForecast());
-    vi.mocked(getTomorrowEvents).mockResolvedValue([]);
+    vi.mocked(getEventsForDate).mockResolvedValue([]);
 
     await dailySummary(bot, chatbotService);
 
