@@ -100,7 +100,7 @@ async function main() {
     }
   };
 
-  await initBot(chatbotConfig, () => initChatbot(app));
+  await initBot(chatbotConfig, () => initChatbot());
   await initBot(chilliConfig, () => initChilli());
   await initBot(coachConfig, () => initCoach(app));
   await initBot(woltConfig, () => initWolt());

@@ -1,4 +1,3 @@
-import type { Express } from 'express';
 import { initChatbot } from './chatbot.init';
 
 const { callOrder, createChatbotCheckpointer, provideTelegramBot, controllerInit, schedulerInit, jobWorkerStart } = vi.hoisted(() => {
@@ -32,7 +31,6 @@ vi.mock('@core/queue', () => ({ ensureJobIndexes: vi.fn(), JOBS_DB_NAME: 'Jobs' 
 vi.mock('@services/github/utils', () => ({ initOctokit: vi.fn() }));
 vi.mock('@services/telegram', () => ({ provideTelegramBot }));
 vi.mock('@shared/ai', () => ({ ensureUsageIndexes: vi.fn(), USAGE_DB_NAME: 'Chatbot' }));
-vi.mock('@shared/calendar-events', () => ({ registerCalendarEventsRoutes: vi.fn() }));
 vi.mock('@shared/coach', () => ({ DB_NAME: 'Coach' }));
 vi.mock('@shared/flight-traffic', () => ({ ensureFlightTrafficIndexes: vi.fn() }));
 vi.mock('@shared/memories', () => ({ ensureMemoryIndexes: vi.fn() }));
@@ -63,7 +61,7 @@ vi.mock('./secretary', () => ({ ensureSecretaryMessageIndexes: vi.fn(), Secretar
 
 describe('initChatbot()', () => {
   it('should register handlers before telegram polling starts', async () => {
-    await expect(initChatbot({} as Express)).resolves.toBeUndefined();
+    await expect(initChatbot()).resolves.toBeUndefined();
 
     expect(callOrder).toEqual(['checkpointer', 'provideTelegramBot', 'controller.init']);
     expect(controllerInit).toHaveBeenCalledTimes(1);
