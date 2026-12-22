@@ -27,13 +27,14 @@ export const videoSummaryJob = defineJob({
   }),
 });
 
-// Confirms in a WhatsApp chat that transcription was stopped or turned back on there. Retried longer, since WhatsApp can take a few minutes to reconnect.
+// Confirms in a WhatsApp chat that transcription was stopped or turned back on there, or already was. Retried longer, since WhatsApp can take a few minutes to reconnect.
 export const whatsAppTranscriptionReplyJob = defineJob({
   type: 'whatsapp-transcription-reply',
   schema: z.object({
     chatId: z.string(),
     chatName: z.string(),
     stop: z.boolean(),
+    already: z.boolean().optional(), // nothing changed, the chat was already in the requested state
   }),
   maxAttempts: 6,
 });

@@ -21,6 +21,8 @@ const STOP_PHRASE = 'עצור תמלול';
 const RESUME_PHRASE = 'הפעל תמלול';
 const STOPPED_REPLY = `🔇 התמלול של הודעות קוליות כובה בשיחה הזו. כדי להפעיל אותו שוב, שלחו: ${RESUME_PHRASE}`;
 const RESUMED_REPLY = `🔊 התמלול של הודעות קוליות הופעל בשיחה הזו. כדי לעצור אותו, שלחו: ${STOP_PHRASE}`;
+const ALREADY_STOPPED_REPLY = `🔇 התמלול של הודעות קוליות כבר כבוי בשיחה הזו. כדי להפעיל אותו שוב, שלחו: ${RESUME_PHRASE}`;
+const ALREADY_ON_REPLY = `🔊 התמלול של הודעות קוליות כבר פועל בשיחה הזו. כדי לעצור אותו, שלחו: ${STOP_PHRASE}`;
 // Added to the first transcript in each chat only, so people learn they can stop it without seeing it every time.
 const STOP_HINT = `לא רוצים תמלול בשיחה הזו? שלחו: ${STOP_PHRASE}`;
 
@@ -57,6 +59,12 @@ export async function transcribeVoiceNote({ message, original, seconds, ephemera
   await sendLinkedMessage(chatId, `${TRANSCRIPTION_HEADER}\n${transcript}${hint}`, { ephemeralExpiration, replyTo: original });
 }
 
+// Only in chats already using transcription, so the phrases still get no reply in other chats.
+async function isAlreadyInState(chatId: string, stop: boolean): Promise<boolean> {
+  const contact = await getWhatsAppContact(chatId);
+  return Boolean(stop ? contact?.transcriptionStoppedInChat : contact?.transcribeVoice);
+}
+
 // Switches transcription right away. The confirmation in the chat goes through the queue, so it's retried while WhatsApp is disconnected.
 export async function handleTranscriptionCommand(message: WhatsAppDigestMessage, notifyOwner: NotifyOwner): Promise<void> {
   const command = toCommand(message.text);
@@ -64,14 +72,20 @@ export async function handleTranscriptionCommand(message: WhatsAppDigestMessage,
   const chatId = message.contactId ?? message.chatId;
   const stop = command === STOP_PHRASE;
   const changed = stop ? await stopWhatsAppVoiceTranscriptionFromChat(chatId) : await resumeWhatsAppVoiceTranscriptionFromChat(chatId, message.fromOwner);
-  if (!changed) return;
-  await enqueueJob(whatsAppTranscriptionReplyJob, { chatId, chatName: message.chatName, stop }, { dedupeKey: `whatsapp-transcription-reply:${message.messageId}` });
-  if (!message.fromOwner) await notifyOwner(`${message.sender} turned voice transcription ${stop ? 'off' : 'back on'} in the WhatsApp chat "${message.chatName}".`);
+  const already = !changed && (await isAlreadyInState(chatId, stop));
+  if (!changed && !already) return;
+  await enqueueJob(whatsAppTranscriptionReplyJob, { chatId, chatName: message.chatName, stop, already }, { dedupeKey: `whatsapp-transcription-reply:${message.messageId}` });
+  if (!message.fromOwner && changed) await notifyOwner(`${message.sender} turned voice transcription ${stop ? 'off' : 'back on'} in the WhatsApp chat "${message.chatName}".`);
+}
+
+function replyFor(stop: boolean, already = false): string {
+  if (stop) return already ? ALREADY_STOPPED_REPLY : STOPPED_REPLY;
+  return already ? ALREADY_ON_REPLY : RESUMED_REPLY;
 }
 
 export function createTranscriptionReplyHandler(notifyOwner: NotifyOwner): JobHandler<TranscriptionReplyPayload> {
   return {
-    run: ({ chatId, stop }) => sendLinkedMessage(chatId, stop ? STOPPED_REPLY : RESUMED_REPLY),
+    run: ({ chatId, stop, already }) => sendLinkedMessage(chatId, replyFor(stop, already)),
     onDead: ({ chatName, stop }) => notifyOwner(`Voice transcription is ${stop ? 'off' : 'back on'} in the WhatsApp chat "${chatName}", but I couldn't confirm it in the chat.`),
   };
 }

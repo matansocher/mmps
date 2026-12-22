@@ -85,7 +85,7 @@ describe('handleTranscriptionCommand()', () => {
   it.each(['עצור תמלול', '  עצור   תמלול!! '])('should stop transcription, queue the confirmation and tell the owner for %j', async (text) => {
     await handleTranscriptionCommand(message({ text }), notifyOwner);
     expect(stopWhatsAppVoiceTranscriptionFromChat).toHaveBeenCalledExactlyOnceWith(PHONE);
-    expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(whatsAppTranscriptionReplyJob, { chatId: PHONE, chatName: 'Dana', stop: true }, { dedupeKey: 'whatsapp-transcription-reply:b' });
+    expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(whatsAppTranscriptionReplyJob, { chatId: PHONE, chatName: 'Dana', stop: true, already: false }, { dedupeKey: 'whatsapp-transcription-reply:b' });
     expect(sendLinkedMessage).not.toHaveBeenCalled();
     expect(notifyOwner).toHaveBeenCalledExactlyOnceWith('Dana turned voice transcription off in the WhatsApp chat "Dana".');
   });
@@ -93,14 +93,14 @@ describe('handleTranscriptionCommand()', () => {
   it('should turn transcription back on in a group by its chat id', async () => {
     await handleTranscriptionCommand(message({ chatId: '1@g.us', contactId: undefined, chatName: 'Family', text: 'הפעל תמלול' }), notifyOwner);
     expect(resumeWhatsAppVoiceTranscriptionFromChat).toHaveBeenCalledExactlyOnceWith('1@g.us', false);
-    expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(whatsAppTranscriptionReplyJob, { chatId: '1@g.us', chatName: 'Family', stop: false }, expect.anything());
+    expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(whatsAppTranscriptionReplyJob, { chatId: '1@g.us', chatName: 'Family', stop: false, already: false }, expect.anything());
     expect(notifyOwner).toHaveBeenCalledExactlyOnceWith('Dana turned voice transcription back on in the WhatsApp chat "Family".');
   });
 
   it('should let the owner turn transcription on in a chat where it was never on', async () => {
     await handleTranscriptionCommand(message({ fromOwner: true, sender: 'Me', text: 'הפעל תמלול' }), notifyOwner);
     expect(resumeWhatsAppVoiceTranscriptionFromChat).toHaveBeenCalledExactlyOnceWith(PHONE, true);
-    expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(whatsAppTranscriptionReplyJob, { chatId: PHONE, chatName: 'Dana', stop: false }, expect.anything());
+    expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(whatsAppTranscriptionReplyJob, { chatId: PHONE, chatName: 'Dana', stop: false, already: false }, expect.anything());
     expect(notifyOwner).not.toHaveBeenCalled();
   });
 
@@ -119,9 +119,27 @@ describe('handleTranscriptionCommand()', () => {
     expect(enqueueJob).not.toHaveBeenCalled();
   });
 
-  it('should stay silent when nothing changed', async () => {
+  it.each([
+    { text: 'עצור תמלול', stop: true, state: { transcriptionStoppedInChat: true } },
+    { text: 'הפעל תמלול', stop: false, state: { transcribeVoice: true } },
+  ])('should reply that the chat already is that way for $text, without telling the owner', async ({ text, stop, state }) => {
+    vi.mocked(stopWhatsAppVoiceTranscriptionFromChat).mockResolvedValue(false);
     vi.mocked(resumeWhatsAppVoiceTranscriptionFromChat).mockResolvedValue(false);
-    await handleTranscriptionCommand(message({ text: 'הפעל תמלול' }), notifyOwner);
+    vi.mocked(getWhatsAppContact).mockResolvedValue({ ...contact, ...state });
+    await handleTranscriptionCommand(message({ text }), notifyOwner);
+    expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(whatsAppTranscriptionReplyJob, { chatId: PHONE, chatName: 'Dana', stop, already: true }, expect.anything());
+    expect(notifyOwner).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: 'stop where it was never on', text: 'עצור תמלול', found: contact },
+    { name: 'resume where it was never on', text: 'הפעל תמלול', found: contact },
+    { name: 'stop in an unknown chat', text: 'עצור תמלול', found: null },
+  ])('should stay silent on $name', async ({ text, found }) => {
+    vi.mocked(stopWhatsAppVoiceTranscriptionFromChat).mockResolvedValue(false);
+    vi.mocked(resumeWhatsAppVoiceTranscriptionFromChat).mockResolvedValue(false);
+    vi.mocked(getWhatsAppContact).mockResolvedValue(found);
+    await handleTranscriptionCommand(message({ text }), notifyOwner);
     expect(enqueueJob).not.toHaveBeenCalled();
     expect(notifyOwner).not.toHaveBeenCalled();
   });
@@ -137,10 +155,12 @@ describe('createTranscriptionReplyHandler()', () => {
   });
 
   it.each([
-    { stop: true, reply: 'כובה' },
-    { stop: false, reply: 'הופעל בשיחה' },
-  ])('should confirm in the chat when stop is $stop', async ({ stop, reply }) => {
-    await handler.run({ chatId: PHONE, chatName: 'Dana', stop }, job);
+    { stop: true, already: false, reply: 'כובה' },
+    { stop: false, already: false, reply: 'הופעל בשיחה' },
+    { stop: true, already: true, reply: 'כבר כבוי' },
+    { stop: false, already: true, reply: 'כבר פועל' },
+  ])('should confirm in the chat when stop is $stop and already is $already', async ({ stop, already, reply }) => {
+    await handler.run({ chatId: PHONE, chatName: 'Dana', stop, already }, job);
     expect(sendLinkedMessage).toHaveBeenCalledExactlyOnceWith(PHONE, expect.stringContaining(reply));
   });
 
