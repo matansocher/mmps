@@ -54,6 +54,12 @@ describe('buildQuestionBank()', () => {
     expect(bank.contexts).toEqual({ 'g:a': 'Body & more' });
   });
 
+  test('uses the pinned number when a question has data-q', () => {
+    const pinned = html.replace('<details class="qa"><summary>Second?', '<details class="qa" data-q="5"><summary>Second?');
+    const bank = buildQuestionBank([{ id: 'g:a', guide: 'system-design', title: 'A', html: pinned }]);
+    expect(bank.questions.map((q) => q.id)).toEqual(['g:a#q1', 'g:a#q5']);
+  });
+
   test('skips lessons without questions', () => {
     expect(buildQuestionBank([{ id: 'g:b', guide: 'system-design', title: 'B', html: '<p>none</p>' }])).toEqual({ questions: [], contexts: {} });
   });
