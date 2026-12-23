@@ -12,7 +12,8 @@ export type QuestionBank = {
   readonly contexts: Readonly<Record<string, string>>;
 };
 
-const QA_RE = /<details class="qa">\s*<summary>([\s\S]*?)<\/summary>\s*<div class="answer">([\s\S]*?)<\/div>\s*<\/details>/g;
+// data-q pins a question's number, so its saved stats survive when an earlier question in the lesson is removed.
+const QA_RE = /<details class="qa"(?: data-q="(\d+)")?>\s*<summary>([\s\S]*?)<\/summary>\s*<div class="answer">([\s\S]*?)<\/div>\s*<\/details>/g;
 const QA_HEADING_RE = /<h2>Interview Q&amp;A<\/h2>/;
 const LESSON_CONTEXT_MAX_CHARS = 5000;
 const DEFAULT_DIFFICULTY: PracticeDifficulty = 'medium';
@@ -46,14 +47,14 @@ export function buildQuestionBank(bites: readonly QuestionBankSourceBite[], diff
     const matches = [...bite.html.matchAll(QA_RE)];
     if (matches.length === 0) continue;
     matches.forEach((match, index) => {
-      const id = `${bite.id}#q${index + 1}`;
+      const id = `${bite.id}#q${match[1] ?? index + 1}`;
       questions.push({
         id,
         biteId: bite.id,
         guide: bite.guide,
         lessonTitle: bite.title,
-        question: plainText(match[1]),
-        referenceAnswer: plainText(match[2]),
+        question: plainText(match[2]),
+        referenceAnswer: plainText(match[3]),
         difficulty: difficulty[id] ?? DEFAULT_DIFFICULTY,
       });
     });
