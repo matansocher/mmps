@@ -1,4 +1,4 @@
-import { SEARCHER_NAMES } from './constants';
+import { getStickersConfig } from './stickers.config';
 import type { StatCount } from './types';
 
 // An emoji with its skin tones and variation selectors, joined by ZWJ into one sequence (👍🏽, 👨‍👩‍👧, ❤️‍🔥), or a flag (🇮🇱)
@@ -67,7 +67,7 @@ export function normalizePhone(phone: string): string {
 }
 
 export function getSearcherName(phone: string): string {
-  return SEARCHER_NAMES[normalizePhone(phone)] ?? phone;
+  return getStickersConfig().contacts[normalizePhone(phone)] ?? phone;
 }
 
 export type StickerStats = {

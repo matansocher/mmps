@@ -11,7 +11,7 @@ import {
   sendWhatsAppTypingIndicator,
   uploadWhatsAppMedia,
 } from '@services/whatsapp';
-import { PUBLISH_EXCLUDED_PHONES, PUBLISH_SEND_DELAY_MS, SEARCHER_NAMES, STICKER_PAGE_SIZE, STICKER_RATE_LIMIT_BACKOFF_MS, STICKER_SEND_DELAY_MS } from './constants';
+import { PUBLISH_SEND_DELAY_MS, STICKER_PAGE_SIZE, STICKER_RATE_LIMIT_BACKOFF_MS, STICKER_SEND_DELAY_MS } from './constants';
 import * as repo from './mongo';
 import { fitStickerToLimit } from './sticker-image';
 import { handleFailedStatus, handleIncomingMessage } from './sticker-vault.service';
@@ -80,6 +80,8 @@ vi.mock('./sticker-image', async (importOriginal) => ({
 }));
 
 const FROM = '972500000000';
+const OWNER = '972500000009';
+const CONTACTS = { [OWNER]: 'אלון', '972500000001': 'דנה', '972500000002': 'נועם', '972500000003': 'גיל' };
 const sticker = (overrides: Partial<StickerSummary> = {}): StickerSummary => ({
   _id: new ObjectId(),
   ownerPhone: FROM,
@@ -116,7 +118,11 @@ describe('handleIncomingMessage()', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     carsConfig.stickerId = '0123456789abcdef01234567';
+    vi.stubEnv('STICKERS_CONTACTS', JSON.stringify(CONTACTS));
+    vi.stubEnv('STICKERS_OWNER_PHONE', OWNER);
   });
+
+  afterEach(() => vi.unstubAllEnvs());
 
   it('should show the typing indicator for every incoming message', async () => {
     await text('cat');
@@ -137,9 +143,17 @@ describe('handleIncomingMessage()', () => {
     });
 
     it('should not offer to publish to an excluded uploader', async () => {
-      await handleIncomingMessage({ kind: 'sticker', from: PUBLISH_EXCLUDED_PHONES[0], id: 'wamid.in', mediaId: 'm1', animated: false });
+      await handleIncomingMessage({ kind: 'sticker', from: OWNER, id: 'wamid.in', mediaId: 'm1', animated: false });
       expect(sendWhatsAppButtons).not.toHaveBeenCalled();
-      expect(sendWhatsAppMessage).toHaveBeenCalledWith(PUBLISH_EXCLUDED_PHONES[0], 'נשמר ✅\nהגיבו לסטיקר עם מילים כדי להוסיף מילות חיפוש.');
+      expect(sendWhatsAppMessage).toHaveBeenCalledWith(OWNER, 'נשמר ✅\nהגיבו לסטיקר עם מילים כדי להוסיף מילות חיפוש.');
+    });
+
+    it('should save without offering to publish when the config is missing', async () => {
+      vi.stubEnv('STICKERS_CONTACTS', '');
+      await handleIncomingMessage({ kind: 'sticker', from: FROM, id: 'wamid.in', mediaId: 'm1', animated: false });
+      expect(repo.createSticker).toHaveBeenCalled();
+      expect(sendWhatsAppButtons).not.toHaveBeenCalled();
+      expect(sendWhatsAppMessage).toHaveBeenCalledWith(FROM, expect.stringContaining('נשמר ✅'));
     });
 
     it('should not offer to publish a sticker that is already saved', async () => {
@@ -672,9 +686,9 @@ describe('handleIncomingMessage()', () => {
 
   describe('publish', () => {
     const STICKER_HEX = 'aaaaaaaaaaaaaaaaaaaaaaaa';
-    const RECIPIENTS = Object.keys(SEARCHER_NAMES).filter((phone) => !PUBLISH_EXCLUDED_PHONES.includes(phone));
+    const RECIPIENTS = Object.keys(CONTACTS).filter((phone) => phone !== OWNER);
     const reEngagement = Object.assign(new Error('outside window'), { code: 131047 });
-    const publish = () => handleIncomingMessage({ kind: 'button', from: FROM, id: 'wamid.tap', senderName: ' מתן\n', buttonId: `publish:${STICKER_HEX}`, title: 'פרסם 📣' });
+    const publish = () => handleIncomingMessage({ kind: 'button', from: FROM, id: 'wamid.tap', senderName: ' אלון\n', buttonId: `publish:${STICKER_HEX}`, title: 'פרסם 📣' });
     const published = () => sticker({ _id: new ObjectId(STICKER_HEX), mediaId: 'media.cached', mediaUploadedAt: new Date(), publishedAt: new Date() });
 
     afterEach(() => vi.mocked(repo.findStickerById).mockImplementation(async () => null));
@@ -687,7 +701,7 @@ describe('handleIncomingMessage()', () => {
       expect(vi.mocked(sendWhatsAppSticker).mock.calls).toEqual(RECIPIENTS.map((to) => [to, 'media.cached']));
       expect(sleep).toHaveBeenCalledWith(PUBLISH_SEND_DELAY_MS);
       expect(sendWhatsAppTemplate).not.toHaveBeenCalled();
-      expect(vi.mocked(sendWhatsAppMessage).mock.calls).toEqual(RECIPIENTS.map((to) => [to, '🎉 מתן הוסיף סטיקר חדש למאגר']));
+      expect(vi.mocked(sendWhatsAppMessage).mock.calls).toEqual(RECIPIENTS.map((to) => [to, '🎉 אלון הוסיף סטיקר חדש למאגר']));
       expect(vi.mocked(sendWhatsAppMessage).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(sendWhatsAppSticker).mock.invocationCallOrder[0]);
     });
 
@@ -711,16 +725,23 @@ describe('handleIncomingMessage()', () => {
       vi.mocked(repo.findStickerById).mockImplementation(async () => published());
       await publish();
       const sentTo = vi.mocked(sendWhatsAppSticker).mock.calls.map(([to]) => to);
-      expect(sentTo).toHaveLength(Object.keys(SEARCHER_NAMES).length - PUBLISH_EXCLUDED_PHONES.length);
-      expect(sentTo).not.toContain('972545429402');
+      expect(sentTo).toHaveLength(Object.keys(CONTACTS).length - 1);
+      expect(sentTo).not.toContain(OWNER);
     });
 
     it('should not broadcast when an excluded uploader taps an old publish button', async () => {
       vi.mocked(repo.claimStickerPublish).mockResolvedValueOnce(published());
       vi.mocked(repo.findStickerById).mockImplementation(async () => published());
-      await handleIncomingMessage({ kind: 'button', from: PUBLISH_EXCLUDED_PHONES[0], id: 'wamid.tap', buttonId: `publish:${STICKER_HEX}`, title: 'פרסם 📣' });
+      await handleIncomingMessage({ kind: 'button', from: OWNER, id: 'wamid.tap', buttonId: `publish:${STICKER_HEX}`, title: 'פרסם 📣' });
       expect(sendWhatsAppSticker).not.toHaveBeenCalled();
       expect(sendWhatsAppTemplate).not.toHaveBeenCalled();
+    });
+
+    it('should not use up the publish when the config is missing', async () => {
+      vi.stubEnv('STICKERS_OWNER_PHONE', '');
+      await publish();
+      expect(repo.claimStickerPublish).not.toHaveBeenCalled();
+      expect(sendWhatsAppMessage).toHaveBeenCalledWith(FROM, expect.stringContaining('משהו השתבש'));
     });
 
     it('should send the template to a recipient outside the 24h window', async () => {
@@ -729,7 +750,7 @@ describe('handleIncomingMessage()', () => {
       vi.mocked(sendWhatsAppSticker).mockRejectedValueOnce(reEngagement);
       await publish();
       expect(uploadWhatsAppMedia).not.toHaveBeenCalled();
-      expect(sendWhatsAppTemplate).toHaveBeenCalledWith(RECIPIENTS[0], 'new_sticker', 'he', { bodyParams: ['מתן'], quickReplyPayloads: [`show:${STICKER_HEX}`] });
+      expect(sendWhatsAppTemplate).toHaveBeenCalledWith(RECIPIENTS[0], 'new_sticker', 'he', { bodyParams: ['אלון'], quickReplyPayloads: [`show:${STICKER_HEX}`] });
       expect(sendWhatsAppSticker).toHaveBeenLastCalledWith(RECIPIENTS.at(-1), 'media.cached');
     });
 
@@ -750,7 +771,7 @@ describe('handleIncomingMessage()', () => {
       await publish();
       await handleFailedStatus({ messageId: 'wamid.late-2', recipient: RECIPIENTS[1], errorCodes: [131047] });
       await handleFailedStatus({ messageId: 'wamid.late-2', recipient: RECIPIENTS[1], errorCodes: [131047] });
-      expect(vi.mocked(sendWhatsAppTemplate).mock.calls).toEqual([[RECIPIENTS[1], 'new_sticker', 'he', { bodyParams: ['מתן'], quickReplyPayloads: [`show:${STICKER_HEX}`] }]]);
+      expect(vi.mocked(sendWhatsAppTemplate).mock.calls).toEqual([[RECIPIENTS[1], 'new_sticker', 'he', { bodyParams: ['אלון'], quickReplyPayloads: [`show:${STICKER_HEX}`] }]]);
     });
 
     it('should ignore failures that are not tracked broadcasts or not 131047', async () => {
@@ -820,10 +841,10 @@ describe('handleIncomingMessage()', () => {
       ]);
       vi.mocked(repo.getTopSearchWords).mockResolvedValueOnce([{ value: 'כלב', count: 4 }]);
       vi.mocked(repo.getTopSearchers).mockResolvedValueOnce([
-        { value: '972547669886', count: 30 },
-        { value: '972545429402', count: 20 },
-        { value: '+972509404893', count: 4 },
-        { value: '972501231234', count: 2 },
+        { value: '972500000001', count: 30 },
+        { value: OWNER, count: 20 },
+        { value: '+972500000002', count: 4 },
+        { value: '972500000034', count: 2 },
       ]);
       await text(' % ');
       expect(repo.getTopStickerTags).toHaveBeenCalledWith(5);
@@ -834,8 +855,14 @@ describe('handleIncomingMessage()', () => {
       expect(message).toContain('📊 *סטטיסטיקות*');
       expect(message).toContain('1. חתול (12)\n2. 😂 (7)');
       expect(message).toContain('1. כלב (4)');
-      expect(message).toContain('1. ברויאר — 30 חיפושים\n2. שרון — 4 חיפושים\n3. 972501231234 — 2 חיפושים');
-      expect(message).not.toContain('מתן');
+      expect(message).toContain('1. דנה — 30 חיפושים\n2. נועם — 4 חיפושים\n3. 972500000034 — 2 חיפושים');
+      expect(message).not.toContain('אלון');
+    });
+
+    it('should reply with an error instead of phone numbers when the config is missing', async () => {
+      vi.stubEnv('STICKERS_OWNER_PHONE', '');
+      await text('%');
+      expect(vi.mocked(sendWhatsAppMessage).mock.calls).toEqual([[FROM, expect.stringContaining('משהו השתבש')]]);
     });
 
     it('should not search, log a search or tag on "%"', async () => {

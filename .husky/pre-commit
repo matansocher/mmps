@@ -1,4 +1,17 @@
 #!/usr/bin/env sh
+# Scan staged changes for secrets and phone numbers (rules in .gitleaks.toml).
+# CI scans in its own job, and semantic-release commits there without gitleaks installed.
+if [ -n "$CI" ]; then
+  :
+elif ! command -v gitleaks > /dev/null 2>&1; then
+  echo "❌ gitleaks is not installed, so staged changes can't be scanned for secrets."
+  echo "💡 Fix: brew install gitleaks (or see https://github.com/gitleaks/gitleaks#installing)"
+  exit 1
+elif ! gitleaks git --pre-commit --staged --redact --no-banner --verbose; then
+  echo "❌ gitleaks blocked this commit. Move the value to an env var, or use an obviously fake one."
+  exit 1
+fi
+
 # When package.json or package-lock.json is staged, verify they are in sync.
 # Catches the macOS-vs-Linux optionalDependencies drift (npm/cli#4828) BEFORE
 # the change reaches CI on Linux, where `npm ci` would fail with EUSAGE.

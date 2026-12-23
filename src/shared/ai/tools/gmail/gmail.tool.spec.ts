@@ -1,4 +1,4 @@
-import { gmailTool } from './gmail.tool';
+import { createGmailTool } from './gmail.tool';
 
 const { send, trash } = vi.hoisted(() => ({ send: vi.fn(), trash: vi.fn() }));
 
@@ -6,7 +6,11 @@ vi.mock('@services/gmail/auth', () => ({
   getGmailClient: vi.fn(async () => ({ users: { messages: { send, trash } } })),
 }));
 
-describe('gmailTool', () => {
+describe('createGmailTool()', () => {
+  const gmailTool = createGmailTool();
+
+  afterEach(() => vi.unstubAllEnvs());
+
   beforeEach(() => {
     send.mockReset();
     trash.mockReset();
@@ -31,5 +35,15 @@ describe('gmailTool', () => {
   it('should reject an invalid recipient without sending', async () => {
     await expect(gmailTool.invoke({ action: 'send', recipient: 'not-an-email', subject: 's', body: 'b' })).rejects.toThrow();
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('should tell the model the address in MY_EMAIL', () => {
+    vi.stubEnv('MY_EMAIL', 'me@example.com');
+    expect(createGmailTool().description).toContain("The user's email is me@example.com;");
+  });
+
+  test.each(['', 'not-an-email'])('should ask for the address when MY_EMAIL is "%s"', (value) => {
+    vi.stubEnv('MY_EMAIL', value);
+    expect(createGmailTool().description).toContain("The user's own email address is unknown");
   });
 });

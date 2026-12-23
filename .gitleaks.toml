@@ -1,0 +1,28 @@
+# Secret and phone number scan, run by .husky/pre-commit and the "secrets" job in .github/workflows/ci.yml.
+# This repo is public: never put a real value in this file, not even in an allowlist.
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "israeli-mobile-number"
+description = "Israeli mobile number. In tests and docs use an obviously fake one, e.g. 972500000001."
+regex = '''(?:(?:\+|\b)972[- ]?|\b0)5\d[- ]?\d{3}[- ]?\d{4}\b'''
+
+# Fake numbers, after the 5X prefix: 0000XXX, 1234567, or one repeated digit
+[[rules.allowlists]]
+regexes = [
+  '''5\d[- ]?(?:000[- ]?0\d{3}|123[- ]?4567|111[- ]?1111|222[- ]?2222|333[- ]?3333|444[- ]?4444|555[- ]?5555|666[- ]?6666|777[- ]?7777|888[- ]?8888|999[- ]?9999)$''',
+]
+
+[[allowlists]]
+description = "Supabase publishable keys are meant to be public"
+targetRules = ["generic-api-key"]
+regexes = ['''^sb_publishable_''']
+
+[[allowlists]]
+description = "Placeholder private keys in the docs, with ... instead of a key"
+targetRules = ["private-key"]
+condition = "AND"
+paths = ['''^docs/''']
+regexes = ['''^-----BEGIN RSA PRIVATE KEY-----(?:\\n)?\.\.\.''']

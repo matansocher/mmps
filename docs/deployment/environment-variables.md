@@ -34,6 +34,7 @@ GITHUB_APP_ID=...                  # GitHub App authentication
 GITHUB_APP_PRIVATE_KEY=...         # GitHub App private key
 GITHUB_APP_INSTALLATION_ID=...     # GitHub App installation ID
 WEATHERAPI_KEY=...                 # Weather data
+MY_EMAIL=...                       # Your Gmail address: default calendar id and "send to me"; calendar calls fail without it
 
 # Conversation memory tuning (optional; defaults in code)
 CHATBOT_SUMMARY_TRIGGER_TOKENS=24000  # summarize once retained history passes this many tokens (primary bound)
@@ -78,7 +79,11 @@ PHONE_NUMBER_ID=...       # WhatsApp Business phone number id
 VERIFY_TOKEN=...          # Any string; must match the Meta dashboard verify token
 WHATSAPP_APP_SECRET=...   # Optional; enables X-Hub-Signature-256 validation
 WHATSAPP_ALLOWED_PHONES=...  # Optional; comma-separated allowlist (empty = everyone)
+STICKERS_CONTACTS='{"972500000001":"Dana"}'  # JSON of phone (digits only) to name, for stats and broadcasts
+STICKERS_OWNER_PHONE=...     # Your phone (digits only); left out of stats and broadcasts
 ```
+
+If `STICKERS_CONTACTS` or `STICKERS_OWNER_PHONE` is missing or malformed, an error is logged at boot and the `%` stats and publishing are disabled. Saving and searching stickers still work.
 
 ### Personal WhatsApp (Chatbot)
 The chatbot's WhatsApp digest, suggestions and `whatsapp` tool use your personal number as a linked device, separate from the webhook above.
