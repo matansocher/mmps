@@ -51,8 +51,8 @@ describe('CoachBotSchedulerService', () => {
 
     expect(getMatchesSummary).toHaveBeenCalledTimes(1);
     expect(buildSummaryMessageFromDetails.mock.calls).toEqual([
-      [summary, [7]],
-      [summary, undefined],
+      [summary, { chatId: 1, customLeagues: [7] }],
+      [summary, { chatId: 2 }],
     ]);
     expect(getMessagedChats()).toEqual([1, 2]);
   });

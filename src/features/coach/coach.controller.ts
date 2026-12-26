@@ -5,7 +5,7 @@ import { getDateDescription } from '@core/utils';
 import { notify } from '@services/notifier';
 import { COMPETITION_IDS_MAP } from '@services/scores-365';
 import { buildInlineKeyboard, getCallbackQueryData, getMessageData, MessageLoader, UserDetails } from '@services/telegram';
-import { addSubscription, getOrCreateDashboardAccessToken, getSubscription, saveUserDetails, updateSubscription } from '@shared/coach';
+import { addSubscription, getFollowedLeagueIds, getOrCreateDashboardAccessToken, getSubscription, saveUserDetails, updateSubscription } from '@shared/coach';
 import { getDefaultDashboardPreferences } from './api';
 import { ANALYTIC_EVENT_NAMES, BOT_ACTIONS, BOT_CONFIG, DASHBOARD_APP_URL } from './coach.config';
 import { CoachService } from './coach.service';
@@ -117,7 +117,7 @@ export class CoachController {
     await messageLoaderService.handleMessageWithLoader(async () => {
       const date = getDateFromUserInput(text);
       const subscription = await getSubscription(chatId);
-      const resultText = await this.coachService.getMatchesSummaryMessage(date, subscription?.customLeagues);
+      const resultText = await this.coachService.getMatchesSummaryMessage(date, subscription);
       if (!resultText) {
         await ctx.reply(`וואלה לא מצאתי אף משחק בתאריך הזה 😔`, { ...getKeyboardOptions() });
         return;
@@ -249,12 +249,12 @@ export class CoachController {
       await ctx.reply(NO_COMPETITIONS_TEXT);
       return;
     }
-    const userCustomLeagues = subscription?.customLeagues || [];
+    const followedLeagueIds = getFollowedLeagueIds(subscription);
 
     const keyboard = buildInlineKeyboard(
       competitions.map((competition) => {
         const { id, name } = competition;
-        const isFollowing = userCustomLeagues.includes(id) || userCustomLeagues.length === 0;
+        const isFollowing = followedLeagueIds.includes(id);
         const actionIcon = isFollowing ? 'הסר ✅' : 'עקוב ❌';
         const subAction = isFollowing ? 0 : 1;
         return { text: `${name} - ${actionIcon}`, data: `${BOT_ACTIONS.CUSTOM_LEAGUES_SELECT} - ${id} - ${subAction}`, style: (isFollowing ? 'success' : 'danger') as 'success' | 'danger' };
@@ -266,11 +266,7 @@ export class CoachController {
 
   private async customLeaguesSelectHandler(ctx: Context, chatId: number, competitionId: number, subAction: number): Promise<void> {
     const subscription = await getSubscription(chatId);
-    const userCustomLeagues = subscription?.customLeagues || [];
-
-    if (!userCustomLeagues.length) {
-      userCustomLeagues.push(...Object.values(COMPETITION_IDS_MAP));
-    }
+    const userCustomLeagues = getFollowedLeagueIds(subscription);
 
     if (subAction) {
       if (!userCustomLeagues.includes(competitionId)) {

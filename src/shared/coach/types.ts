@@ -1,12 +1,16 @@
 import type { ObjectId } from 'mongodb';
+import type { Competitor } from '@services/scores-365';
 
 export type Subscription = {
   readonly _id: ObjectId;
   readonly chatId: number;
   readonly isActive: boolean;
   readonly customLeagues?: number[];
+  readonly customTeams?: Competitor[];
   readonly createdAt: Date;
 };
+
+export type SubscriptionFollows = Pick<Subscription, 'customLeagues' | 'customTeams'>;
 
 export type DashboardEventType = 'goal' | 'redCard' | 'yellowCard' | 'missedPenalty' | 'var' | 'woodwork' | 'substitution';
 

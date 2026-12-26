@@ -41,16 +41,17 @@ export class CoachBotSchedulerService {
       }
 
       // Collect every league once (each request retried inside scores365Get; leagues that keep
-      // failing are simply dropped), then hand each user only the leagues they follow. A league
+      // failing are simply dropped), then hand each user only the leagues and teams they follow. A league
       // that failed to load is silently absent, so users still get the rest of their leagues.
       const summaryDetails = await this.coachService.getMatchesSummary(getDateString());
       if (!summaryDetails?.length) {
         return;
       }
 
-      for (const { chatId, customLeagues } of relevantSubscriptions) {
+      for (const subscription of relevantSubscriptions) {
+        const { chatId } = subscription;
         try {
-          const responseText = this.coachService.buildSummaryMessageFromDetails(summaryDetails, customLeagues);
+          const responseText = this.coachService.buildSummaryMessageFromDetails(summaryDetails, subscription);
           if (!responseText) {
             continue;
           }

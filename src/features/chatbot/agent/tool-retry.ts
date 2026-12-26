@@ -19,6 +19,7 @@ const READ_ONLY_TOOL_ACTIONS: Readonly<Record<string, true | readonly string[]>>
   competition_matches: true,
   competition_table: true,
   competition_top_players: true,
+  football_follows: ['list'],
   match_summary: true,
   match_prediction_data: true,
   top_matches_for_prediction: true,

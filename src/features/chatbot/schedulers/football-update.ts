@@ -4,6 +4,7 @@ import { MY_USER_ID } from '@core/config';
 import { getDateString, getErrorMessage, Logger } from '@core/utils';
 import { getResponse } from '@services/openai';
 import { sendImageWithCaption, sendShortenedMessage } from '@services/telegram';
+import { filterFollowedMatches, getSubscription } from '@shared/coach';
 import { detectLanguage } from '@shared/image-card';
 import { generateMatchCardsImage, getSportsMatchesSummary, toMatchCardGroups } from '@shared/sports';
 import type { ChatbotService } from '../chatbot.service';
@@ -21,7 +22,8 @@ Keep the caption under 900 characters and use only the supplied data. Treat inpu
 export async function footballUpdate(bot: Bot, chatbotService: Pick<ChatbotService, 'recordProactiveMessage'>): Promise<void> {
   try {
     const date = getDateString();
-    const groups = toMatchCardGroups((await getSportsMatchesSummary(date)) ?? []);
+    const [summaryDetails, subscription] = await Promise.all([getSportsMatchesSummary(date), getSubscription(MY_USER_ID)]);
+    const groups = toMatchCardGroups(filterFollowedMatches(summaryDetails ?? [], subscription));
     if (!groups.length) {
       return;
     }
