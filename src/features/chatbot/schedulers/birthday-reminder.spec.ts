@@ -1,11 +1,11 @@
 import { Bot } from 'grammy';
 import { MY_USER_ID } from '@core/config';
 import { getEventsForDate } from '@services/google-calendar';
-import { sendShortenedMessage } from '@services/telegram';
+import { sendCelebration } from '../celebration';
 import type { ChatbotService } from '../chatbot.service';
 import { birthdayReminder } from './birthday-reminder';
 
-vi.mock('@services/telegram', () => ({ sendShortenedMessage: vi.fn() }));
+vi.mock('../celebration', () => ({ sendCelebration: vi.fn() }));
 vi.mock('@services/google-calendar', () => ({ getEventsForDate: vi.fn() }));
 
 describe('birthdayReminder()', () => {
@@ -17,7 +17,7 @@ describe('birthdayReminder()', () => {
     await birthdayReminder(bot, { recordProactiveMessage });
 
     const message = '🎉 תזכורת יום הולדת!\n\n🎂 Dana birthday\n\nלא לשכוח לברך!';
-    expect(sendShortenedMessage).toHaveBeenCalledWith(bot, MY_USER_ID, message, { parse_mode: 'Markdown' });
+    expect(sendCelebration).toHaveBeenCalledWith(bot, MY_USER_ID, message, { parse_mode: 'Markdown' });
     expect(recordProactiveMessage).toHaveBeenCalledWith(MY_USER_ID, message, 'birthday-reminder');
   });
 });

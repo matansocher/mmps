@@ -13,12 +13,14 @@ import { chatRetryJob, exerciseReminderJob } from '@shared/jobs';
 import { deleteAllMemories, deleteMemory, getMemories, getMemoryById, updateMemory } from '@shared/memories';
 import { getReminderById, updateReminderStatus } from '@shared/reminders';
 import { addExercise } from '@shared/trainer';
+import { celebrateStreakRecord, hasLoggedRecordWorkout } from './celebration';
 import { BOT_CONFIG } from './chatbot.config';
 import { ChatbotService } from './chatbot.service';
 import { EMAIL_CLEANUP_CALLBACK_PREFIX, handleEmailCleanupCallback } from './email-cleanup';
 import { EMAIL_DIGEST_CALLBACK_PREFIX, handleEmailDigestCallback } from './email-digest';
 import { buildCalendarEvent, claimEmailEvent, resolveEmailEvent } from './email-events';
 import { FileSummaryService, getFileSummaryRejection } from './file-summary';
+import { isJustThanks, pickFriendlyReaction, THANKS_REACTION } from './friendly-reaction';
 import { buildCancelEditKeyboard, buildClearConfirmKeyboard, buildMemoryView, MEMORY_CALLBACK_PREFIX, parseMemoryCallbackData } from './memory';
 import { buildReactionPrompt, CONTROL_REACTIONS, type ControlReaction, getBotReplyText, REMIND_TOMORROW_REACTION, remindTomorrow, saveBotReply } from './reaction-controls';
 import { buildReceipts, handleReceiptCallback, RECEIPT_CALLBACK_PREFIX, sendReceipt } from './receipts';
@@ -74,6 +76,7 @@ const BUTTON_ERROR_TEXT = 'משהו השתבש. אפשר לנסות שוב.';
 type Turn = {
   readonly chatId: number;
   readonly messageId: number;
+  readonly userText?: string; // the user's own words, when the turn answers a message of theirs. The friendly reaction fits these
 };
 
 const isOwner = (ctx: Context): boolean => ctx.from?.id === MY_USER_ID;
@@ -391,11 +394,13 @@ export class ChatbotController {
 
     try {
       switch (action) {
-        case 'done':
-          await addExercise(chatId);
+        case 'done': {
+          const isFirstToday = await addExercise(chatId);
           await ctx.editMessageText('💪 *נרשם!* כל הכבוד על האימון היום.', { parse_mode: 'Markdown' }).catch(() => {});
           await ctx.answerCallbackQuery({ text: 'האימון נרשם' }).catch(() => {});
+          if (isFirstToday) await celebrateStreakRecord(this.bot, chatId);
           break;
+        }
         case 'skip':
           await ctx.editMessageText('👌 לא נורא, מדלגים היום.', { parse_mode: 'Markdown' }).catch(() => {});
           await ctx.answerCallbackQuery({ text: 'מדלגים היום' }).catch(() => {});
@@ -455,7 +460,11 @@ export class ChatbotController {
     if (await handleDraftEditReply(ctx)) return;
     const { chatId, messageId, text } = getMessageData(ctx);
     if (await this.handlePendingMemoryEdit(ctx, chatId, text)) return;
-    const turn = { chatId, messageId };
+    if (isJustThanks(text)) {
+      await this.setReaction({ chatId, messageId }, THANKS_REACTION);
+      return;
+    }
+    const turn = { chatId, messageId, userText: text };
     await this.runWithLoader(turn, '🤔', () => this.replyWithAgent(turn, withReplyContext(text, getReplyContextText(ctx.message))));
   }
 
@@ -485,7 +494,7 @@ export class ChatbotController {
     const image = Array.isArray(photo) ? photo.at(-1) : photo;
     if (!image) return;
 
-    const turn = { chatId, messageId };
+    const turn = { chatId, messageId, userText: text };
     await this.runWithLoader(turn, '👀', async () => {
       const imageDataUrl = await this.readFile(image.file_id, fileToDataUrl);
       const prompt = text?.trim() ? text : 'Please take a look at this image and respond helpfully.';
@@ -501,7 +510,7 @@ export class ChatbotController {
     const turn = { chatId, messageId };
     await this.runWithLoader(turn, '🤔', async () => {
       const transcribedText = await this.readFile(audio.file_id, (filePath) => getTranscriptFromAudio(filePath, 'chatbot-transcription'));
-      await this.replyWithAgent(turn, withReplyContext(transcribedText, getReplyContextText(ctx.message)));
+      await this.replyWithAgent({ ...turn, userText: transcribedText }, withReplyContext(transcribedText, getReplyContextText(ctx.message)));
     });
   }
 
@@ -521,7 +530,7 @@ export class ChatbotController {
       return;
     }
 
-    const turn = { chatId, messageId };
+    const turn = { chatId, messageId, userText: text };
     await this.runWithLoader(turn, '👀', async () => {
       const prepared = await this.readFile(file.file_id, (localPath) => this.fileSummaryService.prepareSummary({ ...metadata, localPath, caption: text }));
       await this.replyWithAgent(turn, withReplyContext(prepared.prompt, getReplyContextText(ctx.message)), { images: prepared.images });
@@ -608,7 +617,9 @@ export class ChatbotController {
     await this.runWithLoader(turn, '🤔', () => this.replyWithAgent(turn, prompt));
   }
 
-  private async replyWithAgent({ chatId, messageId }: Turn, prompt: string, options?: ProcessMessageOptions): Promise<void> {
+  private async replyWithAgent({ chatId, messageId, userText }: Turn, prompt: string, options?: ProcessMessageOptions): Promise<void> {
+    // Picked while the agent works, so it is ready when the reply is.
+    const friendlyReaction = userText?.trim() ? pickFriendlyReaction(userText) : undefined;
     const toolStatus = new ToolStatusReporter(this.bot.api, chatId);
     const tracker = new TurnTracker();
     let response: ChatbotResponse;
@@ -630,6 +641,9 @@ export class ChatbotController {
     const receipts = buildReceipts(response.toolResults);
     const sent = await this.handleBotResponse(chatId, response, { keyboard: retryKeyboard, isReceiptEnough: receipts.length > 0 });
     for (const receipt of receipts) await sendReceipt(this.bot, chatId, receipt);
+    // Not awaited, so a slow pick never holds back the next message.
+    if (friendlyReaction) void this.showFriendlyReaction({ chatId, messageId }, friendlyReaction);
+    if (hasLoggedRecordWorkout(response.toolResults)) await celebrateStreakRecord(this.bot, chatId);
     // After the reply, so the user sees it first. The job worker summarizes the videos in the background.
     await queueVideoSummaries({ chatId, messageId, toolResults: response.toolResults });
     // Not awaited, so the next message doesn't wait for the suggestions.
@@ -657,6 +671,15 @@ export class ChatbotController {
     } catch (err) {
       this.logger.warn(`Failed to suggest next steps: ${getErrorMessage(err)}`);
     }
+  }
+
+  private async showFriendlyReaction(turn: Turn, pick: ReturnType<typeof pickFriendlyReaction>): Promise<void> {
+    const emoji = await pick;
+    if (emoji) await this.setReaction(turn, emoji);
+  }
+
+  private async setReaction({ chatId, messageId }: Turn, emoji: ReactionTypeEmoji['emoji']): Promise<void> {
+    await this.bot.api.setMessageReaction(chatId, messageId, [{ type: 'emoji', emoji }]).catch((err) => this.logger.warn(`Failed to react to a message: ${getErrorMessage(err)}`));
   }
 
   private async handleBotResponse(

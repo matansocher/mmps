@@ -2,6 +2,7 @@ import type { Serialized } from '@langchain/core/load/serializable';
 import { BOT_CONFIG } from '@src/features/chatbot/chatbot.config';
 import { ChatbotController } from '@src/features/chatbot/chatbot.controller';
 import { FILE_SUMMARY_MAX_BYTES } from '@src/features/chatbot/file-summary';
+import { pickFriendlyReaction } from '@src/features/chatbot/friendly-reaction';
 import { getBotReplyText, saveBotReply } from '@src/features/chatbot/reaction-controls';
 import { buildNextStepsKeyboard, claimSavedPrompts, savePrompts } from '@src/features/chatbot/reply-actions';
 import { buildToolImages } from '@src/features/chatbot/tool-images';
@@ -17,6 +18,7 @@ import { notify } from '@services/notifier';
 import { getTranscriptFromAudio } from '@services/openai/utils/get-transcript-from-audio';
 import { downloadFile } from '@services/telegram';
 import { createReminder } from '@shared/reminders';
+import { addExercise, getNewStreakRecord } from '@shared/trainer';
 import {
   buildCallbackQueryUpdate,
   buildDocumentMessageUpdate,
@@ -36,6 +38,8 @@ vi.mock('@src/features/chatbot/reply-actions/next-steps', async (importOriginal)
 vi.mock('@core/queue', async (importOriginal) => ({ ...(await importOriginal<object>()), enqueueJob: vi.fn() }));
 vi.mock('@src/features/chatbot/reaction-controls/reply.repository', () => ({ ensureBotReplyIndexes: vi.fn(), getBotReplyText: vi.fn(), saveBotReply: vi.fn() }));
 vi.mock('@shared/reminders', async (importOriginal) => ({ ...(await importOriginal<object>()), createReminder: vi.fn() }));
+vi.mock('@src/features/chatbot/friendly-reaction', async (importOriginal) => ({ ...(await importOriginal<object>()), pickFriendlyReaction: vi.fn() }));
+vi.mock('@shared/trainer', async (importOriginal) => ({ ...(await importOriginal<object>()), addExercise: vi.fn(), getNewStreakRecord: vi.fn() }));
 vi.mock('@services/notifier', () => ({ notify: vi.fn() }));
 vi.mock('@services/openai/utils/get-transcript-from-audio', () => ({ getTranscriptFromAudio: vi.fn() }));
 vi.mock('@src/features/chatbot/tool-images', () => ({ buildToolImages: vi.fn() }));
@@ -63,6 +67,8 @@ describe('ChatbotController E2E', () => {
     vi.mocked(claimSavedPrompts).mockResolvedValue(null);
     vi.mocked(saveBotReply).mockResolvedValue(undefined);
     vi.mocked(getBotReplyText).mockResolvedValue('The offside rule');
+    vi.mocked(pickFriendlyReaction).mockResolvedValue(null);
+    vi.mocked(getNewStreakRecord).mockResolvedValue(null);
     vi.mocked(downloadFile).mockResolvedValue('/tmp/downloaded-file');
     vi.mocked(fileToDataUrl).mockResolvedValue('data:image/jpeg;base64,abc');
     vi.mocked(getTranscriptFromAudio).mockResolvedValue('transcribed text');
@@ -385,6 +391,65 @@ describe('ChatbotController E2E', () => {
       vi.mocked(getBotReplyText).mockResolvedValue(null);
       await react('🤯');
       expect(processMessage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('friendly reactions', () => {
+    const reactions = () => testBot.transport.callsByMethod('setMessageReaction').map(({ payload }) => payload.reaction[0].emoji);
+
+    it('swaps the thinking reaction for one that fits', async () => {
+      vi.mocked(pickFriendlyReaction).mockResolvedValue('🎉');
+      await simulateUpdate(testBot, buildTextMessageUpdate({ text: 'I got the job!!' }));
+      await vi.waitFor(() => expect(reactions()).toEqual(['🤔', '🎉']));
+    });
+
+    it("fits the reaction to the user's own words only", async () => {
+      const update = buildTextMessageUpdate({ text: 'so funny' });
+      Object.assign(update.message ?? {}, { reply_to_message: { message_id: 1, date: 0, chat: update.message?.chat, text: 'A long earlier reply' } });
+      await simulateUpdate(testBot, update);
+      expect(pickFriendlyReaction).toHaveBeenCalledExactlyOnceWith('so funny');
+    });
+
+    it('spends no pick on a tapped button', async () => {
+      vi.mocked(claimSavedPrompts).mockResolvedValue(['📊 League table']);
+      await simulateUpdate(testBot, buildCallbackQueryUpdate({ data: `next:${SAVED_ID}:0` }));
+      expect(processMessage).toHaveBeenCalledOnce();
+      expect(pickFriendlyReaction).not.toHaveBeenCalled();
+    });
+
+    it('answers a plain thanks with a reaction only, without any AI call', async () => {
+      await simulateUpdate(testBot, buildTextMessageUpdate({ text: 'thanks!' }));
+      expect(reactions()).toEqual(['❤']);
+      expect(processMessage).not.toHaveBeenCalled();
+      expect(pickFriendlyReaction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('celebrations', () => {
+    const confetti = () => testBot.transport.callsByMethod('sendMessage').filter(({ payload }) => payload.message_effect_id);
+    const logged = (brokeRecord: boolean) => ({ message: 'Nice!', toolResults: [{ toolName: 'exercise_tracker', data: { stats: { brokeRecord } } }] });
+
+    it('celebrates a new streak record from the chat', async () => {
+      vi.mocked(getNewStreakRecord).mockResolvedValue(5);
+      processMessage.mockResolvedValue(logged(true));
+      await simulateUpdate(testBot, buildTextMessageUpdate({ text: 'done, 5k' }));
+      expect(confetti().map(({ payload }) => payload.text)).toEqual([expect.stringContaining('5')]);
+    });
+
+    it('does not celebrate a usual workout', async () => {
+      processMessage.mockResolvedValue(logged(false));
+      await simulateUpdate(testBot, buildTextMessageUpdate({ text: 'done, 5k' }));
+      expect(confetti()).toHaveLength(0);
+    });
+
+    it.each([
+      { isFirstToday: true, expected: 1 },
+      { isFirstToday: false, expected: 0 },
+    ])('sends $expected celebration(s) from the workout button when isFirstToday=$isFirstToday', async ({ isFirstToday, expected }) => {
+      vi.mocked(addExercise).mockResolvedValue(isFirstToday);
+      vi.mocked(getNewStreakRecord).mockResolvedValue(5);
+      await simulateUpdate(testBot, buildCallbackQueryUpdate({ data: 'exercise:done' }));
+      expect(confetti()).toHaveLength(expected);
     });
   });
 });
