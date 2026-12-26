@@ -1,6 +1,5 @@
-import { formatInTimeZone } from 'date-fns-tz';
 import { InlineKeyboard } from 'grammy';
-import { DEFAULT_TIMEZONE } from '@core/config';
+import { formatHebrewDateTime } from '@core/utils';
 import { formatEventWhen } from '../email-events';
 import { parseLocalTime } from '../whatsapp/actions';
 import { getNudgeTimes } from '../whatsapp/nudge';
@@ -30,8 +29,6 @@ export const getSenderName = (from: string) =>
     .replace(/"/g, '')
     .trim() || from;
 
-export const formatDue = (date: Date) => formatInTimeZone(date, DEFAULT_TIMEZONE, 'EEE d MMM, HH:mm');
-
 // Null when the email suggests no time, or the time already passed and the owner has to pick one.
 export function getDueDate({ dueAt }: EmailReminder, now: Date): Date | null {
   const date = parseLocalTime(dueAt);
@@ -49,9 +46,9 @@ function buildItemText(item: DigestItem, index: number, claimed: EmailDigest['cl
   }
   if (reminder) {
     const due = getDueDate(reminder, now);
-    lines.push(`${icon('reminder', '⏰')} ${truncate(reminder.text, MAX_TITLE_CHARS)}${due ? ` · ${formatDue(due)}` : ''}`);
+    lines.push(`${icon('reminder', '⏰')} ${truncate(reminder.text, MAX_TITLE_CHARS)}${due ? ` · ${formatHebrewDateTime(due)}` : ''}`);
   }
-  if (needsReply) lines.push(`${icon('reply', '↩️')} Waiting for your reply`);
+  if (needsReply) lines.push(`${icon('reply', '↩️')} מחכה לתשובה שלך`);
   return lines.join('\n');
 }
 
@@ -63,12 +60,12 @@ export function buildDigestScreen({ _id, items, claimed, createdAt }: EmailDiges
     const addButton = (action: DigestAction, label: string) => {
       if (!claimed?.[claimKey(action, index)]) keyboard.text(label, `${EMAIL_DIGEST_CALLBACK_PREFIX}${action}:${_id.toHexString()}:${index}`);
     };
-    if (item.event) addButton('event', `📅 Add ${number}`);
-    if (item.reminder) addButton('reminder', `⏰ Remind ${number}`);
-    if (item.needsReply) addButton('reply', `↩️ Reply later ${number}`);
-    keyboard.url(`✉️ Open ${number}`, getEmailUrl(item)).row();
+    if (item.event) addButton('event', `📅 להוסיף ${number}`);
+    if (item.reminder) addButton('reminder', `⏰ להזכיר ${number}`);
+    if (item.needsReply) addButton('reply', `↩️ להשיב אחר כך ${number}`);
+    keyboard.url(`✉️ לפתוח ${number}`, getEmailUrl(item)).row();
   }
-  const text = [`📬 Email digest · ${formatDue(createdAt)}`, ...items.map((item, index) => buildItemText(item, index, claimed, now))].join('\n\n');
+  const text = [`📬 סיכום מיילים · ${formatHebrewDateTime(createdAt)}`, ...items.map((item, index) => buildItemText(item, index, claimed, now))].join('\n\n');
   return { text, options: { reply_markup: keyboard, link_preview_options: { is_disabled: true } } };
 }
 

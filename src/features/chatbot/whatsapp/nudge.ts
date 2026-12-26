@@ -2,7 +2,7 @@ import { addDays, addHours, subHours } from 'date-fns';
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 import { type Context, InlineKeyboard } from 'grammy';
 import { DEFAULT_TIMEZONE, MY_USER_ID } from '@core/config';
-import { getErrorMessage, Logger } from '@core/utils';
+import { formatHebrewDateTime, getErrorMessage, Logger } from '@core/utils';
 import { createReminder } from '@shared/reminders';
 import { claimWhatsAppNudge, createWhatsAppNudge, getOpenWhatsAppNudge, getWhatsAppChatUrl, releaseWhatsAppNudge, setWhatsAppSuggestions, type WhatsAppNudge } from '@shared/whatsapp-outbox';
 
@@ -21,11 +21,11 @@ export function getNudgeTimes(now: Date, deadline?: Date): NudgeTime[] {
   const at = (time: string, days = 0) => fromZonedTime(`${formatInTimeZone(addDays(now, days), DEFAULT_TIMEZONE, 'yyyy-MM-dd')}T${time}`, DEFAULT_TIMEZONE);
   const inAnHour = addHours(now, 1);
   const times: NudgeTime[] = [
-    { action: 'hour', label: '⏰ In 1 hour', date: inAnHour },
-    ...(deadline ? [{ action: 'before' as const, label: '⏰ 2 hours before', date: subHours(deadline, 2) }] : []),
-    { action: 'today', label: '🌅 This morning', date: at('09:00') },
-    { action: 'evening', label: '🌆 This evening', date: at('19:00') },
-    { action: 'tomorrow', label: '🌅 Tomorrow', date: at('09:00', 1) },
+    { action: 'hour', label: '⏰ בעוד שעה', date: inAnHour },
+    ...(deadline ? [{ action: 'before' as const, label: '⏰ שעתיים לפני', date: subHours(deadline, 2) }] : []),
+    { action: 'today', label: '🌅 הבוקר', date: at('09:00') },
+    { action: 'evening', label: '🌆 הערב', date: at('19:00') },
+    { action: 'tomorrow', label: '🌅 מחר', date: at('09:00', 1) },
   ];
   return times.filter(({ date }) => date >= inAnHour && (!deadline || date < deadline));
 }
@@ -33,12 +33,12 @@ export function getNudgeTimes(now: Date, deadline?: Date): NudgeTime[] {
 export function nudgeKeyboard(nudge: WhatsAppNudge, now = new Date()): InlineKeyboard {
   const keyboard = new InlineKeyboard();
   const url = getWhatsAppChatUrl(nudge.recipient);
-  if (url) keyboard.url('💬 Open chat', url).row();
+  if (url) keyboard.url('💬 פתיחת הצ׳אט', url).row();
   for (const [index, { action, label }] of getNudgeTimes(now, nudge.deadline).entries()) {
     keyboard.text(label, nudgeCallback(action, nudge));
     if (index % 2) keyboard.row();
   }
-  return keyboard.row().text(`🔕 Don't suggest for ${nudge.recipient.name}`, nudgeCallback('mute', nudge));
+  return keyboard.row().text(`🔕 בלי הצעות לגבי ${nudge.recipient.name}`, nudgeCallback('mute', nudge));
 }
 
 async function replyWithStoredNudge(ctx: Context, nudge: WhatsAppNudge): Promise<void> {
@@ -53,11 +53,11 @@ export async function replyWithNudge(ctx: Context, { about, ...data }: NudgeData
 // Reminders are sent as Markdown, where a stray symbol in a name would fail the whole message.
 export const stripMarkdown = (text: string) => text.replace(/[_*`[\]]/g, ' ');
 
-const reminderText = ({ recipient, about }: WhatsAppNudge) => stripMarkdown(`Write to ${recipient.name} · ${about}`);
+const reminderText = ({ recipient, about }: WhatsAppNudge) => stripMarkdown(`לכתוב ל${recipient.name} · ${about}`);
 
 async function setReminder(ctx: Context, nudge: WhatsAppNudge, dueDate: Date): Promise<void> {
   if (!(await claimWhatsAppNudge(nudge._id))) {
-    await ctx.answerCallbackQuery({ text: 'A reminder was already set.' });
+    await ctx.answerCallbackQuery({ text: 'כבר נקבעה תזכורת.' });
     return;
   }
   try {
@@ -65,14 +65,14 @@ async function setReminder(ctx: Context, nudge: WhatsAppNudge, dueDate: Date): P
   } catch (err) {
     logger.error(`Failed to create a reminder from a WhatsApp nudge: ${getErrorMessage(err)}`);
     await releaseWhatsAppNudge(nudge._id);
-    await ctx.answerCallbackQuery({ text: 'Could not set the reminder. Please try again.', show_alert: true });
+    await ctx.answerCallbackQuery({ text: 'לא ניתן היה לקבוע את התזכורת. אפשר לנסות שוב.', show_alert: true });
     return;
   }
   const url = getWhatsAppChatUrl(nudge.recipient);
-  await ctx.answerCallbackQuery({ text: 'Reminder set' }).catch(() => {});
-  await ctx.editMessageText(`${ctx.callbackQuery?.message?.text ?? nudge.recipient.name}\n\n⏰ I'll remind you on ${formatInTimeZone(dueDate, DEFAULT_TIMEZONE, 'EEE d MMM, HH:mm')}`, {
+  await ctx.answerCallbackQuery({ text: 'התזכורת נקבעה' }).catch(() => {});
+  await ctx.editMessageText(`${ctx.callbackQuery?.message?.text ?? nudge.recipient.name}\n\n⏰ אזכיר לך ב${formatHebrewDateTime(dueDate)}`, {
     link_preview_options: { is_disabled: true },
-    ...(url && { reply_markup: new InlineKeyboard().url('💬 Open chat', url) }),
+    ...(url && { reply_markup: new InlineKeyboard().url('💬 פתיחת הצ׳אט', url) }),
   });
 }
 
@@ -85,7 +85,7 @@ export async function handleNudgeCallback(ctx: Context): Promise<void> {
   const [, action, id] = match;
   const nudge = await getOpenWhatsAppNudge(id);
   if (!nudge) {
-    await ctx.answerCallbackQuery({ text: 'This suggestion was already handled or has expired.' });
+    await ctx.answerCallbackQuery({ text: 'ההצעה הזו כבר טופלה או שתוקפה פג.' });
     return;
   }
   if (action === 'show') {
@@ -97,12 +97,12 @@ export async function handleNudgeCallback(ctx: Context): Promise<void> {
     await setWhatsAppSuggestions(nudge.recipient.chatId, false);
     await claimWhatsAppNudge(nudge._id);
     await ctx.answerCallbackQuery();
-    await ctx.editMessageText(`🔕 No more suggestions for ${nudge.recipient.name}. Ask me to turn them back on anytime.`);
+    await ctx.editMessageText(`🔕 לא יהיו עוד הצעות לגבי ${nudge.recipient.name}. אפשר לבקש ממני להחזיר אותן בכל עת.`);
     return;
   }
   const time = getNudgeTimes(new Date(), nudge.deadline).find((option) => option.action === action);
   if (!time) {
-    await ctx.answerCallbackQuery({ text: 'That time has passed. Pick another one.' });
+    await ctx.answerCallbackQuery({ text: 'המועד הזה כבר עבר. אפשר לבחור מועד אחר.' });
     await ctx.editMessageReplyMarkup({ reply_markup: nudgeKeyboard(nudge) }).catch(() => {});
     return;
   }

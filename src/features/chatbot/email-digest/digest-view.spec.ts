@@ -24,23 +24,23 @@ describe('buildDigestScreen()', () => {
 
     expect(screen.text).toEqual(
       [
-        '📬 Email digest · Sun 10 May, 12:00',
+        '📬 סיכום מיילים · יום ראשון, 10 במאי, 12:00',
         '',
         '1. Dana <dana@example.com> — Dinner',
         'Dinner on Tuesday',
-        '📅 Dinner · Tue, 12 May 2026 · 20:00 · 📍 Taizu',
-        '⏰ Bring wine · Tue 12 May, 10:00',
-        '↩️ Waiting for your reply',
+        '📅 Dinner · יום שלישי, 12 במאי 2026 · 20:00 · 📍 Taizu',
+        '⏰ Bring wine · יום שלישי, 12 במאי, 10:00',
+        '↩️ מחכה לתשובה שלך',
       ].join('\n'),
     );
-    expect(buttons(screen)).toEqual([['📅 Add 1', '⏰ Remind 1', '↩️ Reply later 1', '✉️ Open 1']]);
+    expect(buttons(screen)).toEqual([['📅 להוסיף 1', '⏰ להזכיר 1', '↩️ להשיב אחר כך 1', '✉️ לפתוח 1']]);
   });
 
   it('should mark used actions as done and remove their buttons', () => {
     const screen = build({ claimed: { event0: true } });
 
-    expect(screen.text).toContain('✅ Dinner · Tue');
-    expect(buttons(screen)).toEqual([['⏰ Remind 1', '↩️ Reply later 1', '✉️ Open 1']]);
+    expect(screen.text).toContain('✅ Dinner · יום שלישי');
+    expect(buttons(screen)).toEqual([['⏰ להזכיר 1', '↩️ להשיב אחר כך 1', '✉️ לפתוח 1']]);
   });
 
   it('should show recaps without buttons', () => {

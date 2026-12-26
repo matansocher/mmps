@@ -21,8 +21,8 @@ export function parseExerciseCallbackData(data: string): ExerciseAction | null {
 
 export function buildExerciseKeyboard(): InlineKeyboard {
   return new InlineKeyboard()
-    .text('✅ Done', buildExerciseCallbackData('done'))
-    .text('⏭️ Skip today', buildExerciseCallbackData('skip'))
+    .text('✅ בוצע', buildExerciseCallbackData('done'))
+    .text('⏭️ לדלג היום', buildExerciseCallbackData('skip'))
     .row()
-    .text('😴 Remind in 1h', buildExerciseCallbackData('remind'));
+    .text('😴 להזכיר בעוד שעה', buildExerciseCallbackData('remind'));
 }

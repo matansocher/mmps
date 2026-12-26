@@ -58,12 +58,12 @@ export async function handleTranscriptionCommand(message: WhatsAppDigestMessage,
   const already = !changed && (await isAlreadyInState(chatId, stop));
   if (!changed && !already) return;
   await enqueueJob(whatsAppTranscriptionReplyJob, { chatId, chatName: message.chatName, stop, already }, { dedupeKey: `whatsapp-transcription-reply:${message.messageId}` });
-  if (!message.fromOwner && changed) await notifyOwner(`${message.sender} turned voice transcription ${stop ? 'off' : 'back on'} in the WhatsApp chat "${message.chatName}".`);
+  if (!message.fromOwner && changed) await notifyOwner(`תמלול ההודעות הקוליות ${stop ? 'כובה' : 'הופעל מחדש'} על ידי ${message.sender} בשיחת ה-WhatsApp "${message.chatName}".`);
 }
 
 export function createTranscriptionReplyHandler(notifyOwner: NotifyOwner): JobHandler<TranscriptionReplyPayload> {
   return {
     run: ({ chatId, stop, already }) => sendLinkedMessage(chatId, getTranscriptionReply(stop, already)),
-    onDead: ({ chatName, stop }) => notifyOwner(`Voice transcription is ${stop ? 'off' : 'back on'} in the WhatsApp chat "${chatName}", but I couldn't confirm it in the chat.`),
+    onDead: ({ chatName, stop }) => notifyOwner(`תמלול ההודעות הקוליות ${stop ? 'כובה' : 'הופעל מחדש'} בשיחת ה-WhatsApp "${chatName}", אבל לא הצלחתי לאשר את זה בשיחה.`),
   };
 }

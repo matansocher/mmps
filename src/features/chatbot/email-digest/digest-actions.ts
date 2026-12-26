@@ -1,11 +1,11 @@
 import type { Context } from 'grammy';
 import { MY_USER_ID } from '@core/config';
-import { getErrorMessage, Logger } from '@core/utils';
+import { formatHebrewDateTime, getErrorMessage, Logger } from '@core/utils';
 import { createEvent } from '@services/google-calendar';
 import { createReminder } from '@shared/reminders';
 import { buildCalendarEvent } from '../email-events';
 import { getNudgeTimes, stripMarkdown } from '../whatsapp/nudge';
-import { buildDigestScreen, buildTimeKeyboard, claimKey, formatDue, getDueDate, getEmailUrl, getSenderName } from './digest-view';
+import { buildDigestScreen, buildTimeKeyboard, claimKey, getDueDate, getEmailUrl, getSenderName } from './digest-view';
 import { claimDigestAction, getEmailDigest, releaseDigestAction } from './digest.repository';
 import type { DigestAction, DigestItem, EmailDigest } from './types';
 
@@ -16,7 +16,7 @@ const CALLBACK_REGEX = /^emaildigest:(event|reminder|reply):([a-f0-9]{24}):(\d+)
 const isDigestAction = (value: string): value is DigestAction => ['event', 'reminder', 'reply'].includes(value);
 
 function getReminderText(action: DigestAction, { from, subject, reminder }: DigestItem): string | undefined {
-  if (action === 'reply') return `Reply to ${getSenderName(from)} · ${subject}`;
+  if (action === 'reply') return `להשיב ל${getSenderName(from)} · ${subject}`;
   return reminder?.text;
 }
 
@@ -25,7 +25,7 @@ async function runOnce(ctx: Context, { _id }: EmailDigest, action: DigestAction,
   const key = claimKey(action, index);
   const digest = await claimDigestAction(_id, key);
   if (!digest) {
-    await ctx.answerCallbackQuery({ text: 'Already handled.' });
+    await ctx.answerCallbackQuery({ text: 'כבר טופל.' });
     return false;
   }
   try {
@@ -33,7 +33,7 @@ async function runOnce(ctx: Context, { _id }: EmailDigest, action: DigestAction,
   } catch (err) {
     logger.error(`Failed to run the ${action} action of an email digest: ${getErrorMessage(err)}`);
     await releaseDigestAction(_id, key);
-    await ctx.answerCallbackQuery({ text: 'Something went wrong. Please try again.', show_alert: true });
+    await ctx.answerCallbackQuery({ text: 'משהו השתבש. אפשר לנסות שוב.', show_alert: true });
     return false;
   }
   if (digest.messageId) {
@@ -54,13 +54,13 @@ export async function handleEmailDigestCallback(ctx: Context): Promise<void> {
   const digest = await getEmailDigest(digestId);
   const item = digest?.items[index];
   if (!digest || !item) {
-    await ctx.answerCallbackQuery({ text: 'This digest has expired.' });
+    await ctx.answerCallbackQuery({ text: 'תוקף הסיכום הזה פג.' });
     return;
   }
 
   if (action === 'event') {
     const { event } = item;
-    if (event && (await runOnce(ctx, digest, action, index, () => createEvent(buildCalendarEvent(event))))) await ctx.answerCallbackQuery({ text: 'Added to calendar' });
+    if (event && (await runOnce(ctx, digest, action, index, () => createEvent(buildCalendarEvent(event))))) await ctx.answerCallbackQuery({ text: 'נוסף ליומן' });
     return;
   }
 
@@ -70,7 +70,7 @@ export async function handleEmailDigestCallback(ctx: Context): Promise<void> {
     return;
   }
   if (digest.claimed?.[claimKey(action, index)]) {
-    await ctx.answerCallbackQuery({ text: 'A reminder was already set.' });
+    await ctx.answerCallbackQuery({ text: 'כבר נקבעה תזכורת.' });
     return;
   }
 
@@ -80,19 +80,19 @@ export async function handleEmailDigestCallback(ctx: Context): Promise<void> {
   if (!dueDate) {
     const reply_markup = buildTimeKeyboard(action, digestId, index, now);
     if (timeAction) {
-      await ctx.answerCallbackQuery({ text: 'That time has passed. Pick another one.' });
+      await ctx.answerCallbackQuery({ text: 'המועד הזה כבר עבר. אפשר לבחור מועד אחר.' });
       await ctx.editMessageReplyMarkup({ reply_markup });
       return;
     }
     await ctx.answerCallbackQuery();
-    await ctx.reply(`⏰ When should I remind you?\n\n${reminderText}`, { reply_markup, link_preview_options: { is_disabled: true } });
+    await ctx.reply(`⏰ מתי להזכיר?\n\n${reminderText}`, { reply_markup, link_preview_options: { is_disabled: true } });
     return;
   }
 
   // Reminders are sent as Markdown, where a stray symbol would fail the whole message.
   const message = `${stripMarkdown(reminderText)}\n${getEmailUrl(item)}`;
   if (!(await runOnce(ctx, digest, action, index, () => createReminder({ chatId: MY_USER_ID, message, dueDate })))) return;
-  const confirmation = `I'll remind you on ${formatDue(dueDate)}`;
+  const confirmation = `אזכיר לך ב${formatHebrewDateTime(dueDate)}`;
   await ctx.answerCallbackQuery({ text: confirmation });
   if (timeAction) await ctx.editMessageText(`✅ ${confirmation}\n\n${reminderText}`, { link_preview_options: { is_disabled: true } });
 }

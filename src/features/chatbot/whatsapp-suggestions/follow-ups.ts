@@ -33,7 +33,7 @@ async function suggestFollowUp(bot: Bot, recorder: ProactiveRecorder, { _id, rec
   const { result } = await getResponse({ source: 'chatbot-whatsapp-suggestions', instructions: INSTRUCTIONS, input, schema, store: false });
   // Claimed only now, so a failed model call is tried again the next evening.
   if (!(await claimWhatsAppFollowUp(_id)) || result.alreadyDiscussed) return;
-  await sendSuggestion(bot, recorder, `🤞 Ask ${recipient.name} how it went?\n${event} · ${date}`, [{ recipient, about: `איך היה: ${event}` }]);
+  await sendSuggestion(bot, recorder, `🤞 לשאול את ${recipient.name} איך היה?\n${event} · ${date}`, [{ recipient, about: `איך היה: ${event}` }]);
 }
 
 export async function suggestFollowUps(bot: Bot, recorder: ProactiveRecorder, now: Date = new Date()): Promise<void> {

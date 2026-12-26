@@ -62,7 +62,7 @@ export type MemoryView = {
 // `memories` is the full list (newest first); the requested page is clamped to the valid range.
 export function buildMemoryView(memories: readonly Memory[], requestedPage: number): MemoryView {
   if (!memories.length) {
-    return { text: '🧠 I don\'t remember anything about you yet.\n\nTell me facts in chat (e.g. "my wife is vegetarian") and I\'ll keep them here.', page: 0 };
+    return { text: '🧠 אני עדיין לא זוכר עליך כלום.\n\nאפשר לספר לי עובדות בצ׳אט (למשל "אשתי צמחונית") ואשמור אותן כאן.', page: 0 };
   }
 
   const totalPages = Math.ceil(memories.length / MEMORY_PAGE_SIZE);
@@ -70,7 +70,7 @@ export function buildMemoryView(memories: readonly Memory[], requestedPage: numb
   const start = page * MEMORY_PAGE_SIZE;
   const pageMemories = memories.slice(start, start + MEMORY_PAGE_SIZE);
 
-  const header = `🧠 What I remember (${memories.length})${totalPages > 1 ? ` · page ${page + 1}/${totalPages}` : ''}`;
+  const header = `🧠 מה שאני זוכר (${memories.length})${totalPages > 1 ? ` · עמוד ${page + 1} מתוך ${totalPages}` : ''}`;
   const lines = pageMemories.map((memory, i) => `${start + i + 1}. ${truncate(memory.content, MAX_FACT_DISPLAY_CHARS)}`);
 
   const keyboard = new InlineKeyboard();
@@ -82,19 +82,19 @@ export function buildMemoryView(memories: readonly Memory[], requestedPage: numb
       .row();
   });
   if (totalPages > 1) {
-    if (page > 0) keyboard.text('◀️ Prev', memoryCallback.page(page - 1));
-    if (page < totalPages - 1) keyboard.text('Next ▶️', memoryCallback.page(page + 1));
+    if (page > 0) keyboard.text('הקודם', memoryCallback.page(page - 1));
+    if (page < totalPages - 1) keyboard.text('הבא', memoryCallback.page(page + 1));
     keyboard.row();
   }
-  keyboard.text('🧹 Clear all', memoryCallback.clear());
+  keyboard.text('🧹 מחיקת הכול', memoryCallback.clear());
 
   return { text: `${header}\n\n${lines.join('\n')}`, keyboard, page };
 }
 
 export function buildClearConfirmKeyboard(): InlineKeyboard {
-  return new InlineKeyboard().text('⚠️ Yes, forget everything', memoryCallback.clearConfirm()).text('Cancel', memoryCallback.page(0));
+  return new InlineKeyboard().text('⚠️ כן, למחוק הכול', memoryCallback.clearConfirm()).text('ביטול', memoryCallback.page(0));
 }
 
 export function buildCancelEditKeyboard(): InlineKeyboard {
-  return new InlineKeyboard().text('Cancel', memoryCallback.cancelEdit());
+  return new InlineKeyboard().text('ביטול', memoryCallback.cancelEdit());
 }

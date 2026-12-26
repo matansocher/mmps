@@ -16,7 +16,7 @@ describe('birthdayReminder()', () => {
 
     await birthdayReminder(bot, { recordProactiveMessage });
 
-    const message = "🎉 Birthday reminder!\n\n🎂 Dana birthday\n\nDon't forget to congratulate!";
+    const message = '🎉 תזכורת יום הולדת!\n\n🎂 Dana birthday\n\nלא לשכוח לברך!';
     expect(sendShortenedMessage).toHaveBeenCalledWith(bot, MY_USER_ID, message, { parse_mode: 'Markdown' });
     expect(recordProactiveMessage).toHaveBeenCalledWith(MY_USER_ID, message, 'birthday-reminder');
   });

@@ -79,7 +79,7 @@ async function listen(auth: WhatsAppAuth, signal: AbortSignal, store: StoreMessa
           logger.error('A message could not be stored; the WhatsApp digest may be incomplete.');
           if (!writeAlertSent) {
             writeAlertSent = true;
-            await notify('Some WhatsApp messages could not be saved. The digest may be incomplete.');
+            await notify('חלק מהודעות ה-WhatsApp לא נשמרו. ייתכן שהסיכום יהיה חלקי.');
           }
           break;
         }

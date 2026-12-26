@@ -45,7 +45,7 @@ describe('handleEmailCleanupCallback()', () => {
     expect(claimCleanupProposal).toHaveBeenCalledWith(proposal._id.toHexString(), 'processing');
     expect(vi.mocked(trashEmail).mock.calls).toEqual([['0'], ['1']]);
     expect(markCleanupProposalTrashed).toHaveBeenCalledWith(proposal._id);
-    expect(ctx.editMessageText.mock.calls).toEqual([[expect.stringContaining('🧹 Moved 2 emails to trash:')]]);
+    expect(ctx.editMessageText.mock.calls).toEqual([[expect.stringContaining('🧹 העברתי לאשפה 2 מיילים:')]]);
     expect(chatbotService.recordProactiveMessage).toHaveBeenCalledExactlyOnceWith(MY_USER_ID, expect.any(String), 'email-cleanup', { untrusted: true });
   });
 
@@ -54,7 +54,7 @@ describe('handleEmailCleanupCallback()', () => {
 
     expect(claimCleanupProposal).toHaveBeenCalledWith(proposal._id.toHexString(), 'kept');
     expect(trashEmail).not.toHaveBeenCalled();
-    expect(ctx.editMessageText.mock.calls).toEqual([[expect.stringContaining('👌 Kept 2 emails:')]]);
+    expect(ctx.editMessageText.mock.calls).toEqual([[expect.stringContaining('👌 השארתי בתיבה 2 מיילים:')]]);
   });
 
   it('should not trash anything when the proposal was already handled', async () => {
@@ -80,7 +80,7 @@ describe('handleEmailCleanupCallback()', () => {
     expect(reopenCleanupProposal).toHaveBeenCalledWith(proposal._id, [proposal.emails[0]]);
     expect(markCleanupProposalTrashed).not.toHaveBeenCalled();
     const [text, options] = ctx.editMessageText.mock.calls[0];
-    expect(text).toContain('Moved 1 email to trash, but 1 failed');
+    expect(text).toContain('העברתי לאשפה מייל אחד, אבל ההעברה נכשלה עבור מייל אחד');
     expect(text).not.toContain('Subject 1');
     expect(options).toHaveProperty('reply_markup');
   });

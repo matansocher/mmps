@@ -1,4 +1,5 @@
 import { addDays, addMinutes, format, parse } from 'date-fns';
+import { he } from 'date-fns/locale';
 import { DEFAULT_TIMEZONE } from '@core/config';
 import type { CalendarEvent } from '@services/google-calendar';
 import type { EmailEventDetails } from './types';
@@ -27,11 +28,14 @@ export function buildCalendarEvent(event: EmailEventDetails): CalendarEvent {
   };
 }
 
+// Format: "יום ראשון, 10 במאי 2026"
+const formatDay = (date: string): string => format(parse(date, 'yyyy-MM-dd', new Date()), "EEEE, d 'ב'MMMM yyyy", { locale: he });
+
 export function formatEventWhen(event: EmailEventDetails): string {
-  const day = format(parse(event.date, 'yyyy-MM-dd', new Date()), 'EEE, d MMM yyyy');
-  const endDay = event.endDate && event.endDate !== event.date ? format(parse(event.endDate, 'yyyy-MM-dd', new Date()), 'EEE, d MMM yyyy') : null;
+  const day = formatDay(event.date);
+  const endDay = event.endDate && event.endDate !== event.date ? formatDay(event.endDate) : null;
   if (!event.startTime) {
-    return endDay ? `${day} – ${endDay} (all day)` : `${day} (all day)`;
+    return endDay ? `${day} – ${endDay} (כל היום)` : `${day} (כל היום)`;
   }
   const time = event.endTime ? `${event.startTime}–${event.endTime}` : event.startTime;
   return endDay ? `${day} ${event.startTime} – ${endDay} ${event.endTime ?? ''}`.trim() : `${day} · ${time}`;

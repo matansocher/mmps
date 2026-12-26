@@ -76,7 +76,7 @@ async function classifyBatch(emails: ReadonlyArray<CandidateEmail>) {
 
 async function proposeCleanup(bot: Bot, chatbotService: ChatbotService, emails: ReadonlyArray<SuspectedEmail>): Promise<void> {
   const proposal = await createCleanupProposal(emails);
-  const text = buildProposalText(`🧹 Found ${formatEmailCount(emails.length)} that look${emails.length === 1 ? 's' : ''} like spam or ads. Delete?`, emails);
+  const text = buildProposalText(`🧹 ${formatEmailCount(emails.length)} עם סימנים של ספאם או פרסומת. למחוק?`, emails);
   try {
     await sendShortenedMessage(bot, MY_USER_ID, text, buildProposalOptions(proposal._id, emails.length));
   } catch (err) {

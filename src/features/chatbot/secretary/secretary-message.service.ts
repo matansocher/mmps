@@ -96,7 +96,7 @@ export class SecretaryMessageService {
         .finally(() => recordModelUsage({ source: 'chatbot-secretary-summary', chatId: messages[0]?.chatId, handler: usageHandler, durationMs: Date.now() - startedAt }));
 
       const body = result.summary.trim();
-      const summary = `🗒️ Daily summary — ${otherName} (${dateStr})\n\n${body}`;
+      const summary = `🗒️ סיכום יומי — ${otherName} (${dateStr})\n\n${body}`;
       return { summary, actions: (result.actions ?? []) as SecretarySummaryAction[] };
     } catch (err) {
       this.logger.error(`Failed to summarize chat ${messages[0]?.chatId}: ${getErrorMessage(err)}`);

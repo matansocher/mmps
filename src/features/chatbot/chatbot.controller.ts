@@ -49,6 +49,7 @@ import { handleNudgeCallback, NUDGE_CALLBACK_PREFIX } from './whatsapp/nudge';
 
 const EXERCISE_REMIND_DELAY_MS = 60 * 60 * 1000;
 const AGENT_ERROR_REPLY = 'Something went wrong. Please try again.';
+const BUTTON_ERROR_TEXT = 'משהו השתבש. אפשר לנסות שוב.';
 
 const isOwner = (ctx: Context): boolean => ctx.from?.id === MY_USER_ID;
 
@@ -87,7 +88,7 @@ export class ChatbotController {
 
   private async startHandler(ctx: Context): Promise<void> {
     if (this.denyIfNotOwner(ctx)) return;
-    await ctx.reply('Hi, I am your chatbot! How can I assist you today?');
+    await ctx.reply('היי, אני הצ׳אטבוט שלך! איך אפשר לעזור היום?');
   }
 
   private async memoryHandler(ctx: Context): Promise<void> {
@@ -120,40 +121,40 @@ export class ChatbotController {
         case 'delete': {
           const deleted = await deleteMemory(callback.memoryId, chatId);
           await this.renderMemoryView(ctx, chatId, callback.page);
-          await ctx.answerCallbackQuery({ text: deleted ? '🗑 Forgotten' : 'Already gone' }).catch(() => {});
+          await ctx.answerCallbackQuery({ text: deleted ? '🗑 נמחק מהזיכרון' : 'כבר נמחק' }).catch(() => {});
           return;
         }
         case 'edit': {
           const memory = await getMemoryById(callback.memoryId, chatId);
           if (!memory) {
-            await ctx.answerCallbackQuery({ text: 'Memory not found.', show_alert: true }).catch(() => {});
+            await ctx.answerCallbackQuery({ text: 'הזיכרון לא נמצא.', show_alert: true }).catch(() => {});
             return;
           }
           this.pendingMemoryEdits.set(chatId, callback.memoryId);
           await ctx.answerCallbackQuery().catch(() => {});
-          await ctx.reply(`✏️ Send the corrected text for:\n\n${memory.content}`, { reply_markup: buildCancelEditKeyboard() });
+          await ctx.reply(`✏️ מה הנוסח המתוקן של:\n\n${memory.content}`, { reply_markup: buildCancelEditKeyboard() });
           return;
         }
         case 'cancel_edit':
           this.pendingMemoryEdits.delete(chatId);
-          await ctx.editMessageText('Edit cancelled.').catch(() => {});
+          await ctx.editMessageText('העריכה בוטלה.').catch(() => {});
           await ctx.answerCallbackQuery().catch(() => {});
           return;
         case 'clear':
-          await ctx.editMessageText('⚠️ Forget everything I remember about you? This cannot be undone.', { reply_markup: buildClearConfirmKeyboard() }).catch(() => {});
+          await ctx.editMessageText('⚠️ למחוק את כל מה שאני זוכר עליך? אי אפשר לבטל את זה.', { reply_markup: buildClearConfirmKeyboard() }).catch(() => {});
           await ctx.answerCallbackQuery().catch(() => {});
           return;
         case 'clear_confirm': {
           const count = await deleteAllMemories(chatId);
           this.pendingMemoryEdits.delete(chatId);
-          await ctx.editMessageText(`🧹 Forgot ${count} fact${count === 1 ? '' : 's'}.`).catch(() => {});
-          await ctx.answerCallbackQuery({ text: 'Memory cleared' }).catch(() => {});
+          await ctx.editMessageText(count === 1 ? '🧹 עובדה אחת נמחקה.' : `🧹 ${count} עובדות נמחקו.`).catch(() => {});
+          await ctx.answerCallbackQuery({ text: 'הזיכרון נוקה' }).catch(() => {});
           return;
         }
       }
     } catch (err) {
       this.logger.error(`Error handling memory callback: ${getErrorMessage(err)}`);
-      await ctx.answerCallbackQuery({ text: 'Something went wrong. Please try again.', show_alert: true }).catch(() => {});
+      await ctx.answerCallbackQuery({ text: BUTTON_ERROR_TEXT, show_alert: true }).catch(() => {});
     }
   }
 
@@ -169,7 +170,7 @@ export class ChatbotController {
     if (!memoryId || !text?.trim() || text.startsWith('/')) return false;
     this.pendingMemoryEdits.delete(chatId);
     const updated = await updateMemory(memoryId, chatId, text);
-    await ctx.reply(updated ? `🧠 Updated: ${text.trim()}` : 'That memory no longer exists.');
+    await ctx.reply(updated ? `🧠 עודכן: ${text.trim()}` : 'הזיכרון הזה כבר לא קיים.');
     return true;
   }
 
@@ -251,11 +252,11 @@ export class ChatbotController {
 
     try {
       await this.bot.api.sendMessage(WIFE_USER_ID, CHECK_IN_MESSAGE, { business_connection_id: OWNER_BUSINESS_CONNECTION_ID });
-      await ctx.editMessageText(`Sent ✅\n\n"${CHECK_IN_MESSAGE}"`);
-      await ctx.answerCallbackQuery({ text: 'Sent ✅' });
+      await ctx.editMessageText(`נשלח ✅\n\n"${CHECK_IN_MESSAGE}"`);
+      await ctx.answerCallbackQuery({ text: 'נשלח ✅' });
     } catch (err) {
       this.logger.error(`Failed to send check-in message: ${getErrorMessage(err)}`);
-      await ctx.answerCallbackQuery({ text: 'Failed to send.', show_alert: true });
+      await ctx.answerCallbackQuery({ text: 'השליחה נכשלה.', show_alert: true });
     }
   }
 
@@ -271,15 +272,15 @@ export class ChatbotController {
     const action = await getActionByShortId(shortId);
 
     if (!action) {
-      await ctx.answerCallbackQuery({ text: 'Action not found.', show_alert: true });
+      await ctx.answerCallbackQuery({ text: 'הפעולה לא נמצאה.', show_alert: true });
       return;
     }
     if (action.status === 'done') {
-      await ctx.answerCallbackQuery({ text: 'Already done ✅' });
+      await ctx.answerCallbackQuery({ text: 'כבר בוצע ✅' });
       return;
     }
 
-    await ctx.answerCallbackQuery({ text: 'Working… ⏳' });
+    await ctx.answerCallbackQuery({ text: 'בטיפול… ⏳' });
 
     const { ok, text } = await this.secretaryActionService.execute(action.instruction);
     await updateActionStatus(shortId, ok ? 'done' : 'failed', text);
@@ -327,14 +328,14 @@ export class ChatbotController {
     try {
       const reminder = await getReminderById(parsed.reminderId, chatId);
       if (!reminder) {
-        await ctx.answerCallbackQuery({ text: 'Reminder not found.', show_alert: true }).catch(() => {});
+        await ctx.answerCallbackQuery({ text: 'התזכורת לא נמצאה.', show_alert: true }).catch(() => {});
         return;
       }
 
       if (parsed.action === 'done') {
         await updateReminderStatus(parsed.reminderId, chatId, 'completed');
-        await ctx.editMessageText(`✅ *Done*\n${reminder.message}`, { parse_mode: 'Markdown' }).catch(() => {});
-        await ctx.answerCallbackQuery({ text: 'Marked as done' }).catch(() => {});
+        await ctx.editMessageText(`✅ *בוצע*\n${reminder.message}`, { parse_mode: 'Markdown' }).catch(() => {});
+        await ctx.answerCallbackQuery({ text: 'סומן כבוצע' }).catch(() => {});
         return;
       }
 
@@ -342,11 +343,11 @@ export class ChatbotController {
       const snoozeUntil = resolveSnoozeUntil(option);
       await updateReminderStatus(parsed.reminderId, chatId, 'snoozed', snoozeUntil);
       const label = describeSnoozeOption(option);
-      await ctx.editMessageText(`😴 *Snoozed for ${label}*\n${reminder.message}`, { parse_mode: 'Markdown' }).catch(() => {});
-      await ctx.answerCallbackQuery({ text: `Snoozed for ${label}` }).catch(() => {});
+      await ctx.editMessageText(`😴 *נדחתה ${label}*\n${reminder.message}`, { parse_mode: 'Markdown' }).catch(() => {});
+      await ctx.answerCallbackQuery({ text: `נדחתה ${label}` }).catch(() => {});
     } catch (err) {
       this.logger.error(`Error handling reminder callback: ${getErrorMessage(err)}`);
-      await ctx.answerCallbackQuery({ text: 'Something went wrong. Please try again.', show_alert: true }).catch(() => {});
+      await ctx.answerCallbackQuery({ text: BUTTON_ERROR_TEXT, show_alert: true }).catch(() => {});
     }
   }
 
@@ -363,22 +364,22 @@ export class ChatbotController {
       switch (action) {
         case 'done':
           await addExercise(chatId);
-          await ctx.editMessageText('💪 *Logged!* Great work today.', { parse_mode: 'Markdown' }).catch(() => {});
-          await ctx.answerCallbackQuery({ text: 'Exercise logged' }).catch(() => {});
+          await ctx.editMessageText('💪 *נרשם!* כל הכבוד על האימון היום.', { parse_mode: 'Markdown' }).catch(() => {});
+          await ctx.answerCallbackQuery({ text: 'האימון נרשם' }).catch(() => {});
           break;
         case 'skip':
-          await ctx.editMessageText('👌 No worries, skipped for today.', { parse_mode: 'Markdown' }).catch(() => {});
-          await ctx.answerCallbackQuery({ text: 'Skipped for today' }).catch(() => {});
+          await ctx.editMessageText('👌 לא נורא, מדלגים היום.', { parse_mode: 'Markdown' }).catch(() => {});
+          await ctx.answerCallbackQuery({ text: 'מדלגים היום' }).catch(() => {});
           break;
         case 'remind':
           await enqueueJob(exerciseReminderJob, {}, { runAt: new Date(Date.now() + EXERCISE_REMIND_DELAY_MS) });
-          await ctx.editMessageText('😴 Okay, I will remind you again in 1 hour.', { parse_mode: 'Markdown' }).catch(() => {});
-          await ctx.answerCallbackQuery({ text: 'Reminding in 1 hour' }).catch(() => {});
+          await ctx.editMessageText('😴 בסדר, אזכיר שוב בעוד שעה.', { parse_mode: 'Markdown' }).catch(() => {});
+          await ctx.answerCallbackQuery({ text: 'אזכיר בעוד שעה' }).catch(() => {});
           break;
       }
     } catch (err) {
       this.logger.error(`Error handling exercise callback: ${getErrorMessage(err)}`);
-      await ctx.answerCallbackQuery({ text: 'Something went wrong. Please try again.', show_alert: true }).catch(() => {});
+      await ctx.answerCallbackQuery({ text: BUTTON_ERROR_TEXT, show_alert: true }).catch(() => {});
     }
   }
 
@@ -395,7 +396,7 @@ export class ChatbotController {
       return null;
     });
     if (!emailEvent?.event) {
-      await ctx.answerCallbackQuery({ text: 'Already handled.' }).catch(() => {});
+      await ctx.answerCallbackQuery({ text: 'כבר טופל.' }).catch(() => {});
       return;
     }
 
@@ -403,19 +404,19 @@ export class ChatbotController {
     try {
       if (parsed.action === 'dismiss') {
         await resolveEmailEvent(id, 'dismissed');
-        await ctx.editMessageText(`❌ Dismissed\n\n${text}`).catch(() => {});
-        await ctx.answerCallbackQuery({ text: 'Dismissed' }).catch(() => {});
+        await ctx.editMessageText(`❌ נדחה\n\n${text}`).catch(() => {});
+        await ctx.answerCallbackQuery({ text: 'נדחה' }).catch(() => {});
         return;
       }
 
       const created = await createEvent(buildCalendarEvent(emailEvent.event));
       await resolveEmailEvent(id, 'added', created.id);
-      await ctx.editMessageText(`✅ Added to calendar\n\n${text}`).catch(() => {});
-      await ctx.answerCallbackQuery({ text: 'Added to calendar' }).catch(() => {});
+      await ctx.editMessageText(`✅ נוסף ליומן\n\n${text}`).catch(() => {});
+      await ctx.answerCallbackQuery({ text: 'נוסף ליומן' }).catch(() => {});
     } catch (err) {
       this.logger.error(`Error handling email event callback: ${getErrorMessage(err)}`);
       await resolveEmailEvent(id, 'pending').catch(() => {});
-      await ctx.answerCallbackQuery({ text: 'Something went wrong. Please try again.', show_alert: true }).catch(() => {});
+      await ctx.answerCallbackQuery({ text: BUTTON_ERROR_TEXT, show_alert: true }).catch(() => {});
     }
   }
 

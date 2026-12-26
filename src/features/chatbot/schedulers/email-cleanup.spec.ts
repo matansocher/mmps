@@ -188,8 +188,8 @@ describe('emailCleanup()', () => {
     const options = vi.mocked(sendShortenedMessage).mock.calls[0][3] as ReturnType<typeof buildProposalOptions>;
     expect(options.reply_markup.inline_keyboard).toEqual([
       [
-        { text: '🗑 Delete 1 email', callback_data: `emailcleanup:delete:${_id.toHexString()}` },
-        { text: '👌 Keep', callback_data: `emailcleanup:keep:${_id.toHexString()}` },
+        { text: '🗑 למחוק מייל אחד', callback_data: `emailcleanup:delete:${_id.toHexString()}` },
+        { text: '👌 להשאיר', callback_data: `emailcleanup:keep:${_id.toHexString()}` },
       ],
     ]);
   });

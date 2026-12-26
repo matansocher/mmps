@@ -28,16 +28,16 @@ async function deleteProposedEmails(ctx: Context, { _id, emails }: CleanupPropos
 
   if (failed.length) {
     await reopenCleanupProposal(_id, failed);
-    const header = `⚠️ Moved ${formatEmailCount(trashed.length)} to trash, but ${failed.length} failed. Still in your inbox:`;
+    const header = `⚠️ העברתי לאשפה ${formatEmailCount(trashed.length)}, אבל ההעברה נכשלה עבור ${formatEmailCount(failed.length)}. עדיין בתיבת הדואר:`;
     await ctx.editMessageText(buildProposalText(header, failed), buildProposalOptions(_id, failed.length));
   } else {
     // The emails are already in trash: a failed status write must not look like a failed delete.
     await markCleanupProposalTrashed(_id).catch((err) => logger.error(`Failed to mark cleanup proposal as trashed: ${getErrorMessage(err)}`));
-    await ctx.editMessageText(buildProposalText(`🧹 Moved ${formatEmailCount(trashed.length)} to trash:`, trashed));
+    await ctx.editMessageText(buildProposalText(`🧹 העברתי לאשפה ${formatEmailCount(trashed.length)}:`, trashed));
   }
 
   if (trashed.length) {
-    await chatbotService.recordProactiveMessage(MY_USER_ID, buildProposalText(`🧹 Moved ${formatEmailCount(trashed.length)} to trash:`, trashed), 'email-cleanup', { untrusted: true });
+    await chatbotService.recordProactiveMessage(MY_USER_ID, buildProposalText(`🧹 העברתי לאשפה ${formatEmailCount(trashed.length)}:`, trashed), 'email-cleanup', { untrusted: true });
   }
 }
 
@@ -50,12 +50,12 @@ export async function handleEmailCleanupCallback(ctx: Context, chatbotService: C
   const [, action, id] = match;
   const proposal = await claimCleanupProposal(id, action === 'delete' ? 'processing' : 'kept');
   if (!proposal) {
-    await ctx.answerCallbackQuery({ text: 'These emails were already handled.' });
+    await ctx.answerCallbackQuery({ text: 'המיילים האלה כבר טופלו.' });
     return;
   }
-  await ctx.answerCallbackQuery({ text: action === 'delete' ? 'Deleting…' : 'Kept' }).catch(() => {});
+  await ctx.answerCallbackQuery({ text: action === 'delete' ? 'מתבצעת מחיקה…' : 'נשארו בתיבה' }).catch(() => {});
   if (action === 'keep') {
-    await ctx.editMessageText(buildProposalText(`👌 Kept ${formatEmailCount(proposal.emails.length)}:`, proposal.emails));
+    await ctx.editMessageText(buildProposalText(`👌 השארתי בתיבה ${formatEmailCount(proposal.emails.length)}:`, proposal.emails));
     return;
   }
   await deleteProposedEmails(ctx, proposal, chatbotService);

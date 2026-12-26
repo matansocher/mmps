@@ -17,7 +17,7 @@ export async function birthdayReminder(bot: Bot, chatbotService: Pick<ChatbotSer
     }
 
     const lines = birthdays.map((event) => `🎂 ${event.summary}`).join('\n');
-    const message = `🎉 Birthday reminder!\n\n${lines}\n\nDon't forget to congratulate!`;
+    const message = `🎉 תזכורת יום הולדת!\n\n${lines}\n\nלא לשכוח לברך!`;
     await sendShortenedMessage(bot, MY_USER_ID, message, { parse_mode: 'Markdown' });
     await chatbotService.recordProactiveMessage(MY_USER_ID, message, 'birthday-reminder');
   } catch (err) {

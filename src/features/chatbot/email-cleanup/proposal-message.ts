@@ -13,7 +13,7 @@ function truncate(text: string, maxChars: number): string {
 }
 
 export function formatEmailCount(count: number): string {
-  return `${count} email${count === 1 ? '' : 's'}`;
+  return count === 1 ? 'מייל אחד' : `${count} מיילים`;
 }
 
 export function buildProposalText(header: string, emails: ReadonlyArray<SuspectedEmail>): string {
@@ -25,8 +25,8 @@ export function buildProposalOptions(id: ObjectId, count: number) {
   const proposalId = id.toHexString();
   return {
     reply_markup: new InlineKeyboard()
-      .text(`🗑 Delete ${formatEmailCount(count)}`, `${EMAIL_CLEANUP_CALLBACK_PREFIX}delete:${proposalId}`)
-      .text('👌 Keep', `${EMAIL_CLEANUP_CALLBACK_PREFIX}keep:${proposalId}`),
+      .text(`🗑 למחוק ${formatEmailCount(count)}`, `${EMAIL_CLEANUP_CALLBACK_PREFIX}delete:${proposalId}`)
+      .text('👌 להשאיר', `${EMAIL_CLEANUP_CALLBACK_PREFIX}keep:${proposalId}`),
     link_preview_options: { is_disabled: true },
   };
 }

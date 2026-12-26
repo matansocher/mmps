@@ -34,13 +34,13 @@ describe('buildMemoryView()', () => {
   it('should show an empty state without a keyboard', () => {
     const view = buildMemoryView([], 0);
     expect(view.keyboard).toBeUndefined();
-    expect(view.text).toContain("don't remember anything");
+    expect(view.text).toContain('לא זוכר עליך כלום');
   });
 
   it('should list facts with edit/delete buttons and clear all on a single page', () => {
     const memories = makeMemories(2);
     const view = buildMemoryView(memories, 0);
-    expect(view.text).toEqual('🧠 What I remember (2)\n\n1. fact 1\n2. fact 2');
+    expect(view.text).toEqual('🧠 מה שאני זוכר (2)\n\n1. fact 1\n2. fact 2');
     expect(callbackData(view)).toEqual([
       memoryCallback.edit(memories[0]._id.toHexString()),
       memoryCallback.delete(memories[0]._id.toHexString(), 0),
@@ -54,7 +54,7 @@ describe('buildMemoryView()', () => {
     const memories = makeMemories(MEMORY_PAGE_SIZE + 3);
     const view = buildMemoryView(memories, 5);
     expect(view.page).toEqual(1);
-    expect(view.text).toContain('page 2/2');
+    expect(view.text).toContain('עמוד 2 מתוך 2');
     expect(view.text).toContain(`${MEMORY_PAGE_SIZE + 1}. fact ${MEMORY_PAGE_SIZE + 1}`);
     expect(callbackData(view)).toContain(memoryCallback.page(0));
     expect(callbackData(view)).not.toContain(memoryCallback.page(2));
