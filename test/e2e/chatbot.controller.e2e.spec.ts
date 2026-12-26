@@ -2,18 +2,21 @@ import type { Serialized } from '@langchain/core/load/serializable';
 import { BOT_CONFIG } from '@src/features/chatbot/chatbot.config';
 import { ChatbotController } from '@src/features/chatbot/chatbot.controller';
 import { FILE_SUMMARY_MAX_BYTES } from '@src/features/chatbot/file-summary';
+import { getBotReplyText, saveBotReply } from '@src/features/chatbot/reaction-controls';
 import { buildNextStepsKeyboard, claimSavedPrompts, savePrompts } from '@src/features/chatbot/reply-actions';
 import { buildToolImages } from '@src/features/chatbot/tool-images';
 import type { ProcessMessageOptions } from '@src/features/chatbot/types';
 import { fileToDataUrl } from '@src/features/chatbot/utils';
 import { queueVideoSummaries } from '@src/features/chatbot/video-summary';
 import { InlineKeyboard } from 'grammy';
+import type { ReactionTypeEmoji } from 'grammy/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { enqueueJob } from '@core/queue';
 import { deleteFile } from '@core/utils';
 import { notify } from '@services/notifier';
 import { getTranscriptFromAudio } from '@services/openai/utils/get-transcript-from-audio';
 import { downloadFile } from '@services/telegram';
+import { createReminder } from '@shared/reminders';
 import {
   buildCallbackQueryUpdate,
   buildDocumentMessageUpdate,
@@ -31,6 +34,8 @@ vi.mock('@src/features/chatbot/video-summary', () => ({ queueVideoSummaries: vi.
 vi.mock('@src/features/chatbot/reply-actions/saved-prompts.repository', () => ({ claimSavedPrompts: vi.fn(), ensureSavedPromptsIndexes: vi.fn(), savePrompts: vi.fn() }));
 vi.mock('@src/features/chatbot/reply-actions/next-steps', async (importOriginal) => ({ ...(await importOriginal<object>()), buildNextStepsKeyboard: vi.fn() }));
 vi.mock('@core/queue', async (importOriginal) => ({ ...(await importOriginal<object>()), enqueueJob: vi.fn() }));
+vi.mock('@src/features/chatbot/reaction-controls/reply.repository', () => ({ ensureBotReplyIndexes: vi.fn(), getBotReplyText: vi.fn(), saveBotReply: vi.fn() }));
+vi.mock('@shared/reminders', async (importOriginal) => ({ ...(await importOriginal<object>()), createReminder: vi.fn() }));
 vi.mock('@services/notifier', () => ({ notify: vi.fn() }));
 vi.mock('@services/openai/utils/get-transcript-from-audio', () => ({ getTranscriptFromAudio: vi.fn() }));
 vi.mock('@src/features/chatbot/tool-images', () => ({ buildToolImages: vi.fn() }));
@@ -56,6 +61,8 @@ describe('ChatbotController E2E', () => {
     vi.mocked(buildNextStepsKeyboard).mockResolvedValue(null);
     vi.mocked(savePrompts).mockResolvedValue(SAVED_ID);
     vi.mocked(claimSavedPrompts).mockResolvedValue(null);
+    vi.mocked(saveBotReply).mockResolvedValue(undefined);
+    vi.mocked(getBotReplyText).mockResolvedValue('The offside rule');
     vi.mocked(downloadFile).mockResolvedValue('/tmp/downloaded-file');
     vi.mocked(fileToDataUrl).mockResolvedValue('data:image/jpeg;base64,abc');
     vi.mocked(getTranscriptFromAudio).mockResolvedValue('transcribed text');
@@ -334,6 +341,50 @@ describe('ChatbotController E2E', () => {
       await simulateUpdate(testBot, buildCallbackQueryUpdate({ data: RETRY_BUTTONS[1] }));
       expect(processMessage).not.toHaveBeenCalled();
       expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'chat-retry' }), expect.objectContaining({ prompt: 'plan my trip' }), { runAt: expect.any(Date) });
+    });
+  });
+
+  describe('reaction controls', () => {
+    const react = (emoji: ReactionTypeEmoji['emoji'], userId = DEFAULT_USER_ID) =>
+      simulateUpdate(testBot, {
+        update_id: 1,
+        message_reaction: {
+          chat: { id: DEFAULT_USER_ID, type: 'private', first_name: 'Owner' },
+          message_id: 77,
+          user: { id: userId, is_bot: false, first_name: 'Owner' },
+          date: 1700000000,
+          old_reaction: [],
+          new_reaction: [{ type: 'emoji', emoji }],
+        },
+      });
+
+    it('asks Telegram for reactions on top of the default updates', () => {
+      expect(BOT_CONFIG.allowedUpdates).toEqual(expect.arrayContaining(['message', 'callback_query', 'business_message', 'business_connection', 'message_reaction']));
+    });
+
+    it('remembers which message holds which reply', async () => {
+      await simulateUpdate(testBot, buildTextMessageUpdate({ text: 'explain offside' }));
+      expect(saveBotReply).toHaveBeenCalledExactlyOnceWith(expect.any(Number), expect.any(Number), 'stub reply');
+    });
+
+    it.each(['🤯', '👎', '✍'] as const)('turns %s into a request about the reply, with its own cost source', async (emoji) => {
+      await react(emoji);
+      expect(getBotReplyText).toHaveBeenCalledWith(DEFAULT_USER_ID, 77);
+      expect(processMessage).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('The offside rule'), DEFAULT_USER_ID, expect.objectContaining({ source: 'chatbot-reaction-controls' }));
+    });
+
+    it('sets a reminder for 😴 without using the agent', async () => {
+      await react('😴');
+      expect(createReminder).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: 'The offside rule' }));
+      expect(processMessage).not.toHaveBeenCalled();
+    });
+
+    it('ignores other reactions, other people and unknown messages', async () => {
+      await react('👍');
+      await react('🤯', NON_OWNER_USER_ID);
+      vi.mocked(getBotReplyText).mockResolvedValue(null);
+      await react('🤯');
+      expect(processMessage).not.toHaveBeenCalled();
     });
   });
 });

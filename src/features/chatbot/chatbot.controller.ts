@@ -20,6 +20,7 @@ import { EMAIL_DIGEST_CALLBACK_PREFIX, handleEmailDigestCallback } from './email
 import { buildCalendarEvent, claimEmailEvent, resolveEmailEvent } from './email-events';
 import { FileSummaryService, getFileSummaryRejection } from './file-summary';
 import { buildCancelEditKeyboard, buildClearConfirmKeyboard, buildMemoryView, MEMORY_CALLBACK_PREFIX, parseMemoryCallbackData } from './memory';
+import { buildReactionPrompt, CONTROL_REACTIONS, type ControlReaction, getBotReplyText, REMIND_TOMORROW_REACTION, remindTomorrow, saveBotReply } from './reaction-controls';
 import { buildReceipts, handleReceiptCallback, RECEIPT_CALLBACK_PREFIX, sendReceipt } from './receipts';
 import {
   buildNextStepsKeyboard,
@@ -106,6 +107,7 @@ export class ChatbotController {
     this.bot.callbackQuery(new RegExp(`^${RECEIPT_CALLBACK_PREFIX}`), handleReceiptCallback);
     this.bot.callbackQuery(new RegExp(`^${NEXT_STEP_CALLBACK_PREFIX}`), (ctx) => this.nextStepHandler(ctx));
     this.bot.callbackQuery(new RegExp(`^${RETRY_CALLBACK_PREFIX}`), (ctx) => this.retryHandler(ctx));
+    for (const reaction of CONTROL_REACTIONS) this.bot.reaction(reaction, (ctx) => this.reactionHandler(ctx, reaction));
     this.bot.on('message:text', (ctx) => this.messageHandler(ctx));
     this.bot.on('message:photo', (ctx) => this.photoHandler(ctx));
     this.bot.on('message:document', (ctx) => this.documentHandler(ctx));
@@ -457,6 +459,26 @@ export class ChatbotController {
     await this.runWithLoader(turn, '🤔', () => this.replyWithAgent(turn, withReplyContext(text, getReplyContextText(ctx.message))));
   }
 
+  // A reaction to one of the agent's replies works as a request about that reply.
+  private async reactionHandler(ctx: Context, reaction: ControlReaction): Promise<void> {
+    const update = ctx.messageReaction;
+    if (!update || !isOwner(ctx)) return;
+    const turn = { chatId: update.chat.id, messageId: update.message_id };
+    const replyText = await getBotReplyText(turn.chatId, turn.messageId);
+    if (!replyText) return;
+
+    if (reaction === REMIND_TOMORROW_REACTION) {
+      await ctx.reply(await remindTomorrow(replyText).catch((err) => this.describeReactionError(err)));
+      return;
+    }
+    await this.runWithLoader(turn, '👀', () => this.replyWithAgent(turn, buildReactionPrompt(reaction, replyText), { source: 'chatbot-reaction-controls' }));
+  }
+
+  private describeReactionError(err: unknown): string {
+    this.logger.error(`Failed to set a reminder from a reaction: ${getErrorMessage(err)}`);
+    return BUTTON_ERROR_TEXT;
+  }
+
   private async photoHandler(ctx: Context): Promise<void> {
     if (this.denyIfNotOwner(ctx)) return;
     const { chatId, messageId, photo, text } = getMessageData(ctx);
@@ -646,6 +668,7 @@ export class ChatbotController {
     await this.sendToolImages(chatId, toolResults, replyText);
     const isSkipped = isReceiptEnough && replyText.trim() === RECEIPT_ONLY_REPLY;
     const sent = isSkipped ? undefined : await sendRichMessage(this.bot, chatId, replaceRemoteMedia(replyText), keyboard ? { reply_markup: keyboard } : {});
+    if (sent) await saveBotReply(chatId, sent.message_id, replyText).catch((err) => this.logger.warn(`Failed to save a reply for reactions: ${getErrorMessage(err)}`));
     await sendDraftApprovals(this.bot, chatId, toolResults);
     return sent;
   }

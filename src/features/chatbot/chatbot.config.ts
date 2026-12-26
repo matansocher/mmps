@@ -1,3 +1,4 @@
+import { API_CONSTANTS } from 'grammy';
 import { env } from 'node:process';
 import type { TelegramBotConfig } from '@services/telegram';
 
@@ -5,6 +6,8 @@ export const BOT_CONFIG: TelegramBotConfig = {
   id: 'CHATBOT',
   name: 'Chatbot 🤖',
   token: 'CHATBOT_TELEGRAM_BOT_TOKEN',
+  // Reactions are off by default.
+  allowedUpdates: [...API_CONSTANTS.DEFAULT_UPDATE_TYPES, 'message_reaction'],
   commands: {
     START: { command: '/start', description: 'התחלה מחדש', hide: true },
     MEMORY: { command: '/memory', description: 'צפייה ועריכה של מה שאני זוכר עליך' },

@@ -27,6 +27,7 @@ import { ensureEmailDigestIndexes } from './email-digest';
 import { ensureEmailEventIndexes } from './email-events';
 import { FileSummaryService } from './file-summary';
 import { createChatbotJobWorker } from './jobs';
+import { ensureBotReplyIndexes } from './reaction-controls';
 import { ensureSavedPromptsIndexes } from './reply-actions';
 import { ensureSecretaryMessageIndexes, SecretaryActionService, SecretaryMessageService } from './secretary';
 
@@ -57,6 +58,7 @@ export async function initChatbot(): Promise<void> {
   await ensurePendingPostIndexes();
   await ensureDigestDeliveryIndexes();
   await ensureFlightTrafficIndexes();
+  await ensureBotReplyIndexes();
   await ensureJobIndexes();
   await ensureSavedPromptsIndexes();
 
