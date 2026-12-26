@@ -17,7 +17,7 @@ function mockFollows(follows: SubscriptionFollows | null): void {
 }
 
 async function invoke(input: Parameters<typeof footballFollowsTool.invoke>[0]) {
-  return JSON.parse(await footballFollowsTool.invoke(input));
+  return JSON.parse(String(await footballFollowsTool.invoke(input)));
 }
 
 describe('footballFollowsTool', () => {
