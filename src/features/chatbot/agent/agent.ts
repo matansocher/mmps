@@ -11,6 +11,7 @@ import {
   earthquakeTool,
   exerciseAnalyticsTool,
   exerciseTool,
+  footballFollowsTool,
   gamePriceWatcherTool,
   gameReleasesTool,
   gameScoresTool,
@@ -43,7 +44,7 @@ import { AgentDescriptor } from '../types';
 
 const AGENT_NAME = 'CHATBOT';
 const AGENT_DESCRIPTION =
-  'A helpful AI assistant chatbot with access to real-time web search, reading web pages by URL, weather, earthquake monitoring, live Israel Railways train schedules, Google Places lookup (addresses, phone, opening hours), calendar, Gmail, smart reminders, football/sports information, exercise tracking, cooking recipes, GitHub repository automation, Wolt food delivery statistics, Worldly game statistics, Polymarket prediction markets, video game Metacritic scores, Spotify music search and playlist management, TikTok user posts and transcripts, X (Twitter) user latest posts, YouTube channel videos, public Telegram channel posts, a daily 22:45 digest of new posts from followed TikTok/Twitter/YouTube/Telegram accounts (chatty platforms summarized into key points, plus up to 5 of the newest new TikTok videos attached as playable Telegram videos), a personal friends contact list for social suggestions, and a long-term memory of durable facts about the user';
+  'A helpful AI assistant chatbot with access to real-time web search, reading web pages by URL, weather, earthquake monitoring, live Israel Railways train schedules, Google Places lookup (addresses, phone, opening hours), calendar, Gmail, smart reminders, football/sports information, choosing which football leagues and teams appear in the daily football updates and hiding their results to avoid spoilers, exercise tracking, cooking recipes, GitHub repository automation, Wolt food delivery statistics, Worldly game statistics, Polymarket prediction markets, video game Metacritic scores, Spotify music search and playlist management, TikTok user posts and transcripts, X (Twitter) user latest posts, YouTube channel videos, public Telegram channel posts, a daily 22:45 digest of new posts from followed TikTok/Twitter/YouTube/Telegram accounts (chatty platforms summarized into key points, plus up to 5 of the newest new TikTok videos attached as playable Telegram videos), a personal friends contact list for social suggestions, and a long-term memory of durable facts about the user';
 const AGENT_PROMPT = `
 You are a helpful AI assistant chatbot that can use external tools to answer user questions and help track fitness activities.
 
@@ -89,6 +90,7 @@ export function agent(): AgentDescriptor {
     competitionTableTool,
     competitionTopPlayersTool,
     competitionsListTool,
+    footballFollowsTool,
     matchSummaryTool,
     topMatchesForPredictionTool,
     matchPredictionTool,

@@ -200,6 +200,9 @@ export const dataset: readonly EvalCase[] = [
   { id: 'sports-comps-01', category: 'sports', input: 'which competitions can you show me?', expect: { tool: 'competitions_list' } },
   { id: 'sports-predict-01', category: 'sports', input: 'predict the top upcoming football matches', expect: { tool: ['top_matches_for_prediction', 'match_prediction_data'] } },
   { id: 'sports-result-01', category: 'sports', input: "what's the result of the Real Madrid match?", expect: { tool: ['match_summary', 'competition_matches'] } },
+  { id: 'sports-follow-01', category: 'sports', input: 'add Barcelona to my daily football updates', expect: { tool: 'football_follows', action: 'follow' } },
+  { id: 'sports-follow-02', category: 'sports', input: 'תפסיק לעקוב אחרי הבונדסליגה בעדכוני הכדורגל', expect: { tool: 'football_follows', action: 'unfollow', args: { leagues: 'BUNDESLIGA' } } },
+  { id: 'sports-spoilers-01', category: 'sports', input: "I don't want spoilers in the daily football updates", expect: { tool: 'football_follows', action: 'hide_results' } },
 
   // ---------- spotify ----------
   { id: 'spotify-playlists-01', category: 'spotify', input: 'what are my playlists in spotify?', expect: { tool: 'spotify', action: 'get_user_playlists' } },

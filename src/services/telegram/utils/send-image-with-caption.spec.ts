@@ -53,4 +53,18 @@ describe('sendImageWithCaption()', () => {
     await sendImageWithCaption(bot, 1, { image: Buffer.from('png'), fileName: 'a.png', text: 'hello', sendText });
     expect(calls).toEqual(['text:hello']);
   });
+
+  test('should blur the image and keep the HTML caption', async () => {
+    const { bot, sendPhoto, sendText } = createBot();
+    await sendImageWithCaption(bot, 1, { image: Buffer.from('png'), fileName: 'a.png', text: '<b>hi</b>', parseMode: 'HTML', hasSpoiler: true, sendText });
+    expect(sendPhoto).toHaveBeenCalledExactlyOnceWith(1, expect.anything(), { caption: '<b>hi</b>', parse_mode: 'HTML', has_spoiler: true });
+  });
+
+  test('should never send an HTML caption as plain text, and keep the image blurred in the fallback', async () => {
+    const { bot, sendPhoto, sendText, calls } = createBot();
+    sendPhoto.mockRejectedValueOnce(new Error("can't parse entities"));
+    await sendImageWithCaption(bot, 1, { image: Buffer.from('png'), fileName: 'a.png', text: '<b>hi</b>', parseMode: 'HTML', hasSpoiler: true, sendText });
+    expect(sendPhoto).toHaveBeenLastCalledWith(1, expect.anything(), { has_spoiler: true });
+    expect(calls).toEqual(['photo::', 'text:<b>hi</b>']);
+  });
 });

@@ -17,6 +17,7 @@ export const TOOL_STATUS_LABELS: Readonly<Record<string, string>> = {
   earthquake_monitor: '🌍 Checking earthquakes',
   exercise_analytics: '📊 Crunching your workouts',
   exercise_tracker: '🏋️ Checking your workouts',
+  football_follows: '⚽ Checking your football update settings',
   game_price_watcher: '🎮 Checking game prices',
   game_releases: '🎮 Checking game releases',
   game_scores: '🎮 Checking game scores',

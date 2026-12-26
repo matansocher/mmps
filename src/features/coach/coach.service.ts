@@ -1,5 +1,7 @@
 import { getTableTemplate } from '@core/utils';
 import { CompetitionDetails } from '@services/scores-365';
+import { filterFollowedMatches } from '@shared/coach';
+import type { SubscriptionFollows } from '@shared/coach';
 import { generateCompetitionMatchesString, generateMatchResultsString, getSportsCompetitionMatches, getSportsCompetitions, getSportsCompetitionTable, getSportsMatchesSummary } from '@shared/sports';
 
 export class CoachService {
@@ -7,22 +9,21 @@ export class CoachService {
     return await getSportsMatchesSummary(date);
   }
 
-  async getMatchesSummaryMessage(date: string, competitionIds: number[] = []): Promise<string | null> {
+  async getMatchesSummaryMessage(date: string, follows: SubscriptionFollows | null): Promise<string | null> {
     const summaryDetails = await this.getMatchesSummary(date);
     if (!summaryDetails) {
       return null;
     }
-    return this.buildSummaryMessageFromDetails(summaryDetails, competitionIds);
+    return this.buildSummaryMessageFromDetails(summaryDetails, follows);
   }
 
-  // Filters already-collected summary data to the user's leagues in memory, so the scheduler can
+  // Filters already-collected summary data to the user's leagues and teams in memory, so the scheduler can
   // fetch every league once and then hand each user only the part they follow.
-  buildSummaryMessageFromDetails(summaryDetails: CompetitionDetails[], competitionIds: number[] = []): string | null {
+  buildSummaryMessageFromDetails(summaryDetails: CompetitionDetails[], follows: SubscriptionFollows | null, hideResults = false): string | null {
     if (!summaryDetails) {
       return null;
     }
-    const filteredSummaryDetails = !competitionIds.length ? summaryDetails : summaryDetails.filter((summary) => competitionIds.includes(summary.competition.id));
-    return generateMatchResultsString(filteredSummaryDetails);
+    return generateMatchResultsString(filterFollowedMatches(summaryDetails, follows), { hideResults });
   }
 
   async getCompetitionTable(competitionId: number): Promise<Array<{ name: string; midValue?: number; value: number }> | null> {

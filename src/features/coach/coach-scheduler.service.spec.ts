@@ -10,7 +10,7 @@ import type { CoachService } from './coach.service';
 
 vi.mock('node-cron', () => ({ default: { schedule: vi.fn() } }));
 vi.mock('@services/notifier', () => ({ notify: vi.fn() }));
-vi.mock('@services/telegram', () => ({ BLOCKED_ERROR: 'bot was blocked by the user', sendShortenedMessage: vi.fn() }));
+vi.mock('@services/telegram', () => ({ BLOCKED_ERROR: 'bot was blocked by the user', TELEGRAM_MAX_MESSAGE_LENGTH: 4095, sendShortenedMessage: vi.fn() }));
 vi.mock('@shared/coach', () => ({ getActiveSubscriptions: vi.fn(), getUserDetails: vi.fn(), updateSubscription: vi.fn() }));
 
 describe('CoachBotSchedulerService', () => {
@@ -51,10 +51,31 @@ describe('CoachBotSchedulerService', () => {
 
     expect(getMatchesSummary).toHaveBeenCalledTimes(1);
     expect(buildSummaryMessageFromDetails.mock.calls).toEqual([
-      [summary, [7]],
-      [summary, undefined],
+      [summary, { chatId: 1, customLeagues: [7] }, false],
+      [summary, { chatId: 2 }, false],
     ]);
     expect(getMessagedChats()).toEqual([1, 2]);
+  });
+
+  it('should hide results only for a user who asked for it', async () => {
+    mockSubscriptions({ chatId: 1, hideResults: true }, { chatId: 2 });
+
+    await runScheduledFlow();
+
+    expect(buildSummaryMessageFromDetails.mock.calls.map(([, , hideResults]) => hideResults)).toEqual([true, false]);
+    expect(vi.mocked(sendShortenedMessage).mock.calls.map(([, , , form]) => form)).toEqual([{ parse_mode: 'HTML' }, { parse_mode: 'Markdown' }]);
+  });
+
+  it('should cut a long message between matches', async () => {
+    const line = '<tg-spoiler>2 - 1</tg-spoiler>';
+    mockSubscriptions({ chatId: 1, hideResults: true });
+    buildSummaryMessageFromDetails.mockReturnValue(Array(200).fill(line).join('\n'));
+
+    await runScheduledFlow();
+
+    const [, , text] = vi.mocked(sendShortenedMessage).mock.calls[0];
+    expect(text.length).toBeLessThanOrEqual(4095);
+    expect(text.endsWith(line)).toEqual(true);
   });
 
   it('should skip a user with no matches in their leagues', async () => {
