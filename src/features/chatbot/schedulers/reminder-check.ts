@@ -1,6 +1,5 @@
 import type { Bot } from 'grammy';
-import { DEFAULT_TIMEZONE } from '@core/config';
-import { getErrorMessage, Logger } from '@core/utils';
+import { formatHebrewDateTime, getErrorMessage, Logger } from '@core/utils';
 import { claimReminderForSending, getDueReminders, markReminderNotified, reactivateSnoozedReminders, releaseReminderClaim, type Reminder } from '@shared/reminders';
 import type { ChatbotService } from '../chatbot.service';
 import { addOpenChatButtons, closeAnsweredReminders } from '../whatsapp-suggestions';
@@ -25,11 +24,7 @@ export async function sendDueReminders(bot: Bot, chatbotService: ChatbotService)
     // Another check may have sent it in the meantime.
     if (!(await claimReminderForSending(reminder._id, reminder.chatId))) continue;
     try {
-      const message = `🔔 *Reminder*\n${reminder.message}\n_Due: ${reminder.dueDate.toLocaleString('en-US', {
-        timeZone: DEFAULT_TIMEZONE,
-        dateStyle: 'full',
-        timeStyle: 'short',
-      })}_`;
+      const message = `🔔 *תזכורת*\n${reminder.message}\n_מועד: ${formatHebrewDateTime(reminder.dueDate)}_`;
 
       const { message_id: messageId } = await bot.api.sendMessage(reminder.chatId, message, {
         parse_mode: 'Markdown',

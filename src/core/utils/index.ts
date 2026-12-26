@@ -4,6 +4,7 @@ export { escapeHtml } from './escape-html';
 export { escapeRegExp } from './escape-reg-exp';
 export { extractAudioFromVideo } from './extract-audio-from-video';
 export { assertPublicUrl, fetchPublicUrl, isPrivateIp } from './fetch-public-url';
+export { formatHebrewDateTime } from './format-hebrew-date-time';
 export { formatNumber } from './format-number';
 export { generateRandomString } from './generate-random-string';
 export { getErrorMessage } from './get-error-message';

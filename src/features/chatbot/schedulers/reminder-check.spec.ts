@@ -37,7 +37,7 @@ describe('sendDueReminders()', () => {
     await sendDueReminders(bot, chatbotService);
 
     expect(sendMessage).toHaveBeenCalledTimes(2);
-    expect(sendMessage.mock.calls[0][1]).toContain('Call Dana');
+    expect(sendMessage.mock.calls[0][1]).toEqual('🔔 *תזכורת*\nCall Dana\n_מועד: יום שני, 21 בדצמבר, 20:00_');
     expect(recordProactiveMessage).toHaveBeenCalledTimes(2);
     expect(addOpenChatButtons).toHaveBeenCalledWith(bot, due[1], 99);
   });

@@ -24,12 +24,12 @@ describe('buildDigestScreen()', () => {
 
     expect(screen.text).toEqual(
       [
-        '📬 Email digest · Sun 10 May, 12:00',
+        '📬 סיכום מיילים · יום ראשון, 10 במאי, 12:00',
         '',
         '1. Dana <dana@example.com> — Dinner',
         'Dinner on Tuesday',
-        '📅 Dinner · Tue, 12 May 2026 · 20:00 · 📍 Taizu',
-        '⏰ Bring wine · Tue 12 May, 10:00',
+        '📅 Dinner · יום שלישי, 12 במאי 2026 · 20:00 · 📍 Taizu',
+        '⏰ Bring wine · יום שלישי, 12 במאי, 10:00',
         '↩️ מחכה לתשובה שלך',
       ].join('\n'),
     );
@@ -39,7 +39,7 @@ describe('buildDigestScreen()', () => {
   it('should mark used actions as done and remove their buttons', () => {
     const screen = build({ claimed: { event0: true } });
 
-    expect(screen.text).toContain('✅ Dinner · Tue');
+    expect(screen.text).toContain('✅ Dinner · יום שלישי');
     expect(buttons(screen)).toEqual([['⏰ להזכיר 1', '↩️ להשיב אחר כך 1', '✉️ לפתוח 1']]);
   });
 

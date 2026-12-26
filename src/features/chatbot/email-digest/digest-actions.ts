@@ -1,11 +1,11 @@
 import type { Context } from 'grammy';
 import { MY_USER_ID } from '@core/config';
-import { getErrorMessage, Logger } from '@core/utils';
+import { formatHebrewDateTime, getErrorMessage, Logger } from '@core/utils';
 import { createEvent } from '@services/google-calendar';
 import { createReminder } from '@shared/reminders';
 import { buildCalendarEvent } from '../email-events';
 import { getNudgeTimes, stripMarkdown } from '../whatsapp/nudge';
-import { buildDigestScreen, buildTimeKeyboard, claimKey, formatDue, getDueDate, getEmailUrl, getSenderName } from './digest-view';
+import { buildDigestScreen, buildTimeKeyboard, claimKey, getDueDate, getEmailUrl, getSenderName } from './digest-view';
 import { claimDigestAction, getEmailDigest, releaseDigestAction } from './digest.repository';
 import type { DigestAction, DigestItem, EmailDigest } from './types';
 
@@ -92,7 +92,7 @@ export async function handleEmailDigestCallback(ctx: Context): Promise<void> {
   // Reminders are sent as Markdown, where a stray symbol would fail the whole message.
   const message = `${stripMarkdown(reminderText)}\n${getEmailUrl(item)}`;
   if (!(await runOnce(ctx, digest, action, index, () => createReminder({ chatId: MY_USER_ID, message, dueDate })))) return;
-  const confirmation = `I'll remind you on ${formatDue(dueDate)}`;
+  const confirmation = `אזכיר לך ב${formatHebrewDateTime(dueDate)}`;
   await ctx.answerCallbackQuery({ text: confirmation });
   if (timeAction) await ctx.editMessageText(`✅ ${confirmation}\n\n${reminderText}`, { link_preview_options: { is_disabled: true } });
 }

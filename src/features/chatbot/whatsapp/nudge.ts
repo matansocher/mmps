@@ -2,7 +2,7 @@ import { addDays, addHours, subHours } from 'date-fns';
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 import { type Context, InlineKeyboard } from 'grammy';
 import { DEFAULT_TIMEZONE, MY_USER_ID } from '@core/config';
-import { getErrorMessage, Logger } from '@core/utils';
+import { formatHebrewDateTime, getErrorMessage, Logger } from '@core/utils';
 import { createReminder } from '@shared/reminders';
 import { claimWhatsAppNudge, createWhatsAppNudge, getOpenWhatsAppNudge, getWhatsAppChatUrl, releaseWhatsAppNudge, setWhatsAppSuggestions, type WhatsAppNudge } from '@shared/whatsapp-outbox';
 
@@ -70,7 +70,7 @@ async function setReminder(ctx: Context, nudge: WhatsAppNudge, dueDate: Date): P
   }
   const url = getWhatsAppChatUrl(nudge.recipient);
   await ctx.answerCallbackQuery({ text: 'התזכורת נקבעה' }).catch(() => {});
-  await ctx.editMessageText(`${ctx.callbackQuery?.message?.text ?? nudge.recipient.name}\n\n⏰ I'll remind you on ${formatInTimeZone(dueDate, DEFAULT_TIMEZONE, 'EEE d MMM, HH:mm')}`, {
+  await ctx.editMessageText(`${ctx.callbackQuery?.message?.text ?? nudge.recipient.name}\n\n⏰ אזכיר לך ב${formatHebrewDateTime(dueDate)}`, {
     link_preview_options: { is_disabled: true },
     ...(url && { reply_markup: new InlineKeyboard().url('💬 פתיחת הצ׳אט', url) }),
   });

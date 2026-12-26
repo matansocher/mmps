@@ -65,7 +65,7 @@ describe('nudge buttons', () => {
     const { ctx, done } = tap('evening');
     await done;
     expect(createReminder).toHaveBeenCalledExactlyOnceWith({ chatId: 7, message: 'Write to Dana B · ארוחה ביום שישי', dueDate: at('19:00'), recipient });
-    expect(ctx.editMessageText.mock.calls[0][0]).toEqual("original\n\n⏰ I'll remind you on Mon 14 Dec, 19:00");
+    expect(ctx.editMessageText.mock.calls[0][0]).toEqual('original\n\n⏰ אזכיר לך ביום שני, 14 בדצמבר, 19:00');
   });
 
   it('should create one reminder on a double tap', async () => {
