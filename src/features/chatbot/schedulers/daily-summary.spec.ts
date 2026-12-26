@@ -6,9 +6,12 @@ import { sendImageThenText, sendRichMessage } from '@services/telegram';
 import { getTomorrowHourlyForecast } from '@services/weather';
 import type { HourlyWeather, TomorrowForecast } from '@services/weather';
 import { generateAgendaImage } from '@shared/agenda-image';
-import { getPendingRemindersDueOnOrBefore } from '@shared/reminders';
+import { getPendingRemindersDueOnOrBefore, getRemindersCompletedBetween } from '@shared/reminders';
 import type { Reminder } from '@shared/reminders';
+import { getTodayExercise } from '@shared/trainer';
+import type { Exercise } from '@shared/trainer';
 import type { ChatbotService } from '../chatbot.service';
+import { buildFrontPage } from './daily-front-page';
 import { dailySummary } from './daily-summary';
 
 const chatbotService = { recordProactiveMessage: vi.fn() } as unknown as ChatbotService;
@@ -26,7 +29,9 @@ vi.mock('@services/telegram', () => {
 vi.mock('@shared/agenda-image', () => ({ generateAgendaImage: vi.fn(() => Buffer.from('png')) }));
 vi.mock('@services/weather', () => ({ getTomorrowHourlyForecast: vi.fn() }));
 vi.mock('@services/google-calendar', () => ({ getEventsForDate: vi.fn() }));
-vi.mock('@shared/reminders', () => ({ getPendingRemindersDueOnOrBefore: vi.fn() }));
+vi.mock('@shared/reminders', () => ({ getPendingRemindersDueOnOrBefore: vi.fn(), getRemindersCompletedBetween: vi.fn() }));
+vi.mock('@shared/trainer', () => ({ getTodayExercise: vi.fn() }));
+vi.mock('./daily-front-page', () => ({ buildFrontPage: vi.fn() }));
 
 const bot = { api: { sendMessage: vi.fn() } } as unknown as Bot;
 
@@ -87,6 +92,44 @@ describe('dailySummary()', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(getPendingRemindersDueOnOrBefore).mockResolvedValue([]);
+    vi.mocked(getRemindersCompletedBetween).mockResolvedValue([]);
+    vi.mocked(getTodayExercise).mockResolvedValue(null);
+    vi.mocked(buildFrontPage).mockResolvedValue(null);
+  });
+
+  describe('front page', () => {
+    beforeEach(() => {
+      vi.mocked(getTomorrowHourlyForecast).mockResolvedValue(createForecast());
+      vi.mocked(getEventsForDate).mockImplementation(async (date) => (date ? [createEvent('Dentist')] : [createEvent('Standup')]));
+    });
+
+    it('should open the summary, above the full tables', async () => {
+      vi.mocked(buildFrontPage).mockResolvedValue('📰 **The Daily You**');
+      await dailySummary(bot, chatbotService);
+      expect(lastSentMessage()).toMatch(/^📰 \*\*The Daily You\*\*\n\n\*\*🌤 Weather for tomorrow\*\*/);
+      expect(lastSentMessage()).toContain('Dentist');
+    });
+
+    it('should be written from what happened today and what is planned tomorrow', async () => {
+      vi.mocked(getRemindersCompletedBetween).mockResolvedValue([createReminder('Call mom', '2026-08-15T10:00:00Z')]);
+      vi.mocked(getTodayExercise).mockResolvedValue({ chatId: 1 } as Exercise);
+
+      await dailySummary(bot, chatbotService);
+
+      expect(buildFrontPage).toHaveBeenCalledExactlyOnceWith({
+        today: { events: [expect.objectContaining({ title: 'Standup' })], completedReminders: ['Call mom'], exercised: true },
+        tomorrow: { events: [expect.objectContaining({ title: 'Dentist' })], weather: expect.arrayContaining([{ time: '10:00', temperature: 28, condition: 'Sunny', chanceOfRain: 0 }]) },
+      });
+    });
+
+    it.each([
+      { name: 'the model', fail: () => vi.mocked(buildFrontPage).mockRejectedValue(new Error('429')) },
+      { name: 'reading today', fail: () => vi.mocked(getTodayExercise).mockRejectedValue(new Error('db down')) },
+    ])('should send the usual summary when $name fails', async ({ fail }) => {
+      fail();
+      await dailySummary(bot, chatbotService);
+      expect(lastSentMessage().startsWith('**🌤 Weather for tomorrow**')).toBe(true);
+    });
   });
 
   it('should fetch weather and calendar in parallel', async () => {
@@ -96,7 +139,7 @@ describe('dailySummary()', () => {
     await dailySummary(bot, chatbotService);
 
     expect(getTomorrowHourlyForecast).toHaveBeenCalledTimes(1);
-    expect(getEventsForDate).toHaveBeenCalledTimes(1);
+    expect(getEventsForDate).toHaveBeenCalledTimes(2); // tomorrow for the tables, today for the front page
   });
 
   it('should render the weather section as a table in the text message', async () => {
