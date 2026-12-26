@@ -3,14 +3,16 @@ import { z } from 'zod';
 import { MY_USER_ID } from '@core/config';
 import { COMPETITION_IDS_MAP, COMPETITIONS, searchCompetitors } from '@services/scores-365';
 import type { Competitor } from '@services/scores-365';
-import { getFollowedLeagueIds, getSubscription, saveSubscriptionFollows } from '@shared/coach';
+import { getFollowedLeagueIds, getSubscription, saveSubscriptionPreferences } from '@shared/coach';
 import type { SubscriptionFollows } from '@shared/coach';
 import { competitionSchema, getCompetitionKey } from './competition-schema';
 
 const chatId = MY_USER_ID;
 
 const schema = z.object({
-  action: z.enum(['list', 'follow', 'unfollow']).describe('list = show what is followed, follow = add leagues/teams, unfollow = remove leagues/teams'),
+  action: z
+    .enum(['list', 'follow', 'unfollow', 'hide_results', 'show_results'])
+    .describe('list = show the current settings, follow = add leagues/teams, unfollow = remove leagues/teams, hide_results = cover results to avoid spoilers, show_results = show results openly'),
   leagues: z.array(competitionSchema).optional().describe('The leagues to follow or unfollow'),
   teams: z.array(z.string().trim().min(2)).optional().describe('The team names to follow or unfollow, in English, e.g. "Barcelona"'),
 });
@@ -62,7 +64,7 @@ async function handleFollow(current: SubscriptionFollows | null, { leagueIds, te
     customLeagues: [...new Set([...getFollowedLeagueIds(current), ...leagueIds])],
     customTeams: [...teamsById.values()],
   };
-  await saveSubscriptionFollows(chatId, updated);
+  await saveSubscriptionPreferences(chatId, updated);
   return JSON.stringify({ success: true, matchedTeams: matchedTeams.map(({ name }) => name), teamsNotFound, following: describeFollows(updated) });
 }
 
@@ -84,14 +86,19 @@ async function handleUnfollow(current: SubscriptionFollows | null, { leagueIds, 
   if (isEmpty) {
     return JSON.stringify({ success: false, error: 'At least one league or team must stay followed, nothing was changed.', following: describeFollows(current) });
   }
-  await saveSubscriptionFollows(chatId, updated);
+  await saveSubscriptionPreferences(chatId, updated);
   return JSON.stringify({ success: true, teamsNotFound, following: describeFollows(updated) });
 }
 
 async function runner({ action, leagues = [], teams = [] }: z.infer<typeof schema>): Promise<string> {
   const current = await getSubscription(chatId);
   if (action === 'list') {
-    return JSON.stringify({ success: true, following: describeFollows(current) });
+    return JSON.stringify({ success: true, following: describeFollows(current), hideResults: !!current?.hideResults });
+  }
+  if (action === 'hide_results' || action === 'show_results') {
+    const hideResults = action === 'hide_results';
+    await saveSubscriptionPreferences(chatId, { hideResults });
+    return JSON.stringify({ success: true, hideResults });
   }
   if (!leagues.length && !teams.length) {
     return JSON.stringify({ success: false, error: `At least one league or team is required to ${action}.` });
@@ -102,13 +109,14 @@ async function runner({ action, leagues = [], teams = [] }: z.infer<typeof schem
 
 export const footballFollowsTool = tool(runner, {
   name: 'football_follows',
-  description: `Manage which football leagues and teams appear in the user's two daily football updates (12:59 and 23:59). The choice is shared with the Coach bot.
+  description: `Manage the user's two daily football updates (12:59 and 23:59): which leagues and teams appear, and whether results are hidden to avoid spoilers. The settings also apply to the Coach bot's daily updates.
 Rules:
 - An update includes every match of a followed league, plus the matches of followed teams in any other supported league.
 - allLeagues = true means every supported league is included, which is also the default.
 - Following a team does not narrow anything: while its league is followed, all the other matches of that league still appear. To get only a team's matches, follow the team and then unfollow the leagues.
 - Put every league and team of one request in a single call, never in parallel calls. To switch to "only X", first follow X, then unfollow the rest.
 - After following a team, tell the user the matched team name, so they can correct a wrong match.
-- At least one league or team must stay followed.`,
+- At least one league or team must stay followed.
+- hide_results covers the results in the daily updates until the user taps them. Matches that have not started are always shown normally. Results the user asks for in the chat are not covered.`,
   schema,
 });

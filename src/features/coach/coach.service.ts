@@ -19,11 +19,11 @@ export class CoachService {
 
   // Filters already-collected summary data to the user's leagues and teams in memory, so the scheduler can
   // fetch every league once and then hand each user only the part they follow.
-  buildSummaryMessageFromDetails(summaryDetails: CompetitionDetails[], follows: SubscriptionFollows | null): string | null {
+  buildSummaryMessageFromDetails(summaryDetails: CompetitionDetails[], follows: SubscriptionFollows | null, hideResults = false): string | null {
     if (!summaryDetails) {
       return null;
     }
-    return generateMatchResultsString(filterFollowedMatches(summaryDetails, follows));
+    return generateMatchResultsString(filterFollowedMatches(summaryDetails, follows), { hideResults });
   }
 
   async getCompetitionTable(competitionId: number): Promise<Array<{ name: string; midValue?: number; value: number }> | null> {

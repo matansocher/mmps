@@ -1,5 +1,6 @@
 export { chunk } from './chunk';
 export { deleteFile } from './delete-file';
+export { escapeHtml } from './escape-html';
 export { escapeRegExp } from './escape-reg-exp';
 export { extractAudioFromVideo } from './extract-audio-from-video';
 export { assertPublicUrl, fetchPublicUrl, isPrivateIp } from './fetch-public-url';

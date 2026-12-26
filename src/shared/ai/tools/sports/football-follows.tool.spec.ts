@@ -1,11 +1,11 @@
 import { COMPETITION_IDS_MAP, searchCompetitors } from '@services/scores-365';
-import { getSubscription, saveSubscriptionFollows } from '@shared/coach';
+import { getSubscription, saveSubscriptionPreferences } from '@shared/coach';
 import type { Subscription, SubscriptionFollows } from '@shared/coach';
 import { footballFollowsTool } from './football-follows.tool';
 
 vi.mock('@core/config', async (importOriginal) => ({ ...(await importOriginal<typeof import('@core/config')>()), MY_USER_ID: 1 }));
 vi.mock('@services/scores-365', async (importOriginal) => ({ ...(await importOriginal<typeof import('@services/scores-365')>()), searchCompetitors: vi.fn() }));
-vi.mock('@shared/coach', async (importOriginal) => ({ ...(await importOriginal<typeof import('@shared/coach')>()), getSubscription: vi.fn(), saveSubscriptionFollows: vi.fn() }));
+vi.mock('@shared/coach', async (importOriginal) => ({ ...(await importOriginal<typeof import('@shared/coach')>()), getSubscription: vi.fn(), saveSubscriptionPreferences: vi.fn() }));
 
 const { PREMIER_LEAGUE, LA_LIGA, BUNDESLIGA } = COMPETITION_IDS_MAP;
 const BARCELONA = { id: 132, name: 'FC Barcelona' };
@@ -38,7 +38,7 @@ describe('footballFollowsTool', () => {
 
     const result = await invoke({ action: 'follow', leagues: ['PREMIER_LEAGUE', 'LA_LIGA'], teams: ['Barcelona'] });
 
-    expect(saveSubscriptionFollows).toHaveBeenCalledExactlyOnceWith(1, { customLeagues: [PREMIER_LEAGUE, LA_LIGA], customTeams: [INTER_MILAN, BARCELONA] });
+    expect(saveSubscriptionPreferences).toHaveBeenCalledExactlyOnceWith(1, { customLeagues: [PREMIER_LEAGUE, LA_LIGA], customTeams: [INTER_MILAN, BARCELONA] });
     expect(result).toMatchObject({ success: true, matchedTeams: ['FC Barcelona'], teamsNotFound: [] });
   });
 
@@ -54,7 +54,7 @@ describe('footballFollowsTool', () => {
     vi.mocked(searchCompetitors).mockResolvedValue([]);
 
     expect(await invoke({ action: 'follow', teams: ['Nowhere FC'] })).toMatchObject({ success: false, teamsNotFound: ['Nowhere FC'] });
-    expect(saveSubscriptionFollows).not.toHaveBeenCalled();
+    expect(saveSubscriptionPreferences).not.toHaveBeenCalled();
   });
 
   it('should remove one league from the default of all leagues', async () => {
@@ -62,7 +62,7 @@ describe('footballFollowsTool', () => {
 
     const { following } = await invoke({ action: 'unfollow', leagues: ['BUNDESLIGA'] });
 
-    const [, saved] = vi.mocked(saveSubscriptionFollows).mock.calls[0];
+    const [, saved] = vi.mocked(saveSubscriptionPreferences).mock.calls[0];
     expect(saved.customLeagues).toEqual(Object.values(COMPETITION_IDS_MAP).filter((id) => id !== BUNDESLIGA));
     expect(following.allLeagues).toEqual(false);
   });
@@ -74,6 +74,16 @@ describe('footballFollowsTool', () => {
   });
 
   test.each([
+    { action: 'hide_results' as const, hideResults: true },
+    { action: 'show_results' as const, hideResults: false },
+  ])('should save only the results setting on $action', async ({ action, hideResults }) => {
+    mockFollows({ customLeagues: [LA_LIGA] });
+
+    expect(await invoke({ action })).toEqual({ success: true, hideResults });
+    expect(saveSubscriptionPreferences).toHaveBeenCalledExactlyOnceWith(1, { hideResults });
+  });
+
+  test.each([
     { name: 'the last league', follows: { customLeagues: [LA_LIGA] }, input: { leagues: ['LA_LIGA' as const] } },
     { name: 'the last team', follows: { customLeagues: [], customTeams: [BARCELONA] }, input: { teams: ['Barcelona'] } },
     { name: 'an ambiguous team', follows: { customLeagues: [LA_LIGA], customTeams: [INTER_MILAN, INTER_MIAMI] }, input: { teams: ['Inter'] } },
@@ -82,6 +92,6 @@ describe('footballFollowsTool', () => {
     mockFollows(follows);
 
     expect((await invoke({ action: 'unfollow', ...input })).success).toEqual(false);
-    expect(saveSubscriptionFollows).not.toHaveBeenCalled();
+    expect(saveSubscriptionPreferences).not.toHaveBeenCalled();
   });
 });

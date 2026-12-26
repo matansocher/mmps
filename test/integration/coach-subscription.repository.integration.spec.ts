@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { addSubscription, getActiveSubscriptions, getSubscription, saveSubscriptionFollows, updateSubscription } from '@shared/coach/mongo/subscription.repository';
+import { addSubscription, getActiveSubscriptions, getSubscription, saveSubscriptionPreferences, updateSubscription } from '@shared/coach/mongo/subscription.repository';
 import { clearCollection, startMongoContainer, stopMongoContainer } from './helpers/mongo-container';
 
 const DB_NAME = 'Coach';
@@ -73,11 +73,11 @@ describe('coach subscription repository', () => {
     });
   });
 
-  describe('saveSubscriptionFollows', () => {
+  describe('saveSubscriptionPreferences', () => {
     const follows = { customLeagues: [7], customTeams: [{ id: 132, name: 'FC Barcelona' }] };
 
     it('should create an inactive subscription for a user who never started the bot', async () => {
-      await saveSubscriptionFollows(888, follows);
+      await saveSubscriptionPreferences(888, follows);
 
       expect(await getSubscription(888)).toMatchObject({ ...follows, isActive: false });
     });
@@ -85,9 +85,17 @@ describe('coach subscription repository', () => {
     it('should keep an existing subscription active', async () => {
       await addSubscription(999);
 
-      await saveSubscriptionFollows(999, follows);
+      await saveSubscriptionPreferences(999, follows);
 
       expect(await getSubscription(999)).toMatchObject({ ...follows, isActive: true });
+    });
+
+    it('should keep the follows when only hiding results', async () => {
+      await saveSubscriptionPreferences(888, follows);
+
+      await saveSubscriptionPreferences(888, { hideResults: true });
+
+      expect(await getSubscription(888)).toMatchObject({ ...follows, hideResults: true });
     });
   });
 });

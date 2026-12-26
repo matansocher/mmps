@@ -7,10 +7,13 @@ export type Subscription = {
   readonly isActive: boolean;
   readonly customLeagues?: number[];
   readonly customTeams?: Competitor[];
+  readonly hideResults?: boolean;
   readonly createdAt: Date;
 };
 
 export type SubscriptionFollows = Pick<Subscription, 'customLeagues' | 'customTeams'>;
+
+export type SubscriptionPreferences = SubscriptionFollows & Pick<Subscription, 'hideResults'>;
 
 export type DashboardEventType = 'goal' | 'redCard' | 'yellowCard' | 'missedPenalty' | 'var' | 'woodwork' | 'substitution';
 

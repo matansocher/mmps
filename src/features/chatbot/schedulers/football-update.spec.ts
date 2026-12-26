@@ -92,6 +92,41 @@ describe('footballUpdate()', () => {
     expect(sendImageWithCaption).not.toHaveBeenCalled();
   });
 
+  describe('when the user hides results', () => {
+    const [{ matches }] = summary;
+    const finished: CompetitionDetails[] = [
+      {
+        competition,
+        matches: [{ ...matches[0], statusText: 'הסתיים', homeCompetitor: { ...matches[0].homeCompetitor, score: 2 }, awayCompetitor: { ...matches[0].awayCompetitor, score: 1 } }],
+      },
+    ];
+
+    beforeEach(() => {
+      vi.mocked(getSubscription).mockResolvedValue({ chatId: MY_USER_ID, hideResults: true } as Subscription);
+      vi.mocked(getResponse).mockResolvedValue({ id: 'response', result: { caption: 'Arsenal beat Chelsea 2-1 <wow>' } });
+    });
+
+    it('covers the image and the caption once there are results', async () => {
+      vi.mocked(getSportsMatchesSummary).mockResolvedValue(finished);
+
+      await footballUpdate(bot, { recordProactiveMessage });
+
+      const options = vi.mocked(sendImageWithCaption).mock.calls[0][2];
+      expect(options).toMatchObject({ hasSpoiler: true, parseMode: 'HTML' });
+      expect(options.text).toContain('<tg-spoiler>Arsenal beat Chelsea 2-1 &lt;wow&gt;</tg-spoiler>');
+      expect(options.text.replace(/<tg-spoiler>.*<\/tg-spoiler>/s, '')).not.toContain('2-1');
+      expect(recordProactiveMessage.mock.calls[0][1]).toContain('hidden from the user');
+    });
+
+    it('sends the update openly while no match has a result', async () => {
+      vi.mocked(getSportsMatchesSummary).mockResolvedValue(summary);
+
+      await footballUpdate(bot, { recordProactiveMessage });
+
+      expect(vi.mocked(sendImageWithCaption).mock.calls[0][2]).toMatchObject({ hasSpoiler: false, parseMode: 'Markdown' });
+    });
+  });
+
   it('does not record a football alert when delivery fails', async () => {
     vi.mocked(getSportsMatchesSummary).mockResolvedValue(summary);
     vi.mocked(getResponse).mockResolvedValue({ id: 'response', result: { caption: 'Arsenal host Chelsea.' } });
