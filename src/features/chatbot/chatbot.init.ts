@@ -27,6 +27,8 @@ import { ensureEmailDigestIndexes } from './email-digest';
 import { ensureEmailEventIndexes } from './email-events';
 import { FileSummaryService } from './file-summary';
 import { createChatbotJobWorker } from './jobs';
+import { ensureBotReplyIndexes } from './reaction-controls';
+import { ensureSavedPromptsIndexes } from './reply-actions';
 import { ensureSecretaryMessageIndexes, SecretaryActionService, SecretaryMessageService } from './secretary';
 
 let stopCollector: (() => Promise<void>) | undefined;
@@ -56,7 +58,9 @@ export async function initChatbot(): Promise<void> {
   await ensurePendingPostIndexes();
   await ensureDigestDeliveryIndexes();
   await ensureFlightTrafficIndexes();
+  await ensureBotReplyIndexes();
   await ensureJobIndexes();
+  await ensureSavedPromptsIndexes();
 
   // Build the checkpointer BEFORE provideTelegramBot(), which calls bot.start().
   // grammY locks the bot against new listeners once polling begins, so any `await`
@@ -77,7 +81,7 @@ export async function initChatbot(): Promise<void> {
   chatbotController.init();
   chatbotScheduler.init();
 
-  jobWorker = createChatbotJobWorker(bot, chatbotService);
+  jobWorker = createChatbotJobWorker(bot, chatbotService, (turn) => chatbotController.retryTurn(turn));
   jobWorker.start();
 
   initOctokit();

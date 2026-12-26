@@ -2,7 +2,7 @@ import type { Bot } from 'grammy';
 import { MY_USER_ID } from '@core/config';
 import { getErrorMessage, Logger } from '@core/utils';
 import { getEventsForDate } from '@services/google-calendar';
-import { sendShortenedMessage } from '@services/telegram';
+import { sendCelebration } from '../celebration';
 import type { ChatbotService } from '../chatbot.service';
 
 const logger = new Logger('chatbot:scheduler:birthday-reminder');
@@ -18,7 +18,7 @@ export async function birthdayReminder(bot: Bot, chatbotService: Pick<ChatbotSer
 
     const lines = birthdays.map((event) => `🎂 ${event.summary}`).join('\n');
     const message = `🎉 תזכורת יום הולדת!\n\n${lines}\n\nלא לשכוח לברך!`;
-    await sendShortenedMessage(bot, MY_USER_ID, message, { parse_mode: 'Markdown' });
+    await sendCelebration(bot, MY_USER_ID, message, { parse_mode: 'Markdown' });
     await chatbotService.recordProactiveMessage(MY_USER_ID, message, 'birthday-reminder');
   } catch (err) {
     logger.error(`Failed to send birthday reminder: ${getErrorMessage(err)}`);

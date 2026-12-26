@@ -41,7 +41,7 @@ describe('ChatbotController business messages', () => {
     vi.mocked(isTranscriptionOff).mockResolvedValue(false);
     vi.mocked(claimTranscriptionHint).mockResolvedValue(false);
     vi.mocked(setTranscriptionOff).mockResolvedValue(true);
-    const bot = { on, command: vi.fn(), callbackQuery: vi.fn(), api: { sendMessage } } as unknown as Bot;
+    const bot = { on, command: vi.fn(), callbackQuery: vi.fn(), reaction: vi.fn(), api: { sendMessage } } as unknown as Bot;
     new ChatbotController({} as ChatbotService, bot, { storeMessage } as unknown as SecretaryMessageService, {} as SecretaryActionService, {} as FileSummaryService).init();
   });
 

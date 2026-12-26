@@ -56,7 +56,9 @@ vi.mock('./email-cleanup', () => ({ ensureCleanupProposalIndexes: vi.fn(), ensur
 vi.mock('./email-digest', () => ({ ensureEmailDigestIndexes: vi.fn() }));
 vi.mock('./email-events', () => ({ ensureEmailEventIndexes: vi.fn() }));
 vi.mock('./file-summary', () => ({ FileSummaryService: class {} }));
+vi.mock('./reaction-controls', () => ({ ensureBotReplyIndexes: vi.fn() }));
 vi.mock('./jobs', () => ({ createChatbotJobWorker: () => ({ start: jobWorkerStart }) }));
+vi.mock('./reply-actions', () => ({ ensureSavedPromptsIndexes: vi.fn() }));
 vi.mock('./secretary', () => ({ ensureSecretaryMessageIndexes: vi.fn(), SecretaryActionService: class {}, SecretaryMessageService: class {} }));
 
 describe('initChatbot()', () => {

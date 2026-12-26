@@ -77,12 +77,13 @@ function startPolling(botConfig: TelegramBotConfig, bot: Bot, conflictRetries = 
     logger.error(`Polling failed for bot ${botConfig.id}: ${getErrorMessage(err)}`);
   };
 
+  const { allowedUpdates } = botConfig;
   if (botConfig.concurrentUpdates) {
-    const runner = run(bot);
+    const runner = allowedUpdates ? run(bot, { runner: { fetch: { allowed_updates: allowedUpdates } } }) : run(bot);
     runnerHandles.set(botConfig.id, runner);
     runner.task()?.catch(onError);
   } else {
-    bot.start().catch(onError);
+    bot.start(allowedUpdates ? { allowed_updates: allowedUpdates } : undefined).catch(onError);
   }
 }
 

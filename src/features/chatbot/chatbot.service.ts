@@ -29,6 +29,7 @@ import {
   UNTRUSTED_PROACTIVE_MESSAGE_KWARGS,
 } from './agent';
 import { CHATBOT_CONFIG, CHATBOT_SUMMARIZATION_TRIGGER, CHATBOT_SUMMARY_PROMPT } from './chatbot.config';
+import { getFailureReason } from './reply-actions/failure';
 import { ChatbotResponse, ProcessMessageOptions, StructuredChatbotResponse } from './types';
 import { buildProactiveMessageContent, formatAgentResponse, getThreadId } from './utils';
 
@@ -190,6 +191,7 @@ export class ChatbotService {
         message: 'Sorry, I encountered an error processing your request. Please try again.',
         toolResults: [],
         timestamp: new Date().toISOString(),
+        failure: getFailureReason(err),
       };
     }
   }

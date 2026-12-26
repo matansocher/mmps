@@ -1,1 +1,1 @@
-export { exerciseReminderJob, reminderDueJob, videoSummaryJob, whatsAppTranscriptionReplyJob } from './definitions';
+export { chatRetryJob, exerciseReminderJob, reminderDueJob, videoSummaryJob, whatsAppTranscriptionReplyJob } from './definitions';

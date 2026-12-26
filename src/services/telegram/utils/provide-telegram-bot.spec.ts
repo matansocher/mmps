@@ -88,6 +88,20 @@ describe('provideTelegramBot()', () => {
     expect(runnerStop).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    { concurrentUpdates: false, poll: start, args: [{ allowed_updates: ['message'] }] },
+    { concurrentUpdates: true, poll: run, args: [expect.anything(), { runner: { fetch: { allowed_updates: ['message'] } } }] },
+  ])('should ask for the configured update types when concurrentUpdates=$concurrentUpdates', async ({ concurrentUpdates, poll, args }) => {
+    setMyCommands.mockResolvedValue(true);
+    start.mockReturnValue(new Promise(() => {}));
+    run.mockReturnValue({ task: () => new Promise(() => {}), isRunning: () => true, stop: runnerStop });
+    const { provideTelegramBot } = await import('./provide-telegram-bot');
+
+    provideTelegramBot({ ...BOT_CONFIG, concurrentUpdates, allowedUpdates: ['message'] });
+
+    expect(poll).toHaveBeenCalledExactlyOnceWith(...args);
+  });
+
   describe('polling conflicts (409)', () => {
     const conflict = Object.assign(new Error('409: Conflict: terminated by other getUpdates request'), { error_code: 409 });
 

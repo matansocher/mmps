@@ -11,6 +11,17 @@ export const exerciseReminderJob = defineJob({
   schema: z.object({}),
 });
 
+// Runs a chat message again after its turn failed and the user asked to try later.
+export const chatRetryJob = defineJob({
+  type: 'chat-retry',
+  schema: z.object({
+    chatId: z.number(),
+    messageId: z.number(), // the message the turn answers
+    prompt: z.string(),
+  }),
+  maxAttempts: 1,
+});
+
 // Sends every reminder that is due when it runs. Queued for each reminder's due time and snooze end.
 export const reminderDueJob = defineJob({
   type: 'reminder-due',
