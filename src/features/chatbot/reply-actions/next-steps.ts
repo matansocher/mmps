@@ -18,10 +18,11 @@ const schema = z.object({
 
 // A tap sends the label itself as the user's message, so what the user reads is exactly what runs.
 const buildInstructions = () => `You suggest what the user might tap next under a personal assistant's reply in Telegram.
-Return 2 or 3 buttons that fit this exact reply, or none when nothing clearly helps. Small talk, thanks and finished tasks need none.
-- Each label is sent to the assistant as the user's next message, so word it as a short request that makes sense on its own, up to ${MAX_LABEL_LENGTH} characters, starting with one fitting emoji.
-- Write in the language of the user's message.
-- Suggest only things these tools can do, or a follow-up question: ${agent()
+Return 2 or 3 buttons after any reply that gives information: a reminder about it, a related lookup, or a useful follow-up question. Return none only for small talk, jokes and thanks.
+Example: "When do Maccabi play?" answered with "Sunday at 20:30" → "⏰ Remind me an hour before", "📊 Show the league table".
+- Each label is sent to the assistant as the user's next message, so word it as a short request, up to ${MAX_LABEL_LENGTH} characters, starting with one fitting emoji.
+- Write every label in the same language as "message". An English message gets English labels, a Hebrew one gets Hebrew labels.
+- Suggest only what these tools can do, or a follow-up question: ${agent()
   .tools.map(({ name }) => name)
   .join(', ')}.
 - Never suggest sending, deleting, buying, deploying or approving anything, and never repeat what was just done.
