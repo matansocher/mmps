@@ -87,14 +87,14 @@ describe('handleTranscriptionCommand()', () => {
     expect(stopWhatsAppVoiceTranscriptionFromChat).toHaveBeenCalledExactlyOnceWith(PHONE);
     expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(whatsAppTranscriptionReplyJob, { chatId: PHONE, chatName: 'Dana', stop: true, already: false }, { dedupeKey: 'whatsapp-transcription-reply:b' });
     expect(sendLinkedMessage).not.toHaveBeenCalled();
-    expect(notifyOwner).toHaveBeenCalledExactlyOnceWith('Dana turned voice transcription off in the WhatsApp chat "Dana".');
+    expect(notifyOwner).toHaveBeenCalledExactlyOnceWith('תמלול ההודעות הקוליות כובה על ידי Dana בשיחת ה-WhatsApp "Dana".');
   });
 
   it('should turn transcription back on in a group by its chat id', async () => {
     await handleTranscriptionCommand(message({ chatId: '1@g.us', contactId: undefined, chatName: 'Family', text: 'הפעל תמלול' }), notifyOwner);
     expect(resumeWhatsAppVoiceTranscriptionFromChat).toHaveBeenCalledExactlyOnceWith('1@g.us', false);
     expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(whatsAppTranscriptionReplyJob, { chatId: '1@g.us', chatName: 'Family', stop: false, already: false }, expect.anything());
-    expect(notifyOwner).toHaveBeenCalledExactlyOnceWith('Dana turned voice transcription back on in the WhatsApp chat "Family".');
+    expect(notifyOwner).toHaveBeenCalledExactlyOnceWith('תמלול ההודעות הקוליות הופעל מחדש על ידי Dana בשיחת ה-WhatsApp "Family".');
   });
 
   it('should let the owner turn transcription on in a chat where it was never on', async () => {
@@ -171,6 +171,6 @@ describe('createTranscriptionReplyHandler()', () => {
 
   it('should tell the owner when the confirmation could not be sent', async () => {
     await handler.onDead?.({ chatId: PHONE, chatName: 'Dana', stop: true }, job);
-    expect(notifyOwner).toHaveBeenCalledExactlyOnceWith('Voice transcription is off in the WhatsApp chat "Dana", but I couldn\'t confirm it in the chat.');
+    expect(notifyOwner).toHaveBeenCalledExactlyOnceWith('תמלול ההודעות הקוליות כובה בשיחת ה-WhatsApp "Dana", אבל לא הצלחתי לאשר את זה בשיחה.');
   });
 });

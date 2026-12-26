@@ -81,7 +81,7 @@ describe('ChatbotController E2E', () => {
 
     const sent = testBot.transport.callsByMethod('sendMessage');
     expect(sent).toHaveLength(1);
-    expect(sent[0].payload.text).toContain('Hi, I am your chatbot');
+    expect(sent[0].payload.text).toContain('אני הצ׳אטבוט שלך');
     expect(processMessage).not.toHaveBeenCalled();
   });
 

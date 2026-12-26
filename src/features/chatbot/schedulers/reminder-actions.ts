@@ -36,15 +36,15 @@ export function buildReminderKeyboard(reminderId: string, recipients: readonly W
   const keyboard = new InlineKeyboard();
   for (const recipient of recipients) {
     const url = getWhatsAppChatUrl(recipient);
-    if (url) keyboard.url(`💬 Open chat with ${recipient.name}`, url).row();
+    if (url) keyboard.url(`💬 פתיחת צ׳אט עם ${recipient.name}`, url).row();
   }
   return keyboard
-    .text('😴 1h', buildReminderCallbackData('snooze', reminderId, '1h'))
-    .text('😴 3h', buildReminderCallbackData('snooze', reminderId, '3h'))
+    .text('😴 שעה', buildReminderCallbackData('snooze', reminderId, '1h'))
+    .text('😴 3 שעות', buildReminderCallbackData('snooze', reminderId, '3h'))
     .row()
-    .text('🌅 Tomorrow morning', buildReminderCallbackData('snooze', reminderId, 'morning'))
+    .text('🌅 מחר בבוקר', buildReminderCallbackData('snooze', reminderId, 'morning'))
     .row()
-    .text('✅ Done', buildReminderCallbackData('done', reminderId));
+    .text('✅ בוצע', buildReminderCallbackData('done', reminderId));
 }
 
 export function resolveSnoozeUntil(option: ReminderSnoozeOption, now: Date = new Date()): Date {
@@ -64,10 +64,10 @@ export function resolveSnoozeUntil(option: ReminderSnoozeOption, now: Date = new
 export function describeSnoozeOption(option: ReminderSnoozeOption): string {
   switch (option) {
     case '1h':
-      return '1 hour';
+      return 'בשעה';
     case '3h':
-      return '3 hours';
+      return 'ב-3 שעות';
     case 'morning':
-      return 'tomorrow morning';
+      return 'למחר בבוקר';
   }
 }

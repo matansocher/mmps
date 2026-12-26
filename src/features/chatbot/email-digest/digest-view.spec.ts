@@ -30,17 +30,17 @@ describe('buildDigestScreen()', () => {
         'Dinner on Tuesday',
         '📅 Dinner · Tue, 12 May 2026 · 20:00 · 📍 Taizu',
         '⏰ Bring wine · Tue 12 May, 10:00',
-        '↩️ Waiting for your reply',
+        '↩️ מחכה לתשובה שלך',
       ].join('\n'),
     );
-    expect(buttons(screen)).toEqual([['📅 Add 1', '⏰ Remind 1', '↩️ Reply later 1', '✉️ Open 1']]);
+    expect(buttons(screen)).toEqual([['📅 להוסיף 1', '⏰ להזכיר 1', '↩️ להשיב אחר כך 1', '✉️ לפתוח 1']]);
   });
 
   it('should mark used actions as done and remove their buttons', () => {
     const screen = build({ claimed: { event0: true } });
 
     expect(screen.text).toContain('✅ Dinner · Tue');
-    expect(buttons(screen)).toEqual([['⏰ Remind 1', '↩️ Reply later 1', '✉️ Open 1']]);
+    expect(buttons(screen)).toEqual([['⏰ להזכיר 1', '↩️ להשיב אחר כך 1', '✉️ לפתוח 1']]);
   });
 
   it('should show recaps without buttons', () => {

@@ -51,7 +51,7 @@ function buildItemText(item: DigestItem, index: number, claimed: EmailDigest['cl
     const due = getDueDate(reminder, now);
     lines.push(`${icon('reminder', '⏰')} ${truncate(reminder.text, MAX_TITLE_CHARS)}${due ? ` · ${formatDue(due)}` : ''}`);
   }
-  if (needsReply) lines.push(`${icon('reply', '↩️')} Waiting for your reply`);
+  if (needsReply) lines.push(`${icon('reply', '↩️')} מחכה לתשובה שלך`);
   return lines.join('\n');
 }
 
@@ -63,10 +63,10 @@ export function buildDigestScreen({ _id, items, claimed, createdAt }: EmailDiges
     const addButton = (action: DigestAction, label: string) => {
       if (!claimed?.[claimKey(action, index)]) keyboard.text(label, `${EMAIL_DIGEST_CALLBACK_PREFIX}${action}:${_id.toHexString()}:${index}`);
     };
-    if (item.event) addButton('event', `📅 Add ${number}`);
-    if (item.reminder) addButton('reminder', `⏰ Remind ${number}`);
-    if (item.needsReply) addButton('reply', `↩️ Reply later ${number}`);
-    keyboard.url(`✉️ Open ${number}`, getEmailUrl(item)).row();
+    if (item.event) addButton('event', `📅 להוסיף ${number}`);
+    if (item.reminder) addButton('reminder', `⏰ להזכיר ${number}`);
+    if (item.needsReply) addButton('reply', `↩️ להשיב אחר כך ${number}`);
+    keyboard.url(`✉️ לפתוח ${number}`, getEmailUrl(item)).row();
   }
   const text = [`📬 Email digest · ${formatDue(createdAt)}`, ...items.map((item, index) => buildItemText(item, index, claimed, now))].join('\n\n');
   return { text, options: { reply_markup: keyboard, link_preview_options: { is_disabled: true } } };

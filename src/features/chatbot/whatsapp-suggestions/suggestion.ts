@@ -26,7 +26,7 @@ export async function findPerson({ names }: z.infer<typeof personSchema>): Promi
 export async function sendSuggestion(bot: Bot, recorder: ProactiveRecorder, reason: string, items: readonly NudgeData[]): Promise<void> {
   const nudges = await Promise.all(items.slice(0, MAX_BUTTONS).map(createWhatsAppNudge));
   const picker = new InlineKeyboard();
-  for (const nudge of nudges) picker.text(`💬 Write to ${nudge.recipient.name}`, nudgeCallback('show', nudge)).row();
+  for (const nudge of nudges) picker.text(`💬 לכתוב ל${nudge.recipient.name}`, nudgeCallback('show', nudge)).row();
   await bot.api.sendMessage(MY_USER_ID, reason, { reply_markup: nudges.length === 1 ? nudgeKeyboard(nudges[0]) : picker, link_preview_options: { is_disabled: true } });
   await recorder.recordProactiveMessage(MY_USER_ID, `${reason}\nSuggested WhatsApp recipients: ${nudges.map(({ recipient }) => recipient.name).join(', ')}`, 'whatsapp-suggestion', {
     untrusted: true,

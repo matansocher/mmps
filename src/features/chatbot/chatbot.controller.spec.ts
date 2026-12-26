@@ -47,15 +47,15 @@ describe('ChatbotController business messages', () => {
 
   describe('commands', () => {
     it.each([
-      { text: STOP, off: true, reply: 'כובה בשיחה', state: 'off' },
-      { text: ' עצור   תמלול!! ', off: true, reply: 'כובה בשיחה', state: 'off' },
-      { text: RESUME, off: false, reply: 'הופעל בשיחה', state: 'back on' },
+      { text: STOP, off: true, reply: 'כובה בשיחה', state: 'כובה' },
+      { text: ' עצור   תמלול!! ', off: true, reply: 'כובה בשיחה', state: 'כובה' },
+      { text: RESUME, off: false, reply: 'הופעל בשיחה', state: 'הופעל מחדש' },
     ])('should switch, confirm in the chat and tell the owner when the wife sends $text', async ({ text, off, reply, state }) => {
       await receive({ text });
       expect(setTranscriptionOff).toHaveBeenCalledExactlyOnceWith(WIFE_ID, off);
       expect(sendMessage.mock.calls).toEqual([
         [WIFE_ID, expect.stringContaining(reply), IN_CHAT],
-        [OWNER_ID, `Dana turned voice transcription ${state} in your Telegram chat.`],
+        [OWNER_ID, `תמלול ההודעות הקוליות ${state} על ידי Dana בשיחת הטלגרם שלכם.`],
       ]);
       expect(storeMessage).toHaveBeenCalledOnce();
     });
@@ -82,7 +82,7 @@ describe('ChatbotController business messages', () => {
       sendMessage.mockRejectedValueOnce(new Error('Bad Request'));
       await receive({ text: STOP }, { fromId: OWNER_ID });
       expect(sendMessage).toHaveBeenCalledTimes(2);
-      expect(sendMessage).toHaveBeenLastCalledWith(OWNER_ID, "Voice transcription is off in your Telegram chat, but I couldn't confirm it in the chat.");
+      expect(sendMessage).toHaveBeenLastCalledWith(OWNER_ID, 'תמלול ההודעות הקוליות כובה בשיחת הטלגרם שלכם, אבל לא הצלחתי לאשר את זה בשיחה.');
     });
 
     it.each([

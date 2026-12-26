@@ -92,7 +92,7 @@ export class SecretaryActionService {
       const toolMessages = messages.filter(isToolMessage);
       const toolResponses = toolMessages.map((message) => parseToolResponse(message.content));
       const lastAi = [...messages].reverse().find(isAIMessage);
-      const text = (lastAi ? getTextContent(lastAi.content) : null)?.trim() || 'Done.';
+      const text = (lastAi ? getTextContent(lastAi.content) : null)?.trim() || 'בוצע.';
 
       const ok = toolResponses.length > 0 && toolResponses.every((response) => response !== null && response.success !== false);
       return { ok, text };

@@ -77,7 +77,7 @@ describe('WhatsApp draft approval', () => {
     await done;
     expect(sendLinkedMessage).toHaveBeenCalledExactlyOnceWith(draft.recipient.chatId, 'Running late');
     expect(setWhatsAppDraftStatus).toHaveBeenCalledWith(draft._id, 'sent');
-    expect(ctx.editMessageText.mock.calls[0][0]).toContain('✅ Sent');
+    expect(ctx.editMessageText.mock.calls[0][0]).toContain('✅ נשלחה');
   });
 
   it.each([

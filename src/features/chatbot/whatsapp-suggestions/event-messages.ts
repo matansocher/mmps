@@ -104,7 +104,7 @@ export async function suggestEventMessages(bot: Bot, recorder: ProactiveRecorder
       const recipients = [...new Map(people.flat().map((recipient) => [recipient.chatId, recipient])).values()];
       const participants = group ? recipients.filter(({ chatId }) => group.memberIds.includes(chatId)) : recipients;
       const title = event.summary || 'Untitled event';
-      const reason = `📅 ${eventTime(event)} · ${title}\n${await describeFacts(participants)}Remind them on WhatsApp?`;
+      const reason = `📅 ${eventTime(event)} · ${title}\n${await describeFacts(participants)}להזכיר להם ב-WhatsApp?`;
       const details = { about: event.start.dateTime ? `${title} (${eventTime(event)})` : title, ...(event.start.dateTime && { deadline: new Date(event.start.dateTime) }) };
       if (group) {
         if (!(await getWhatsAppContact(group.chatId))?.suggestMessages) continue;

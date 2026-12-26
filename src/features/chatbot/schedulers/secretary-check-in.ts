@@ -12,8 +12,8 @@ export async function secretaryCheckIn(bot: Bot, messageService: SecretaryMessag
       logger.log('Skipping check-in prompt: already spoke today.');
       return;
     }
-    const keyboard = buildInlineKeyboard([{ text: 'Send ✅', data: CHECK_IN_SEND_CALLBACK, style: 'success' }]);
-    await bot.api.sendMessage(MY_USER_ID, `Send this to her?\n\n"${CHECK_IN_MESSAGE}"`, { reply_markup: keyboard });
+    const keyboard = buildInlineKeyboard([{ text: 'לשלוח ✅', data: CHECK_IN_SEND_CALLBACK, style: 'success' }]);
+    await bot.api.sendMessage(MY_USER_ID, `לשלוח לה את זה?\n\n"${CHECK_IN_MESSAGE}"`, { reply_markup: keyboard });
   } catch (err) {
     logger.error(`Failed to send check-in prompt: ${getErrorMessage(err)}`);
   }

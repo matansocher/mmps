@@ -77,7 +77,7 @@ describe('handleEmailDigestCallback()', () => {
     const ctx = await tap(suffix);
 
     expect(createReminder).not.toHaveBeenCalled();
-    expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('When should I remind you?'), expect.anything());
+    expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('מתי להזכיר?'), expect.anything());
   });
 
   it('should create the reply reminder at the picked time', async () => {

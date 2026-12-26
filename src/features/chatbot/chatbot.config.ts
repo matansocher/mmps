@@ -6,8 +6,8 @@ export const BOT_CONFIG: TelegramBotConfig = {
   name: 'Chatbot 🤖',
   token: 'CHATBOT_TELEGRAM_BOT_TOKEN',
   commands: {
-    START: { command: '/start', description: 'Start over', hide: true },
-    MEMORY: { command: '/memory', description: 'See and edit what I remember about you' },
+    START: { command: '/start', description: 'התחלה מחדש', hide: true },
+    MEMORY: { command: '/memory', description: 'צפייה ועריכה של מה שאני זוכר עליך' },
   },
 };
 
