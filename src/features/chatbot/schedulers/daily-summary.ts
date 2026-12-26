@@ -9,10 +9,12 @@ import { sendImageThenText } from '@services/telegram';
 import { getTomorrowHourlyForecast } from '@services/weather';
 import type { HourlyWeather } from '@services/weather';
 import { generateAgendaImage } from '@shared/agenda-image';
-import { getPendingRemindersDueOnOrBefore } from '@shared/reminders';
+import { getPendingRemindersDueOnOrBefore, getRemindersCompletedBetween } from '@shared/reminders';
 import type { Reminder } from '@shared/reminders';
+import { getTodayExercise } from '@shared/trainer';
 import { CHATBOT_CONFIG } from '../chatbot.config';
 import type { ChatbotService } from '../chatbot.service';
+import { buildFrontPage, type FrontPageData } from './daily-front-page';
 import { formatEventTime } from './utils/events';
 
 const logger = new Logger('chatbot:scheduler:daily-summary');
@@ -28,10 +30,12 @@ function cell(text: string): string {
   return text.replace(/\s+/g, ' ').replace(/\|/g, '\\|').trim();
 }
 
+function pickSummaryHours(hourly: ReadonlyArray<HourlyWeather>): HourlyWeather[] {
+  return SUMMARY_HOURS.map((hour) => hourly.find((entry) => entry.hour === hour)).filter((entry): entry is HourlyWeather => !!entry);
+}
+
 function buildWeatherTable(hourly: ReadonlyArray<HourlyWeather>): string {
-  const rows = SUMMARY_HOURS.map((hour) => hourly.find((entry) => entry.hour === hour))
-    .filter((entry): entry is HourlyWeather => !!entry)
-    .map((entry) => `| ${String(entry.hour).padStart(2, '0')}:00 | ${Math.round(entry.temperature)}°C | ${cell(entry.condition)} |`);
+  const rows = pickSummaryHours(hourly).map((entry) => `| ${String(entry.hour).padStart(2, '0')}:00 | ${Math.round(entry.temperature)}°C | ${cell(entry.condition)} |`);
 
   if (!rows.length) {
     return ['**🌤 Weather for tomorrow**', '', 'Not available'].join('\n');
@@ -81,6 +85,28 @@ function buildRemindersSection(reminders: Reminder[]): string | null {
   return ['**⏰ Unfinished reminders**', '', '| Due | Reminder |', '|:----|:---------|', ...rows].join('\n');
 }
 
+const toFrontPageEvents = (events: CalendarEvent[]) => events.map((event) => ({ title: event.summary, time: formatEventTime(event) }));
+
+async function getToday(): Promise<FrontPageData['today']> {
+  const [events, completedReminders, exercise] = await Promise.all([
+    getEventsForDate(),
+    getRemindersCompletedBetween(MY_USER_ID, getStartOfDay(), getStartOfDay(new Date(), 1)),
+    getTodayExercise(MY_USER_ID),
+  ]);
+  return { events: toFrontPageEvents(events), completedReminders: completedReminders.map(({ message }) => message), exercised: !!exercise };
+}
+
+// The page is a bonus on top of the summary, so a failure only drops it.
+async function createFrontPage(tomorrowEvents: CalendarEvent[], hourly: ReadonlyArray<HourlyWeather>): Promise<string | null> {
+  try {
+    const weather = pickSummaryHours(hourly).map(({ hour, temperature, condition, chanceOfRain }) => ({ time: `${hour}:00`, temperature: Math.round(temperature), condition, chanceOfRain }));
+    return await buildFrontPage({ today: await getToday(), tomorrow: { events: toFrontPageEvents(tomorrowEvents), weather } });
+  } catch (err) {
+    logger.error(`Failed to write the front page: ${getErrorMessage(err)}`);
+    return null;
+  }
+}
+
 export async function dailySummary(bot: Bot, chatbotService: ChatbotService): Promise<void> {
   try {
     const [forecast, events, reminders] = await Promise.all([
@@ -95,8 +121,15 @@ export async function dailySummary(bot: Bot, chatbotService: ChatbotService): Pr
       }),
     ]);
 
+    const frontPage = await createFrontPage(events, forecast?.hourly ?? []);
     // Birthdays get their own section, so they are dropped from the calendar table to avoid listing them twice.
-    const sections = [buildWeatherTable(forecast?.hourly ?? []), buildCalendarTable(events.filter((event) => !isBirthday(event))), buildBirthdaysSection(events), buildRemindersSection(reminders)];
+    const sections = [
+      frontPage,
+      buildWeatherTable(forecast?.hourly ?? []),
+      buildCalendarTable(events.filter((event) => !isBirthday(event))),
+      buildBirthdaysSection(events),
+      buildRemindersSection(reminders),
+    ];
     const message = sections.filter(Boolean).join('\n\n');
     if (message) {
       await sendImageThenText(bot, MY_USER_ID, { image: () => buildAgendaImage(events), fileName: 'daily-agenda.png', text: message });
