@@ -2,19 +2,28 @@ import { BaseCallbackHandler } from '@langchain/core/callbacks/base';
 import type { Serialized } from '@langchain/core/load/serializable';
 import type { Api } from 'grammy';
 import { getErrorMessage, Logger } from '@core/utils';
-import { getToolStatusLabel, WRITING_STATUS_LABEL } from './tool-status-labels';
+import { getToolStatus, pickRunningLabel, WRITING_STATUS_LABEL } from './tool-status-labels';
+import { describeToolOutcome } from './tool-status-preview';
 
 // Telegram allows roughly one message edit per second per chat; stay comfortably below it.
 export const TOOL_STATUS_MIN_UPDATE_INTERVAL_MS = 1500;
 
 export type ToolStatusApi = Pick<Api, 'sendMessage' | 'editMessageText' | 'deleteMessage' | 'sendChatAction'>;
 
-// One instance per agent turn: shows a single status message that tracks running tools and is removed on dispose().
+// One line of the checklist. Repeated calls to the same tool share a line.
+type Step = {
+  readonly title: string;
+  readonly runningLabel: string;
+  readonly activeRuns: Set<string>;
+  failed: boolean;
+  preview?: string;
+};
+
+// One instance per agent turn: shows a single checklist message that tracks the tools and is removed on dispose().
 export class ToolStatusReporter extends BaseCallbackHandler {
   name = 'ToolStatusReporter';
   private readonly logger = new Logger('chatbot:tool-status');
-  private readonly activeTools = new Map<string, string>();
-  private hasStarted = false;
+  private readonly steps = new Map<string, Step>(); // by tool name, in the order they first started
   private disposed = false;
   private messageId?: number;
   private lastText?: string;
@@ -30,19 +39,21 @@ export class ToolStatusReporter extends BaseCallbackHandler {
   }
 
   handleToolStart(tool: Serialized, _input: string, runId: string, _parentRunId?: string, _tags?: string[], _metadata?: Record<string, unknown>, runName?: string): void {
-    const label = getToolStatusLabel(runName ?? this.getToolName(tool));
-    if (!label || this.disposed) return;
-    this.activeTools.set(runId, label);
-    this.hasStarted = true;
+    const toolName = runName ?? this.getToolName(tool);
+    const status = getToolStatus(toolName);
+    if (!status || this.disposed) return;
+    const step = this.steps.get(toolName) ?? { title: status.title, runningLabel: pickRunningLabel(status), activeRuns: new Set<string>(), failed: false };
+    step.activeRuns.add(runId);
+    this.steps.set(toolName, step);
     this.scheduleFlush();
   }
 
-  handleToolEnd(_output: unknown, runId: string): void {
-    this.finishTool(runId);
+  handleToolEnd(output: unknown, runId: string): void {
+    this.finishRun(runId, (toolName) => describeToolOutcome(toolName, output));
   }
 
   handleToolError(_error: unknown, runId: string): void {
-    this.finishTool(runId);
+    this.finishRun(runId, () => ({ failed: true }));
   }
 
   async dispose(): Promise<void> {
@@ -60,13 +71,28 @@ export class ToolStatusReporter extends BaseCallbackHandler {
   }
 
   render(): string | undefined {
-    if (!this.hasStarted) return undefined;
-    if (this.activeTools.size === 0) return `${WRITING_STATUS_LABEL}…`;
-    return `${[...new Set(this.activeTools.values())].join(' · ')}…`;
+    if (this.steps.size === 0) return undefined;
+    const steps = [...this.steps.values()];
+    const lines = steps.map((step) => this.renderStep(step));
+    const isWriting = steps.every(({ activeRuns }) => activeRuns.size === 0);
+    return [...lines, ...(isWriting ? [`${WRITING_STATUS_LABEL}…`] : [])].join('\n');
   }
 
-  private finishTool(runId: string): void {
-    if (!this.activeTools.delete(runId) || this.disposed) return;
+  private renderStep({ title, runningLabel, activeRuns, failed, preview }: Step): string {
+    if (activeRuns.size > 0) return `${runningLabel}…`;
+    if (failed) return `⚠️ ${title}: didn’t work`;
+    return preview ? `✅ ${title}: ${preview}` : `✅ ${title}`;
+  }
+
+  // The latest result wins, so a retry that works clears an earlier failure.
+  private finishRun(runId: string, getOutcome: (toolName: string) => ReturnType<typeof describeToolOutcome>): void {
+    const entry = [...this.steps].find(([, { activeRuns }]) => activeRuns.has(runId));
+    if (!entry || this.disposed) return;
+    const [toolName, step] = entry;
+    const { failed, preview } = getOutcome(toolName);
+    step.activeRuns.delete(runId);
+    step.failed = failed;
+    step.preview = preview;
     this.scheduleFlush();
   }
 

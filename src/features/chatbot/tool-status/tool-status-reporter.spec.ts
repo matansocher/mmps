@@ -4,7 +4,7 @@ import { MemorySaver } from '@langchain/langgraph';
 import { createAgent, fakeModel, tool } from 'langchain';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { z } from 'zod';
-import { DEFAULT_TOOL_STATUS_LABEL, getToolStatusLabel } from './tool-status-labels';
+import { DEFAULT_TOOL_STATUS, getToolStatus, pickRunningLabel, TOOL_STATUSES } from './tool-status-labels';
 import { TOOL_STATUS_MIN_UPDATE_INTERVAL_MS, ToolStatusApi, ToolStatusReporter } from './tool-status-reporter';
 
 const CHAT_ID = 42;
@@ -24,14 +24,26 @@ function startTool(reporter: ToolStatusReporter, runId: string, toolName: string
   reporter.handleToolStart(TOOL, '{}', runId, undefined, undefined, undefined, toolName);
 }
 
-describe('getToolStatusLabel()', () => {
+describe('getToolStatus()', () => {
   test.each([
-    { toolName: 'web_search', expected: '🔎 Searching the web' },
-    { toolName: 'israel_rail', expected: '🚆 Checking trains' },
-    { toolName: 'some_new_tool', expected: DEFAULT_TOOL_STATUS_LABEL },
+    { toolName: 'web_search', expected: TOOL_STATUSES.web_search },
+    { toolName: 'some_new_tool', expected: DEFAULT_TOOL_STATUS },
     { toolName: 'final_reply', expected: undefined },
-  ])('should return $expected for $toolName', ({ toolName, expected }) => {
-    expect(getToolStatusLabel(toolName)).toEqual(expected);
+  ])('should return the status of $toolName', ({ toolName, expected }) => {
+    expect(getToolStatus(toolName)).toEqual(expected);
+  });
+});
+
+describe('pickRunningLabel()', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  test.each([
+    { random: 0, expected: 'a' },
+    { random: 0.5, expected: 'b' },
+    { random: 0.999, expected: 'c' },
+  ])('should return $expected when random is $random', ({ random, expected }) => {
+    vi.spyOn(Math, 'random').mockReturnValue(random);
+    expect(pickRunningLabel({ title: 'x', running: ['a', 'b', 'c'] })).toEqual(expected);
   });
 });
 
@@ -41,12 +53,14 @@ describe('ToolStatusReporter', () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(0);
     api = createApi();
     reporter = new ToolStatusReporter(api as unknown as ToolStatusApi, CHAT_ID);
   });
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   test('should not send anything when no tool runs', async () => {
@@ -69,7 +83,7 @@ describe('ToolStatusReporter', () => {
     expect(api.sendMessage).not.toHaveBeenCalled();
   });
 
-  test('should join parallel tools on one line and throttle edits', async () => {
+  test('should list parallel tools once each and throttle edits', async () => {
     startTool(reporter, 'r1', 'web_search');
     await vi.advanceTimersByTimeAsync(0);
     startTool(reporter, 'r2', 'israel_rail');
@@ -79,22 +93,37 @@ describe('ToolStatusReporter', () => {
 
     await vi.advanceTimersByTimeAsync(100);
     expect(api.editMessageText).toHaveBeenCalledTimes(1);
-    expect(api.editMessageText).toHaveBeenCalledWith(CHAT_ID, MESSAGE_ID, '🔎 Searching the web · 🚆 Checking trains…');
+    expect(api.editMessageText).toHaveBeenCalledWith(CHAT_ID, MESSAGE_ID, '🔎 Searching the web…\n🚆 Checking trains…');
   });
 
   test('should show the writing status once all tools finish', async () => {
     startTool(reporter, 'r1', 'weather');
     reporter.handleToolEnd('ok', 'r1');
     await vi.runAllTimersAsync();
-    expect(api.sendMessage).toHaveBeenCalledWith(CHAT_ID, '✍️ Writing the answer…');
+    expect(api.sendMessage).toHaveBeenCalledWith(CHAT_ID, '✅ Weather\n✍️ Writing the answer…');
   });
 
-  test('should treat a failed tool as finished', async () => {
+  test('should keep a failed tool on the list', async () => {
     startTool(reporter, 'r1', 'weather');
     await vi.advanceTimersByTimeAsync(0);
     reporter.handleToolError(new Error('boom'), 'r1');
     await vi.runAllTimersAsync();
-    expect(api.editMessageText).toHaveBeenCalledWith(CHAT_ID, MESSAGE_ID, '✍️ Writing the answer…');
+    expect(api.editMessageText).toHaveBeenCalledWith(CHAT_ID, MESSAGE_ID, '⚠️ Weather: didn’t work\n✍️ Writing the answer…');
+  });
+
+  test('should clear a failure when a retry works', () => {
+    startTool(reporter, 'r1', 'israel_rail');
+    reporter.handleToolError(new Error('boom'), 'r1');
+    startTool(reporter, 'r2', 'israel_rail');
+    reporter.handleToolEnd({ trains: [{}] }, 'r2');
+    expect(reporter.render()).toEqual('✅ Trains: 1 train\n✍️ Writing the answer…');
+  });
+
+  test('should keep finished steps with a preview while others run', () => {
+    startTool(reporter, 'r1', 'calendar');
+    startTool(reporter, 'r2', 'israel_rail');
+    reporter.handleToolEnd({ content: JSON.stringify({ events: [{}, {}, {}] }) }, 'r1');
+    expect(reporter.render()).toEqual('✅ Calendar: 3 events\n🚆 Checking trains…');
   });
 
   test('should skip edits when the text did not change', async () => {
@@ -164,8 +193,8 @@ describe('ToolStatusReporter with an agent run', () => {
 
     await agent.invoke({ messages: [new HumanMessage('trains?')] }, { configurable: { thread_id: 't1' }, callbacks: [reporter] });
 
-    expect(renders.some((text) => text?.includes('🔎 Searching the web') && text?.includes('🚆 Checking trains'))).toEqual(true);
-    expect(reporter.render()).toEqual('✍️ Writing the answer…');
+    expect(renders.some((text) => text?.split('\n').length === 2 && text.includes('🔎') && text.includes('🚆'))).toEqual(true);
+    expect(reporter.render()).toEqual('✅ Web search\n✅ Trains\n✍️ Writing the answer…');
     await reporter.dispose();
   });
 });
