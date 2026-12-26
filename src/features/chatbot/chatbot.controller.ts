@@ -51,6 +51,12 @@ const EXERCISE_REMIND_DELAY_MS = 60 * 60 * 1000;
 const AGENT_ERROR_REPLY = 'Something went wrong. Please try again.';
 const BUTTON_ERROR_TEXT = 'משהו השתבש. אפשר לנסות שוב.';
 
+// The message a turn answers. Turns can also start from a button or a reaction, which carry no message of their own.
+type Turn = {
+  readonly chatId: number;
+  readonly messageId: number;
+};
+
 const isOwner = (ctx: Context): boolean => ctx.from?.id === MY_USER_ID;
 
 export class ChatbotController {
@@ -424,38 +430,41 @@ export class ChatbotController {
     if (this.denyIfNotOwner(ctx)) return;
     if (await handleDigestTimeReply(ctx)) return;
     if (await handleDraftEditReply(ctx)) return;
-    const { chatId, text } = getMessageData(ctx);
+    const { chatId, messageId, text } = getMessageData(ctx);
     if (await this.handlePendingMemoryEdit(ctx, chatId, text)) return;
-    await this.runWithLoader(ctx, '🤔', () => this.replyWithAgent(ctx, withReplyContext(text, getReplyContextText(ctx.message))));
+    const turn = { chatId, messageId };
+    await this.runWithLoader(turn, '🤔', () => this.replyWithAgent(turn, withReplyContext(text, getReplyContextText(ctx.message))));
   }
 
   private async photoHandler(ctx: Context): Promise<void> {
     if (this.denyIfNotOwner(ctx)) return;
-    const { photo, text } = getMessageData(ctx);
+    const { chatId, messageId, photo, text } = getMessageData(ctx);
     const image = Array.isArray(photo) ? photo.at(-1) : photo;
     if (!image) return;
 
-    await this.runWithLoader(ctx, '👀', async () => {
+    const turn = { chatId, messageId };
+    await this.runWithLoader(turn, '👀', async () => {
       const imageDataUrl = await this.withDownloadedFile(image.file_id, fileToDataUrl);
       const prompt = text?.trim() ? text : 'Please take a look at this image and respond helpfully.';
-      await this.replyWithAgent(ctx, withReplyContext(prompt, getReplyContextText(ctx.message)), { images: [imageDataUrl] });
+      await this.replyWithAgent(turn, withReplyContext(prompt, getReplyContextText(ctx.message)), { images: [imageDataUrl] });
     });
   }
 
   private async audioHandler(ctx: Context): Promise<void> {
     if (this.denyIfNotOwner(ctx)) return;
-    const { audio } = getMessageData(ctx);
+    const { chatId, messageId, audio } = getMessageData(ctx);
     if (!audio) return;
 
-    await this.runWithLoader(ctx, '🤔', async () => {
+    const turn = { chatId, messageId };
+    await this.runWithLoader(turn, '🤔', async () => {
       const transcribedText = await this.withDownloadedFile(audio.file_id, (filePath) => getTranscriptFromAudio(filePath, 'chatbot-transcription'));
-      await this.replyWithAgent(ctx, withReplyContext(transcribedText, getReplyContextText(ctx.message)));
+      await this.replyWithAgent(turn, withReplyContext(transcribedText, getReplyContextText(ctx.message)));
     });
   }
 
   private async documentHandler(ctx: Context): Promise<void> {
     if (this.denyIfNotOwner(ctx)) return;
-    const { file, text } = getMessageData(ctx);
+    const { chatId, messageId, file, text } = getMessageData(ctx);
     if (!file?.file_id) return;
 
     const metadata = {
@@ -469,20 +478,20 @@ export class ChatbotController {
       return;
     }
 
-    await this.runWithLoader(ctx, '👀', async () => {
+    const turn = { chatId, messageId };
+    await this.runWithLoader(turn, '👀', async () => {
       const prepared = await this.withDownloadedFile(file.file_id, (localPath) => this.fileSummaryService.prepareSummary({ ...metadata, localPath, caption: text }));
-      await this.replyWithAgent(ctx, withReplyContext(prepared.prompt, getReplyContextText(ctx.message)), { images: prepared.images });
+      await this.replyWithAgent(turn, withReplyContext(prepared.prompt, getReplyContextText(ctx.message)), { images: prepared.images });
     });
   }
 
   // Tells the user the request failed, then rethrows so bot.catch logs it.
-  private async runWithLoader(ctx: Context, reactionEmoji: ReactionTypeEmoji['emoji'], action: () => Promise<void>): Promise<void> {
-    const { chatId, messageId } = getMessageData(ctx);
+  private async runWithLoader({ chatId, messageId }: Turn, reactionEmoji: ReactionTypeEmoji['emoji'], action: () => Promise<void>): Promise<void> {
     const messageLoader = new MessageLoader(this.bot, chatId, messageId, { reactionEmoji });
     try {
       await messageLoader.handleMessageWithLoader(action);
     } catch (err) {
-      await ctx.reply(AGENT_ERROR_REPLY).catch(() => {});
+      await this.bot.api.sendMessage(chatId, AGENT_ERROR_REPLY).catch(() => {});
       throw err;
     }
   }
@@ -496,12 +505,11 @@ export class ChatbotController {
     }
   }
 
-  private async replyWithAgent(ctx: Context, prompt: string, options?: ProcessMessageOptions): Promise<void> {
-    const { chatId, messageId } = getMessageData(ctx);
+  private async replyWithAgent({ chatId, messageId }: Turn, prompt: string, options?: ProcessMessageOptions): Promise<void> {
     const toolStatus = new ToolStatusReporter(this.bot.api, chatId);
     let response: ChatbotResponse;
     try {
-      response = await this.chatbotService.processMessage(prompt, chatId, { ...options, source: 'chatbot-chat', callbacks: [toolStatus] });
+      response = await this.chatbotService.processMessage(prompt, chatId, { source: 'chatbot-chat', ...options, callbacks: [toolStatus] });
     } finally {
       // Removed before the reply is sent, and also when the turn fails
       await toolStatus.dispose();
