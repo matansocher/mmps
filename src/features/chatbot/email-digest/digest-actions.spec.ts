@@ -83,7 +83,7 @@ describe('handleEmailDigestCallback()', () => {
   it('should create the reply reminder at the picked time', async () => {
     const ctx = await tap('reply:0:tomorrow');
 
-    expect(createReminder).toHaveBeenCalledWith({ chatId: 7, message: `Reply to Dana · Dinner plans\n${DIGEST_URL}`, dueDate: new Date('2026-05-11T06:00:00Z') });
+    expect(createReminder).toHaveBeenCalledWith({ chatId: 7, message: `להשיב לDana · Dinner plans\n${DIGEST_URL}`, dueDate: new Date('2026-05-11T06:00:00Z') });
     expect(ctx.editMessageText).toHaveBeenCalledWith(expect.stringContaining('✅ אזכיר לך ביום שני, 11 במאי, 09:00'), expect.anything());
   });
 

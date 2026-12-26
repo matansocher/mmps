@@ -16,7 +16,7 @@ const CALLBACK_REGEX = /^emaildigest:(event|reminder|reply):([a-f0-9]{24}):(\d+)
 const isDigestAction = (value: string): value is DigestAction => ['event', 'reminder', 'reply'].includes(value);
 
 function getReminderText(action: DigestAction, { from, subject, reminder }: DigestItem): string | undefined {
-  if (action === 'reply') return `Reply to ${getSenderName(from)} · ${subject}`;
+  if (action === 'reply') return `להשיב ל${getSenderName(from)} · ${subject}`;
   return reminder?.text;
 }
 
