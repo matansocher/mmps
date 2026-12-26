@@ -5,6 +5,7 @@ import { ChatOpenAI } from '@langchain/openai';
 import { AnyAgentMiddleware } from 'langchain';
 import { z } from 'zod';
 import { ToolCallbackOptions } from '@shared/ai';
+import type { FailureReason } from './reply-actions/types';
 
 export type AgentDescriptor = {
   name: string;
@@ -53,6 +54,7 @@ export type ChatbotResponse = {
   message: string;
   toolResults: ToolResult[];
   timestamp: string;
+  failure?: FailureReason; // set when the turn failed and `message` is only a generic apology
 };
 
 export type StructuredChatbotResponse<T extends z.ZodTypeAny> = {

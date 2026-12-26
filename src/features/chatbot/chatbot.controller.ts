@@ -1,6 +1,6 @@
 import { InputFile } from 'grammy';
-import type { Bot, Context } from 'grammy';
-import type { ReactionTypeEmoji } from 'grammy/types';
+import type { Bot, Context, InlineKeyboard } from 'grammy';
+import type { Message, ReactionTypeEmoji } from 'grammy/types';
 import { LOCAL_FILES_PATH, MY_USER_ID, WIFE_USER_ID } from '@core/config';
 import { enqueueJob } from '@core/queue';
 import { getErrorMessage, Logger } from '@core/utils';
@@ -9,7 +9,7 @@ import { createEvent } from '@services/google-calendar';
 import { notify } from '@services/notifier';
 import { getTranscriptFromAudio } from '@services/openai/utils/get-transcript-from-audio';
 import { downloadFile, getCallbackQueryData, getMessageData, MessageLoader, sendRichMessage } from '@services/telegram';
-import { exerciseReminderJob } from '@shared/jobs';
+import { chatRetryJob, exerciseReminderJob } from '@shared/jobs';
 import { deleteAllMemories, deleteMemory, getMemories, getMemoryById, updateMemory } from '@shared/memories';
 import { getReminderById, updateReminderStatus } from '@shared/reminders';
 import { addExercise } from '@shared/trainer';
@@ -20,6 +20,22 @@ import { EMAIL_DIGEST_CALLBACK_PREFIX, handleEmailDigestCallback } from './email
 import { buildCalendarEvent, claimEmailEvent, resolveEmailEvent } from './email-events';
 import { FileSummaryService, getFileSummaryRejection } from './file-summary';
 import { buildCancelEditKeyboard, buildClearConfirmKeyboard, buildMemoryView, MEMORY_CALLBACK_PREFIX, parseMemoryCallbackData } from './memory';
+import { buildReceipts, handleReceiptCallback, RECEIPT_CALLBACK_PREFIX, sendReceipt } from './receipts';
+import {
+  buildNextStepsKeyboard,
+  buildRetryKeyboard,
+  claimSavedPrompts,
+  describeFailure,
+  type FailureReason,
+  getFailureReason,
+  NEXT_STEP_CALLBACK_PREFIX,
+  parseNextStepCallbackData,
+  parseRetryCallbackData,
+  RETRY_CALLBACK_PREFIX,
+  RETRY_LATER_MINUTES,
+  TurnTracker,
+  UnreadableFileError,
+} from './reply-actions';
 import { describeSnoozeOption, parseEmailEventCallbackData, parseExerciseCallbackData, parseReminderCallbackData, resolveSnoozeUntil } from './schedulers';
 import {
   ACTION_CALLBACK_PREFIX,
@@ -48,7 +64,9 @@ import { DRAFT_CALLBACK_PREFIX, handleDraftCallback, handleDraftEditReply, sendD
 import { handleNudgeCallback, NUDGE_CALLBACK_PREFIX } from './whatsapp/nudge';
 
 const EXERCISE_REMIND_DELAY_MS = 60 * 60 * 1000;
-const AGENT_ERROR_REPLY = 'Something went wrong. Please try again.';
+const EXPIRED_BUTTON_TEXT = 'הכפתור הזה כבר לא פעיל.';
+// What the agent replies when a receipt already says everything.
+const RECEIPT_ONLY_REPLY = '✅';
 const BUTTON_ERROR_TEXT = 'משהו השתבש. אפשר לנסות שוב.';
 
 // The message a turn answers. Turns can also start from a button or a reaction, which carry no message of their own.
@@ -85,6 +103,9 @@ export class ChatbotController {
     this.bot.callbackQuery(new RegExp(`^${EMAIL_DIGEST_CALLBACK_PREFIX}`), handleEmailDigestCallback);
     this.bot.callbackQuery(new RegExp(`^${ACTION_CALLBACK_PREFIX}`), (ctx) => this.secretaryActionHandler(ctx));
     this.bot.callbackQuery(new RegExp(`^${MEMORY_CALLBACK_PREFIX}`), (ctx) => this.memoryCallbackHandler(ctx));
+    this.bot.callbackQuery(new RegExp(`^${RECEIPT_CALLBACK_PREFIX}`), handleReceiptCallback);
+    this.bot.callbackQuery(new RegExp(`^${NEXT_STEP_CALLBACK_PREFIX}`), (ctx) => this.nextStepHandler(ctx));
+    this.bot.callbackQuery(new RegExp(`^${RETRY_CALLBACK_PREFIX}`), (ctx) => this.retryHandler(ctx));
     this.bot.on('message:text', (ctx) => this.messageHandler(ctx));
     this.bot.on('message:photo', (ctx) => this.photoHandler(ctx));
     this.bot.on('message:document', (ctx) => this.documentHandler(ctx));
@@ -444,7 +465,7 @@ export class ChatbotController {
 
     const turn = { chatId, messageId };
     await this.runWithLoader(turn, '👀', async () => {
-      const imageDataUrl = await this.withDownloadedFile(image.file_id, fileToDataUrl);
+      const imageDataUrl = await this.readFile(image.file_id, fileToDataUrl);
       const prompt = text?.trim() ? text : 'Please take a look at this image and respond helpfully.';
       await this.replyWithAgent(turn, withReplyContext(prompt, getReplyContextText(ctx.message)), { images: [imageDataUrl] });
     });
@@ -457,7 +478,7 @@ export class ChatbotController {
 
     const turn = { chatId, messageId };
     await this.runWithLoader(turn, '🤔', async () => {
-      const transcribedText = await this.withDownloadedFile(audio.file_id, (filePath) => getTranscriptFromAudio(filePath, 'chatbot-transcription'));
+      const transcribedText = await this.readFile(audio.file_id, (filePath) => getTranscriptFromAudio(filePath, 'chatbot-transcription'));
       await this.replyWithAgent(turn, withReplyContext(transcribedText, getReplyContextText(ctx.message)));
     });
   }
@@ -480,7 +501,7 @@ export class ChatbotController {
 
     const turn = { chatId, messageId };
     await this.runWithLoader(turn, '👀', async () => {
-      const prepared = await this.withDownloadedFile(file.file_id, (localPath) => this.fileSummaryService.prepareSummary({ ...metadata, localPath, caption: text }));
+      const prepared = await this.readFile(file.file_id, (localPath) => this.fileSummaryService.prepareSummary({ ...metadata, localPath, caption: text }));
       await this.replyWithAgent(turn, withReplyContext(prepared.prompt, getReplyContextText(ctx.message)), { images: prepared.images });
     });
   }
@@ -491,8 +512,16 @@ export class ChatbotController {
     try {
       await messageLoader.handleMessageWithLoader(action);
     } catch (err) {
-      await this.bot.api.sendMessage(chatId, AGENT_ERROR_REPLY).catch(() => {});
+      await this.bot.api.sendMessage(chatId, describeFailure(getFailureReason(err))).catch(() => {});
       throw err;
+    }
+  }
+
+  private async readFile<T>(fileId: string, use: (localPath: string) => Promise<T>): Promise<T> {
+    try {
+      return await this.withDownloadedFile(fileId, use);
+    } catch (err) {
+      throw new UnreadableFileError(getErrorMessage(err), { cause: err });
     }
   }
 
@@ -505,25 +534,120 @@ export class ChatbotController {
     }
   }
 
+  // The label of the tapped button becomes the user's message, so every confirmation still applies.
+  private async nextStepHandler(ctx: Context): Promise<void> {
+    const callback = isOwner(ctx) ? parseNextStepCallbackData(ctx.callbackQuery?.data ?? '') : null;
+    if (!callback) {
+      await ctx.answerCallbackQuery();
+      return;
+    }
+    const { chatId } = getCallbackQueryData(ctx);
+    const step = (await claimSavedPrompts(callback.id, chatId))?.[callback.index];
+    await ctx.editMessageReplyMarkup().catch(() => {});
+    if (!step) {
+      await ctx.answerCallbackQuery({ text: EXPIRED_BUTTON_TEXT });
+      return;
+    }
+    await ctx.answerCallbackQuery();
+    const { message_id: messageId } = await ctx.reply(step);
+    const turn = { chatId, messageId };
+    await this.runWithLoader(turn, '🤔', () => this.replyWithAgent(turn, step));
+  }
+
+  private async retryHandler(ctx: Context): Promise<void> {
+    const callback = isOwner(ctx) ? parseRetryCallbackData(ctx.callbackQuery?.data ?? '') : null;
+    if (!callback) {
+      await ctx.answerCallbackQuery();
+      return;
+    }
+    const { chatId, messageId } = getCallbackQueryData(ctx);
+    const prompt = (await claimSavedPrompts(callback.id, chatId))?.[0];
+    await ctx.editMessageReplyMarkup().catch(() => {});
+    if (!prompt) {
+      await ctx.answerCallbackQuery({ text: EXPIRED_BUTTON_TEXT });
+      return;
+    }
+    if (callback.when === 'now') {
+      await ctx.answerCallbackQuery({ text: 'מנסה שוב…' });
+      await this.retryTurn({ chatId, messageId, prompt });
+      return;
+    }
+    try {
+      await enqueueJob(chatRetryJob, { chatId, messageId, prompt }, { runAt: new Date(Date.now() + RETRY_LATER_MINUTES * 60_000) });
+      await ctx.answerCallbackQuery({ text: `אנסה שוב בעוד ${RETRY_LATER_MINUTES} דקות` });
+    } catch (err) {
+      this.logger.error(`Failed to queue a retry: ${getErrorMessage(err)}`);
+      await ctx.answerCallbackQuery({ text: BUTTON_ERROR_TEXT, show_alert: true }).catch(() => {});
+    }
+  }
+
+  async retryTurn({ chatId, messageId, prompt }: Turn & { readonly prompt: string }): Promise<void> {
+    const turn = { chatId, messageId };
+    await this.runWithLoader(turn, '🤔', () => this.replyWithAgent(turn, prompt));
+  }
+
   private async replyWithAgent({ chatId, messageId }: Turn, prompt: string, options?: ProcessMessageOptions): Promise<void> {
     const toolStatus = new ToolStatusReporter(this.bot.api, chatId);
+    const tracker = new TurnTracker();
     let response: ChatbotResponse;
     try {
-      response = await this.chatbotService.processMessage(prompt, chatId, { source: 'chatbot-chat', ...options, callbacks: [toolStatus] });
+      response = await this.chatbotService.processMessage(prompt, chatId, { source: 'chatbot-chat', ...options, callbacks: [toolStatus, tracker] });
     } finally {
       // Removed before the reply is sent, and also when the turn fails
       await toolStatus.dispose();
     }
-    await this.handleBotResponse(chatId, response);
+
+    // Images aren't saved, so a turn that had some can't run again from a button.
+    const canRetry = !tracker.mayHaveChanged && !options?.images?.length;
+    if (response.failure) {
+      await this.sendFailure(chatId, response.failure, tracker.mayHaveChanged, canRetry ? prompt : undefined);
+      return;
+    }
+
+    const retryKeyboard = tracker.hasUnavailableTool && canRetry ? await this.createRetryKeyboard(chatId, prompt) : undefined;
+    const receipts = buildReceipts(response.toolResults);
+    const sent = await this.handleBotResponse(chatId, response, { keyboard: retryKeyboard, isReceiptEnough: receipts.length > 0 });
+    for (const receipt of receipts) await sendReceipt(this.bot, chatId, receipt);
     // After the reply, so the user sees it first. The job worker summarizes the videos in the background.
     await queueVideoSummaries({ chatId, messageId, toolResults: response.toolResults });
+    // Not awaited, so the next message doesn't wait for the suggestions.
+    if (sent && !retryKeyboard && !receipts.length) void this.addNextSteps(chatId, sent.message_id, prompt, response.message);
   }
 
-  private async handleBotResponse(chatId: number, { message: replyText, toolResults }: ChatbotResponse): Promise<void> {
+  private async sendFailure(chatId: number, reason: FailureReason, mayHaveChanged: boolean, retryPrompt?: string): Promise<void> {
+    const keyboard = retryPrompt ? await this.createRetryKeyboard(chatId, retryPrompt) : undefined;
+    await this.bot.api.sendMessage(chatId, describeFailure(reason, mayHaveChanged), { reply_markup: keyboard });
+  }
+
+  private async createRetryKeyboard(chatId: number, prompt: string): Promise<InlineKeyboard | undefined> {
+    try {
+      return await buildRetryKeyboard(chatId, prompt);
+    } catch (err) {
+      this.logger.error(`Failed to save a retry: ${getErrorMessage(err)}`);
+      return undefined;
+    }
+  }
+
+  private async addNextSteps(chatId: number, messageId: number, prompt: string, reply: string): Promise<void> {
+    try {
+      const keyboard = await buildNextStepsKeyboard({ chatId, prompt, reply });
+      if (keyboard) await this.bot.api.editMessageReplyMarkup(chatId, messageId, { reply_markup: keyboard });
+    } catch (err) {
+      this.logger.warn(`Failed to suggest next steps: ${getErrorMessage(err)}`);
+    }
+  }
+
+  private async handleBotResponse(
+    chatId: number,
+    { message: replyText, toolResults }: ChatbotResponse,
+    { keyboard, isReceiptEnough }: { readonly keyboard?: InlineKeyboard; readonly isReceiptEnough: boolean },
+  ): Promise<Message | undefined> {
     this.logger.log(`bot response for chatId ${chatId}: ${replyText}`);
     await this.sendToolImages(chatId, toolResults, replyText);
-    await sendRichMessage(this.bot, chatId, replaceRemoteMedia(replyText));
+    const isSkipped = isReceiptEnough && replyText.trim() === RECEIPT_ONLY_REPLY;
+    const sent = isSkipped ? undefined : await sendRichMessage(this.bot, chatId, replaceRemoteMedia(replyText), keyboard ? { reply_markup: keyboard } : {});
     await sendDraftApprovals(this.bot, chatId, toolResults);
+    return sent;
   }
 
   private async sendToolImages(chatId: number, toolResults: ChatbotResponse['toolResults'], replyText: string): Promise<void> {

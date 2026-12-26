@@ -1,15 +1,21 @@
+import type { Serialized } from '@langchain/core/load/serializable';
 import { BOT_CONFIG } from '@src/features/chatbot/chatbot.config';
 import { ChatbotController } from '@src/features/chatbot/chatbot.controller';
 import { FILE_SUMMARY_MAX_BYTES } from '@src/features/chatbot/file-summary';
+import { buildNextStepsKeyboard, claimSavedPrompts, savePrompts } from '@src/features/chatbot/reply-actions';
 import { buildToolImages } from '@src/features/chatbot/tool-images';
+import type { ProcessMessageOptions } from '@src/features/chatbot/types';
 import { fileToDataUrl } from '@src/features/chatbot/utils';
 import { queueVideoSummaries } from '@src/features/chatbot/video-summary';
+import { InlineKeyboard } from 'grammy';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { enqueueJob } from '@core/queue';
 import { deleteFile } from '@core/utils';
 import { notify } from '@services/notifier';
 import { getTranscriptFromAudio } from '@services/openai/utils/get-transcript-from-audio';
 import { downloadFile } from '@services/telegram';
 import {
+  buildCallbackQueryUpdate,
   buildDocumentMessageUpdate,
   buildPhotoMessageUpdate,
   buildTextMessageUpdate,
@@ -22,6 +28,9 @@ import {
 } from './harness';
 
 vi.mock('@src/features/chatbot/video-summary', () => ({ queueVideoSummaries: vi.fn() }));
+vi.mock('@src/features/chatbot/reply-actions/saved-prompts.repository', () => ({ claimSavedPrompts: vi.fn(), ensureSavedPromptsIndexes: vi.fn(), savePrompts: vi.fn() }));
+vi.mock('@src/features/chatbot/reply-actions/next-steps', async (importOriginal) => ({ ...(await importOriginal<object>()), buildNextStepsKeyboard: vi.fn() }));
+vi.mock('@core/queue', async (importOriginal) => ({ ...(await importOriginal<object>()), enqueueJob: vi.fn() }));
 vi.mock('@services/notifier', () => ({ notify: vi.fn() }));
 vi.mock('@services/openai/utils/get-transcript-from-audio', () => ({ getTranscriptFromAudio: vi.fn() }));
 vi.mock('@src/features/chatbot/tool-images', () => ({ buildToolImages: vi.fn() }));
@@ -29,6 +38,7 @@ vi.mock('@src/features/chatbot/utils', async (importOriginal) => ({ ...(await im
 vi.mock('@core/utils', async (importOriginal) => ({ ...(await importOriginal<object>()), deleteFile: vi.fn() }));
 vi.mock('@services/telegram', async (importOriginal) => ({ ...(await importOriginal<object>()), downloadFile: vi.fn() }));
 
+const SAVED_ID = 'a'.repeat(24);
 const NON_OWNER_USER_ID = DEFAULT_USER_ID + 1;
 
 describe('ChatbotController E2E', () => {
@@ -42,6 +52,10 @@ describe('ChatbotController E2E', () => {
     testBot = createTestBot(BOT_CONFIG);
     processMessage = vi.fn().mockResolvedValue({ message: 'stub reply', toolResults: [] });
     vi.mocked(buildToolImages).mockResolvedValue([]);
+    vi.mocked(queueVideoSummaries).mockReset();
+    vi.mocked(buildNextStepsKeyboard).mockResolvedValue(null);
+    vi.mocked(savePrompts).mockResolvedValue(SAVED_ID);
+    vi.mocked(claimSavedPrompts).mockResolvedValue(null);
     vi.mocked(downloadFile).mockResolvedValue('/tmp/downloaded-file');
     vi.mocked(fileToDataUrl).mockResolvedValue('data:image/jpeg;base64,abc');
     vi.mocked(getTranscriptFromAudio).mockResolvedValue('transcribed text');
@@ -206,6 +220,120 @@ describe('ChatbotController E2E', () => {
 
     expect(deleteFile).toHaveBeenCalledWith('/tmp/downloaded-file');
     expect(processMessage).not.toHaveBeenCalled();
-    expect(testBot.transport.textsSent()).toContain('Something went wrong. Please try again.');
+    expect(testBot.transport.textsSent()).toEqual([expect.stringContaining('לא הצלחתי לקרוא את הקובץ')]);
+  });
+
+  const buttons = (payload: { readonly reply_markup?: InlineKeyboard } | undefined): (string | undefined)[] =>
+    payload?.reply_markup?.inline_keyboard.flat().map((button) => ('callback_data' in button ? button.callback_data : undefined)) ?? [];
+  const lastPayload = (method: string) => testBot.transport.callsByMethod(method).at(-1)?.payload;
+  // Stands in for the agent: runs one tool in the turn's callbacks.
+  const useTool = (name: string, args: object, error?: Error) => async (_prompt: string, _chatId: number, options: ProcessMessageOptions) => {
+    for (const callback of options.callbacks ?? []) {
+      callback.handleToolStart?.({} as Serialized, JSON.stringify(args), 'r1', undefined, undefined, undefined, name);
+      if (error) callback.handleToolError?.(error, 'r1');
+      else callback.handleToolEnd?.('ok', 'r1');
+    }
+  };
+
+  describe('next steps', () => {
+    it('adds the suggested buttons to the reply after sending it', async () => {
+      const keyboard = new InlineKeyboard().text('More', 'next:x:0');
+      vi.mocked(buildNextStepsKeyboard).mockResolvedValue(keyboard);
+
+      await simulateUpdate(testBot, buildTextMessageUpdate({ text: 'when do Maccabi play?' }));
+
+      await vi.waitFor(() => expect(lastPayload('editMessageReplyMarkup')?.reply_markup).toEqual(keyboard));
+      expect(buildNextStepsKeyboard).toHaveBeenCalledWith({ chatId: expect.any(Number), prompt: 'when do Maccabi play?', reply: 'stub reply' });
+    });
+
+    it('runs the tapped label as a normal message', async () => {
+      vi.mocked(claimSavedPrompts).mockResolvedValue(['⏰ Remind me', '📊 League table']);
+
+      await simulateUpdate(testBot, buildCallbackQueryUpdate({ data: `next:${SAVED_ID}:1` }));
+
+      expect(testBot.transport.textsSent()).toContain('📊 League table');
+      expect(processMessage).toHaveBeenCalledExactlyOnceWith('📊 League table', expect.any(Number), expect.objectContaining({ source: 'chatbot-chat' }));
+    });
+
+    it.each([
+      { name: 'an expired button', userId: DEFAULT_USER_ID },
+      { name: 'someone else', userId: NON_OWNER_USER_ID },
+    ])('does nothing for $name', async ({ userId }) => {
+      await simulateUpdate(testBot, buildCallbackQueryUpdate({ data: `next:${SAVED_ID}:0`, userId }));
+      expect(processMessage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('receipts', () => {
+    const toolResults = [{ toolName: 'smart_reminders', data: { success: true, reminderId: 'r1', reminder: { message: 'Call the garage', dueDate: '2030-05-12T07:00:00.000Z' } } }];
+
+    it('replaces a bare confirmation with the receipt', async () => {
+      processMessage.mockResolvedValue({ message: '✅', toolResults });
+
+      await simulateUpdate(testBot, buildTextMessageUpdate({ text: 'remind me to call the garage' }));
+
+      expect(testBot.transport.callsByMethod('sendRichMessage')).toHaveLength(0);
+      expect(lastPayload('sendMessage')?.text).toContain('⏰ Call the garage');
+      expect(buttons(lastPayload('sendMessage'))).toEqual(['receipt:undo:reminder:r1', 'receipt:later:reminder:r1', 'receipt:edit:reminder:r1']);
+      expect(buildNextStepsKeyboard).not.toHaveBeenCalled();
+    });
+
+    it('keeps a reply that says more than the receipt', async () => {
+      processMessage.mockResolvedValue({ message: 'This overlaps with your dentist.', toolResults });
+      await simulateUpdate(testBot, buildTextMessageUpdate({ text: 'remind me to call the garage' }));
+      expect(testBot.transport.callsByMethod('sendRichMessage')).toHaveLength(1);
+    });
+  });
+
+  describe('failures', () => {
+    const failed = { message: 'Sorry', toolResults: [], failure: 'timeout' };
+    const RETRY_BUTTONS = [`retry:now:${SAVED_ID}`, `retry:later:${SAVED_ID}`];
+
+    it('says what broke and offers a retry', async () => {
+      processMessage.mockResolvedValue(failed);
+
+      await simulateUpdate(testBot, buildTextMessageUpdate({ text: 'plan my trip' }));
+
+      expect(lastPayload('sendMessage')?.text).toContain('יותר מדי זמן');
+      expect(buttons(lastPayload('sendMessage'))).toEqual(RETRY_BUTTONS);
+      expect(savePrompts).toHaveBeenCalledWith(expect.any(Number), ['plan my trip']);
+    });
+
+    it('offers no retry when something may have been changed', async () => {
+      processMessage.mockImplementation(async (...args: [string, number, ProcessMessageOptions]) => {
+        await useTool('smart_reminders', { action: 'create' })(...args);
+        return failed;
+      });
+
+      await simulateUpdate(testBot, buildTextMessageUpdate({ text: 'remind me' }));
+
+      expect(lastPayload('sendMessage')?.text).toContain('ייתכן שחלק מהפעולות כבר בוצעו');
+      expect(savePrompts).not.toHaveBeenCalled();
+    });
+
+    it('offers a retry on the reply when a service was down', async () => {
+      processMessage.mockImplementation(async (...args: [string, number, ProcessMessageOptions]) => {
+        await useTool('israel_rail', {}, Object.assign(new Error('down'), { status: 503 }))(...args);
+        return { message: 'The railway site is not answering.', toolResults: [] };
+      });
+
+      await simulateUpdate(testBot, buildTextMessageUpdate({ text: 'trains to Haifa?' }));
+
+      expect(buttons(lastPayload('sendRichMessage'))).toEqual(RETRY_BUTTONS);
+      expect(buildNextStepsKeyboard).not.toHaveBeenCalled();
+    });
+
+    it('runs the saved message again right away', async () => {
+      vi.mocked(claimSavedPrompts).mockResolvedValue(['plan my trip']);
+      await simulateUpdate(testBot, buildCallbackQueryUpdate({ data: RETRY_BUTTONS[0] }));
+      expect(processMessage).toHaveBeenCalledExactlyOnceWith('plan my trip', expect.any(Number), expect.anything());
+    });
+
+    it('queues the saved message for later', async () => {
+      vi.mocked(claimSavedPrompts).mockResolvedValue(['plan my trip']);
+      await simulateUpdate(testBot, buildCallbackQueryUpdate({ data: RETRY_BUTTONS[1] }));
+      expect(processMessage).not.toHaveBeenCalled();
+      expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'chat-retry' }), expect.objectContaining({ prompt: 'plan my trip' }), { runAt: expect.any(Date) });
+    });
   });
 });
