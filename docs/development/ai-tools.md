@@ -104,17 +104,17 @@ describe('weatherTool', () => {
 
 ## Available Tools
 
-35 tools are registered in `src/features/chatbot/agent/agent.ts` (`whatsapp` only when `WHATSAPP_DIGEST_ENABLED=true`), grouped by domain:
+38 tools are registered in `src/features/chatbot/agent/agent.ts` (`whatsapp` only when `WHATSAPP_DIGEST_ENABLED=true`), grouped by domain:
 
-- **Personal / productivity**: calendar (can invite guests by email via `attendees`), gmail, reminders, contacts, meetups, recipes, exercise, exercise-analytics, memory, whatsapp
-- **Media / social**: spotify, spotify-podcast, social (Twitter/X, TikTok, YouTube and public Telegram channels in one tool)
+- **Personal / productivity**: calendar (can invite guests via `attendees`, by email or saved contact name), gmail, reminders, contacts, meetups, recipes, exercise, exercise-analytics, memory, whatsapp
+- **Media / social**: spotify, spotify-podcast, social (Twitter/X, TikTok, YouTube and public Telegram channels in one tool), video-summary (YouTube and TikTok, runs in the background)
 - **Information / web**: weather, earthquake, web-search, browse-url, places
 - **Travel**: hotel-watcher, israel-rail, light-rail
-- **Sports / games**: competitions-list, competition-matches, competition-table, match-summary, top-matches-for-prediction, match-prediction, makavdia, wolt, worldly, game-releases, game-price-watcher, game-scores
+- **Sports / games**: competitions-list, competition-matches, competition-table, competition-top-players, football-follows, match-summary, top-matches-for-prediction, match-prediction, makavdia, wolt, worldly, game-releases, game-price-watcher, game-scores
 - **Markets**: polymarket
 - **Dev tooling**: github
 
-Some tools are exported from `src/shared/ai/tools/` but not registered in the chatbot (rain-radar, rail-trip, and the google-maps-place / google-place-details tools in `maps/`). The [Rail bot](/bots/rail) registers its own set (`israel_rail`, `light_rail`, `rail_trip`, `web_search`), and the [MCP server](/bots/mcp) exposes `calendar` and `smart_reminders`.
+Some tools are exported from `src/shared/ai/tools/` but not registered in the chatbot (rain-radar, rail-trip, and the google-maps-place / google-place-details tools in `maps/`). The [Rail bot](/bots/rail) registers its own set (`israel_rail`, `light_rail`, `rail_trip`, `web_search`), and the [MCP server](/bots/mcp) exposes the calendar, reminders, memory and exercise tools plus two of its own.
 
 ## GitHub Tool
 
@@ -148,7 +148,7 @@ GITHUB_APP_INSTALLATION_ID=456789
 
 ### Actions
 
-The GitHub tool supports 14 actions:
+The GitHub tool supports 17 actions:
 
 - `create_issue` - Create a new issue with title, body, labels, assignees
 - `get_issue` - Get details of a specific issue
@@ -164,6 +164,9 @@ The GitHub tool supports 14 actions:
 - `get_pr_reviews` - Get reviews for a pull request
 - `merge_pr` - Merge a pull request (squash by default; `merge` / `rebase` via `mergeMethod`)
 - `deploy` - Dispatch the Heroku deploy GitHub Actions workflow
+- `list_workflow_runs` - List GitHub Actions runs (filter by workflow, branch, status)
+- `get_workflow_run` - Get a run with its failed jobs, steps and annotations
+- `get_job_log` - Get the error lines and tail of a job log
 
 ### Service Architecture
 
@@ -190,6 +193,10 @@ src/services/github/
     ├── get-pr-reviews.ts
     ├── list-pr-files.ts
     ├── merge-pull-request.ts
+    ├── list-workflow-runs.ts
+    ├── get-workflow-run.ts
+    ├── get-job-log.ts
+    ├── extract-log-excerpt.ts
     ├── trigger-workflow.ts   # workflow_dispatch (deploy)
     └── index.ts              # Barrel exports
 ```

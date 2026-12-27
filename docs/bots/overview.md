@@ -66,9 +66,9 @@ Static React showcase at `/zika/*` with three redesign options (bold, catalog, f
 - **Database**: none
 - **[Learn more →](/bots/zika)**
 
-### **MCP Server** - Calendar and Reminders over MCP
-A remote [Model Context Protocol](https://modelcontextprotocol.io) endpoint at `POST /mcp` that exposes the chatbot's `calendar` and `smart_reminders` tools to MCP clients. Enabled only when `MCP_API_KEY` is set.
-- **Database**: `Chatbot` (reminders)
+### **MCP Server** - Personal Tools over MCP
+A remote [Model Context Protocol](https://modelcontextprotocol.io) endpoint at `POST /mcp` that exposes the chatbot's calendar, reminders, memory and exercise tools, plus birthdays and AI usage, to MCP clients. Enabled only when `MCP_API_KEY` is set.
+- **Database**: `Chatbot`
 - **[Learn more →](/bots/mcp)**
 
 ## Running Bots
@@ -126,8 +126,9 @@ MONGO_DB_URL=mongodb://...
 ```
 
 Current bot databases:
-- `Chatbot` - Chatbot LangGraph checkpoints, token/cost usage records, and the shared domains its tools use (reminders, calendar events, trainer, cooker, followers, …)
+- `Chatbot` - Chatbot LangGraph checkpoints, token/cost usage records, and the shared domains its tools use (reminders, trainer, cooker, followers, …)
 - `Coach` - Coach users and subscriptions
+- `Jobs` - Background job queue, used by the chatbot
 - `Learner` - Learner progress, practice attempts and practice stats
 - `Rail` - Rail bot users (language, onboarding) and bot profile state
 - `Savings` - Shared portfolio settings and holdings
@@ -174,7 +175,7 @@ Select a bot to explore:
 - **[Savings](/bots/savings)** - Shared portfolio rebalancer
 - **[Earth](/bots/earth)** - Find-the-country globe quiz
 - **[Stickers](/bots/stickers)** - WhatsApp sticker vault
-- **[MCP Server](/bots/mcp)** - Calendar and reminders over MCP
+- **[MCP Server](/bots/mcp)** - Calendar, reminders, memory and exercise over MCP
 
 Or explore:
 - **[Architecture](/architecture/overview)** - System design

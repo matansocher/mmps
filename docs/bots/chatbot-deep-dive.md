@@ -6,7 +6,7 @@ This page goes deeper than the [Chatbot overview](/bots/chatbot) — it explains
 
 ## 1. What it is (30-second version)
 
-The **chatbot** is one of seven Telegram bots in the `mmps` monorepo. It's a **conversational AI assistant** that users message on Telegram. Under the hood it's a **ReAct agent** (Reason + Act) that can call **35 tools** — weather, Gmail, Google Calendar, reminders, sports predictions, Spotify, GitHub automation, Polymarket, and more.
+The **chatbot** is one of seven Telegram bots in the `mmps` monorepo. It's a **conversational AI assistant** that users message on Telegram. Under the hood it's a **ReAct agent** (Reason + Act) that can call **38 tools** — weather, Gmail, Google Calendar, reminders, sports predictions, Spotify, GitHub automation, Polymarket, and more.
 
 Key engineering properties:
 
@@ -35,7 +35,7 @@ Key engineering properties:
 | **System prompt** | Instructions that define the agent's role/behavior, prepended to every call. Here a short prompt with general behavior only; tool-specific rules live in each tool's description. |
 | **Structured output** | Forcing the LLM to return schema-valid JSON. Here the agent's own final step does it via a per-call `responseFormat` (a `final_reply` tool call). |
 | **Callback handler** | Hooks into the LangChain run lifecycle (LLM start/end, tool start/end/error) for logging, metering, streaming. |
-| **Middleware** | Logic injected into the agent graph. The chatbot runs nine: summarization, memory context, call limits, guardrails, tool retries and more (see section 4). |
+| **Middleware** | Logic injected into the agent graph. The chatbot runs ten: summarization, memory context, call limits, guardrails, tool retries and more (see section 4). |
 | **Recursion limit** | Cap on agent loop iterations (default 100) to prevent infinite tool-calling loops. |
 | **Temperature** | Sampling randomness. Low (0.2) → focused, repeatable; high → creative, varied. |
 
@@ -45,14 +45,18 @@ The feature lives in `src/features/chatbot/` and follows the repo's **Controller
 
 | File | Responsibility |
 |------|----------------|
-| `chatbot.init.ts` | Manual DI wiring. Opens Mongo connections, builds the checkpointer, creates service/controller/scheduler, registers routes + SPA, boots the bot. |
-| `chatbot.controller.ts` | grammY handlers: `/start`, text, photo, document, audio/voice, inline-button callbacks and Telegram Business messages. Answers only the owner. Wraps calls in `MessageLoader` (reaction + typing + loader) and shows the running tool through `ToolStatusReporter`. |
+| `chatbot.init.ts` | Manual DI wiring. Opens Mongo connections, builds the checkpointer, creates service/controller/scheduler, boots the bot and starts the job worker. |
+| `chatbot.controller.ts` | grammY handlers: `/start`, text, photo, document, audio/voice, inline-button callbacks, message reactions and Telegram Business messages. Answers only the owner. Wraps calls in `MessageLoader` (reaction + typing + loader) and shows a tool checklist through `ToolStatusReporter`. |
 | `chatbot.service.ts` | The brain. Builds the model, the middleware stack, and the agent service. `processMessage()` runs a turn; `recordProactiveMessage()` adds a scheduled message to the thread without running the agent. |
-| `agent/agent.ts` | The **AgentDescriptor**: name, general-behavior system prompt, and the array of 35 tools (`whatsapp` only when `WHATSAPP_DIGEST_ENABLED=true`). |
+| `agent/agent.ts` | The **AgentDescriptor**: name, general-behavior system prompt, and the array of 38 tools (`whatsapp` only when `WHATSAPP_DIGEST_ENABLED=true`). |
 | `agent/factory.ts` | `createAgentService()` — calls LangChain `createAgent()` and wraps the compiled graph. |
 | `agent/service.ts` | `AiService` — thin wrapper over the compiled graph: `invoke`/`stream`/`getState`, builds `RunnableConfig` (thread_id, callbacks, recursion limit). |
 | `agent/checkpointer.ts` | `createChatbotCheckpointer()` — Mongo-backed persistence (`PruningMongoDBSaver`), db `Chatbot`, 30-day TTL, keeps only the 2 newest checkpoints per thread. |
 | `agent/memory-context.ts`, `pii-guard.ts`, `untrusted-content.ts`, `tool-retry.ts`, `dangling-tool-calls.ts`, `safe-summarization.ts`, `structured-response.ts` | One custom middleware each. |
+| `agent/confirm-action.ts`, `agent/thread-gate.ts` | Approval check for sending email and deploying; keeps scheduled messages from overlapping an agent turn on the same thread. |
+| `reply-actions/`, `receipts/`, `reaction-controls/` | Next-step and retry buttons, receipts for created reminders and events, and reactions that work as requests. |
+| `jobs/` | Handlers for the [job queue](/architecture/patterns#background-jobs-queue): due reminders, video summaries, delayed retries, exercise snoozes, WhatsApp transcription replies. |
+| `email-cleanup/`, `email-digest/`, `secretary/`, `whatsapp/` | Email proposals and digest, Telegram Business chats, personal WhatsApp. |
 | `chatbot-scheduler.service.ts` | 25+ cron jobs (node-cron) for proactive messages. |
 | `schedulers/*.ts` | Individual scheduled tasks (daily summary, football, reminders, usage report…). |
 | `chatbot.config.ts` | Bot config, summarization thresholds, usage kill-switch, summary prompt. |
@@ -79,7 +83,7 @@ The whole "brain" is created by one LangChain call in `factory.ts`:
 ```ts
 const agent = createAgent({
   model,                    // ChatOpenAI (gpt-6-luna)
-  tools,                    // 35 Zod-schema tools
+  tools,                    // 38 Zod-schema tools
   systemPrompt: descriptor.prompt,
   checkpointer,             // MongoDBSaver — durable state
   middleware,               // see the stack below
@@ -104,6 +108,7 @@ The graph's shared state is `MessageState = { messages: BaseMessage[] }` — an 
 | `modelCallLimitMiddleware` | Max 8 model calls per turn (`CHATBOT_MODEL_CALL_LIMIT`), then a graceful exit. |
 | `toolCallLimitMiddleware` | Max 12 tool calls per turn (`CHATBOT_TOOL_CALL_LIMIT`); the model can still answer. |
 | `createPiiGuardMiddleware` | Redacts credit cards in user input and credentials in tool results. |
+| `createConfirmActionMiddleware` | Holds back an email until the recipient was shown to the user, and a deploy until the user mentioned one. |
 | `createUntrustedContentMiddleware` | Wraps third-party tool output and blocks side effects after reading it. |
 | `createToolRetryMiddleware` | Retries read-only tools on transient errors (section 7). |
 | `createDanglingToolCallsMiddleware` | Patches tool calls that never got a result (e.g. a restart mid-turn), which OpenAI would otherwise reject on every later turn. |
@@ -128,7 +133,7 @@ export type AgentDescriptor = {
 };
 
 export function agent(): AgentDescriptor {
-  return { name: 'CHATBOT', description: '…', prompt: AGENT_PROMPT, tools: [weatherTool, gmailTool, /* …35 */] };
+  return { name: 'CHATBOT', description: '…', prompt: AGENT_PROMPT, tools: [weatherTool, gmailTool, /* …38 */] };
 }
 ```
 
@@ -164,7 +169,7 @@ Conventions worth calling out:
 - **Retries** — tools that do throw go through `createToolRetryMiddleware()` (`agent/tool-retry.ts`). Read-only calls listed in `READ_ONLY_TOOL_ACTIONS` (tool name → `true` or a list of read-only `action` values, e.g. `gmail: ['list']`) are retried up to twice with exponential backoff (500ms, 1s, capped at 4s) on transient errors: timeouts, dropped connections (`ECONNRESET`, `ETIMEDOUT`, undici socket errors, `fetch failed` with such a cause), HTTP 408/425/429 and 5xx except 501. Calls with side effects and unlisted tools never are, so they can't run twice. Every exception becomes an error `ToolMessage`: non-transient errors keep LangChain's default text (`Error: …\n Please fix your mistakes.`); transient ones tell the model "temporarily unavailable, don't call it again this turn" (read-only) or "unknown whether it went through, don't repeat it" (side effects). That conversion matters: once a middleware wraps tool calls, LangChain re-raises tool exceptions and the whole turn would fail. Tools that catch their own errors and return `{ success: false }` are invisible to the middleware.
 - **Zod = validation + schema** — the same schema both validates args and is converted to the JSON schema sent to the model for function calling.
 
-Tools live in `src/shared/ai/tools/{name}/`, are re-exported from a barrel, and registered in `agent.ts`. The 35 registered tools group into: personal/productivity (calendar, gmail, reminders, contacts, meetups, recipes, exercise, exercise-analytics, memory, whatsapp), media/social (spotify, spotify-podcast, social), information/web (weather, earthquake, web-search, browse-url, places), travel (hotel-watcher, israel-rail, light-rail), sports/games (competitions, match summary/prediction, makavdia, wolt, worldly, game-releases, game-price-watcher, game-scores), markets (polymarket), dev (github).
+Tools live in `src/shared/ai/tools/{name}/`, are re-exported from a barrel, and registered in `agent.ts`. The 38 registered tools group into: personal/productivity (calendar, gmail, reminders, contacts, meetups, recipes, exercise, exercise-analytics, memory, whatsapp), media/social (spotify, spotify-podcast, social, video-summary), information/web (weather, earthquake, web-search, browse-url, places), travel (hotel-watcher, israel-rail, light-rail), sports/games (competitions, top players, football-follows, match summary/prediction, makavdia, wolt, worldly, game-releases, game-price-watcher, game-scores), markets (polymarket), dev (github).
 
 ## 8. Memory — the MongoDB checkpointer
 
@@ -210,6 +215,7 @@ Separate from the thread: short standalone facts about the user, in db `Chatbot`
 - **Redaction** (`pii-guard.ts`) — credit card numbers in the user's message and credentials (API keys, tokens, private keys) in tool results are replaced before the model sees them. Emails and phone numbers are kept, because Gmail and contacts need them.
 - **Spotlighting** (`untrusted-content.ts`) — output from `web_search`, `browse_url`, `social`, and the read actions of `gmail`, `calendar`, `whatsapp` and `github` listed in `UNTRUSTED_TOOL_ACTIONS` is wrapped in `<untrusted_content>`. The system prompt tells the model to treat it as data only.
 - **Taint rule** (`untrusted-content.ts`) — once a turn has read untrusted content, any call not listed in `READ_ONLY_TOOL_ACTIONS` is blocked until the user confirms in a new message. Two everyday lookups are exempt (`ALLOWED_AFTER_SOURCE`): after reading the calendar, `calendar` and `smart_reminders` stay usable; after looking up WhatsApp names (`find_contact`, `recent_chats`), `calendar`, `smart_reminders` and `whatsapp` do. Inviting calendar guests is never exempt, because it emails other people.
+- **Explicit approval** (`confirm-action.ts`) — `gmail` `send` is blocked unless the recipient address appeared in the bot's previous reply, and `github` `deploy` unless the user's message or that reply mentions deploying. The model is told to ask instead.
 - **Known addresses only** (`known-url.ts`) — once untrusted content is anywhere in the conversation, `browse_url` only opens an address the user, a scheduled message or a tool result gave the model (not one the model passed into a tool itself). A composed address could otherwise carry private data to its host.
 - **No remote media** (`utils.ts`, `replaceRemoteMedia`) — images and other media in a reply become plain links before sending, because Telegram would load them (and leak data in their URL) as soon as the message is sent.
 - **SSRF guard** (`@core/utils` `fetchPublicUrl`) — `browse_url` and the TikTok video download resolve each host and refuse private, loopback and link-local addresses, re-checking every redirect hop.
@@ -281,10 +287,10 @@ handler sums tokens per model across the whole ReAct loop (incl. summarization L
 
 - **Pricing** — `model-pricing.ts` holds USD-per-1M-token rates (`input`, `output`, `cachedInput`); `computeModelCost()` splits input into cached vs uncached and bills each at its own rate. `resolveModelPrice()` matches **dated snapshots only** (`gpt-4.1-mini-2025-04-14` → `gpt-4.1-mini`) — siblings such as `gpt-5-mini` need their own entry, because inheriting `gpt-5` rates would overstate their cost 5x. Unknown model → cost 0 + a warn (never crashes).
 - **Pricing drift check** — a monthly cron (`schedulers/model-pricing-check.ts`, 1st at 10:00) fetches OpenAI's docs markdown twin (`https://developers.openai.com/api/docs/pricing.md`), parses the "Standard pricing data" table and diffs it against `MODEL_PRICING`. It is silent when everything matches and DMs the owner only on drift or when a priced model disappears from the docs. Deterministic parse, no AI in the loop; prices stay a checked-in constant so historical cost records remain reproducible.
-- **Instrumented sources** — `chatbot`, `chatbot-secretary`, `chilli`, `rail`, `learner-practice` and `learner-tutor`. Raw `@services/openai` helpers (embeddings, image, audio, plain completions, the social digest summary) are intentionally not metered.
+- **Instrumented sources** — one per feature, prefixed with the bot (`chatbot-chat`, `chatbot-football`, `rail`, `learner-tutor`, …). LangChain runs are recorded through the callback handler; the `@services/openai` helpers (`getResponse`, web search, image, transcription) record themselves with `recordUsage`, using their own prices for audio minutes, images and web searches. Only embeddings are not metered. The drift check covers token prices only.
 - **Record fields** — `source, chatId, model, tokensIn/Out/Total, tokensCached, cost, durationMs, llmCalls, toolCalls, createdAt`.
 - **Aggregation** — `aggregateUsage()` groups by source + user + day (Asia/Jerusalem) via a Mongo aggregation pipeline.
-- **Weekly report** — a Saturday 22:30 cron (`schedulers/usage-summary.ts`) DMs the owner a 7-day cost/usage breakdown (total cost, calls, tokens, per day, per bot, and per user if more than one).
+- **Weekly report** — a Saturday 22:30 cron (`schedulers/usage-summary.ts`) DMs the owner a 12-week spend chart and a 7-day breakdown per bot and feature, compared with the average of the 3 weeks before.
 - **Kill-switch** — `CHATBOT_USAGE_TRACKING=false` disables it. Fire-and-forget writes mean metering never blocks or breaks a reply.
 
 ::: warning Nuance
@@ -315,7 +321,7 @@ No scheduler passes a schema today: `football-update` and `makavdia-update` now 
 | **Document** | Checked for type and size, then `FileSummaryService` builds a prompt for the agent: PDFs and text files as extracted text, image files as image blocks. |
 | **Voice/Audio** | Download → `getTranscriptFromAudio()` (Whisper-style transcription) → feed transcript into the agent. |
 
-Every handler wraps work in `MessageLoader` — instant reaction emoji, a "typing…" action, a delayed loader message, and auto-cleanup — so the user gets feedback during slow tool/LLM calls. `ToolStatusReporter`, a per-turn callback, shows which tool is running. Replying to an earlier message prepends its text as `[Replying to: "..."]`. Images built from tool results (`tool-images/`) are sent first, then the text goes back via `sendRichMessage` (markdown-safe with fallbacks).
+Every handler wraps work in `MessageLoader` — instant reaction emoji, a "typing…" action, a delayed loader message, and auto-cleanup — so the user gets feedback during slow tool/LLM calls. `ToolStatusReporter`, a per-turn callback, keeps one checklist message with each tool's state and outcome, and removes it before the reply. Replying to an earlier message prepends its text as `[Replying to: "..."]`. Images built from tool results (`tool-images/`) are sent first, then the text goes back via `sendRichMessage` (markdown-safe with fallbacks).
 
 ## 15. Proactive schedulers (cron)
 
@@ -323,16 +329,19 @@ Every handler wraps work in `MessageLoader` — instant reaction emoji, a "typin
 
 | Job | Schedule | What |
 |-----|----------|------|
-| Nightly summary | 23:00 | Tomorrow's weather, calendar, birthdays and unfinished reminders, built without AI. |
-| Football | 12:59 / 23:59 | Match-card image with a short AI caption. |
-| Reminders / events | every 15m | Fires due reminders & upcoming-event alerts. |
+| Nightly summary | 23:00 | A short AI-written front page (skipped if it fails), then tomorrow's weather, calendar, birthdays and unfinished reminders, built without AI. |
+| Football | 12:59 / 23:59 | Match-card image with a short AI caption, for the followed leagues and teams. Results can be covered by a spoiler. |
+| Reminders / events | every 15m | Upcoming-event alerts, and a safety net for due reminders. Reminders are normally sent on time by a queued job. |
 | Earthquake monitor | every 15m | USGS day-summary feed with a 17-minute lookback and event-ID deduplication. |
 | Rain radar alert | :10 / :40, 07–22 | Checks the IMS hourly forecast for Kfar Saba. If the rain chance in the next 3 hours is above 30%, DMs an animated IMS radar loop of the last hour (`@services/rain-radar`, drawn on IMS's own Hebrew map tiles with the radar bounds taken from ims.gov.il), with the hourly chances in the caption. 3-hour cooldown between alerts. |
 | Polymarket | Mon 16:05 | Weekly price updates for subscribed markets. |
 | Social digest | 22:45 | Per chat: a text digest of new posts (Twitter/Telegram summarized, YouTube/TikTok listed), then (optionally) up to 5 of the newest new **TikTok videos** attached as playable Telegram videos. A per-chat/per-date `DigestDelivery` record fixes the selection and snapshots each video (idempotent across restarts, atomic claim so concurrent runs can't double-send); download is SSRF-guarded + byte-capped, with a link-only fallback so the source link is always delivered. Disabled by default; enable with `CHATBOT_VIDEO_DIGEST=true`. Tweets with photos (up to 5 newest) follow as Telegram albums sent by url, same record/claim lifecycle with a link-only fallback. Kill switch: `CHATBOT_IMAGE_DIGEST=false`. |
 | WhatsApp digest | 00/09/12/15/18/21:00 | Only with `WHATSAPP_DIGEST_ENABLED=true`. Summarizes the chats since the last digest; plus event-reminder suggestions at 08:00 and follow-up suggestions at 20:00. See [WhatsApp](/bots/chatbot#whatsapp-personal-number). |
-| Usage report | Sat 22:30 | Weekly cost/token breakdown DM. |
-| Email cleanup | 12:00 / 20:00 | Asia/Jerusalem. Checks up to 50 unread inbox emails from the last 24h via `@services/openai`'s `getResponse`, explicitly using `CHAT_MODEL` (`gpt-6-luna`), batches of 20, and `store: false`. Sends only ID + sender + subject + snippet as untrusted data, not instructions. Structured `results[]` must contain every input ID exactly once and valid `spam` / `advertisement` / `keep` classifications with numeric confidence in [0, 1]; the whole batch is validated before trashing. Only spam/ads with confidence > 0.75 are trashed; keep is never trashed. Scores are model-assessed confidence, not calibrated probabilities. Failed batches stay untouched while later batches continue; trash concurrency is 5. Reports list successful trash actions and their confidence only; an owner warning is sent only if every classification batch failed. Uses the existing `OPENAI_API_KEY`. |
+| Usage report | Sat 22:30 | 12-week spend chart and weekly cost per bot and feature. |
+| Email cleanup | 12:00 / 20:00 | Up to 50 unread inbox emails from the last 3 days that weren't checked yet, via `getResponse` with `CHAT_MODEL`, batches of 20, `store: false`. Sends only ID, sender, subject and snippet as untrusted data. The structured result must contain every input ID exactly once, otherwise the batch is skipped and retried on the next run. `spam` / `advertisement` above 0.75 confidence is **proposed**, not deleted: the owner taps delete or keep (`EmailCleanupProposals`), and only then is it trashed, 5 at a time. Emails that pass are recorded in `EmailSpamChecks`. The owner is warned only if every batch failed. |
+| Email digest | after each cleanup | Up to 30 unscanned emails from the last 3 days (no promotions or social), batches of 10, first 2,000 characters of each body. Unread emails wait until the spam filter has passed them. Login codes and password resets are dropped by subject before the model sees them, and the model flags the rest. Suggests events (skipping ones already on the calendar), reminders and owed replies, with buttons. |
+| Birthdays | 18:00 | Today's all-day calendar events with "birthday" in the title, sent with confetti. |
+| Secretary digest | 23:30 | Per-chat summary of the day's Telegram Business messages, with one-tap actions. See [Telegram Business](/bots/chatbot#telegram-business-secretary). |
 
 Earthquake requests within the last 24 hours use USGS's real-time `all_day.geojson` feed, filtering by time and magnitude and applying the requested ordering and limit locally. Older ranges still use the FDSN query API. [USGS recommends summary feeds](https://earthquake.usgs.gov/fdsnws/event/1/) for automated applications because they offer better performance and availability than custom queries. Feeds refresh every minute, so the newest events may not appear immediately. The monitor overlaps polls by two minutes to catch delayed publication, without re-alerting already-seen event IDs.
 
@@ -351,17 +360,16 @@ The chatbot follows accounts on 4 platforms and DMs one daily digest instead of 
 - **Digest.** `schedulers/social-media-digest.ts`, cron `45 22 * * *`. Pending posts are grouped per chat and per followed account. Telegram and Twitter get an AI key-points summary (`getResponse` with `CHAT_MODEL`; `targetKeyPointsCount` gives about 1 bullet per 10 posts, min 2, max 10), written in the posts' own language, with a raw listing as fallback if the AI call fails. YouTube and TikTok are listed one line per post with a link. One combined Markdown message is sent, then exactly the rows it sent are deleted: posts collected after 22:45 roll into the next day, an empty day sends nothing, and a send failure keeps everything for tomorrow. TikTok video attachments and tweet image albums follow the text (see the table above).
 - **Subscriptions.** `shared/social-follower/` holds the `Subscription` and `PendingPost` collections and their repository functions (`SocialPlatform = 'tiktok' | 'twitter' | 'youtube' | 'telegram'`). They are managed through the single `social` tool (`platform` = `twitter` / `tiktok` / `youtube` / `telegram`) via its subscribe / unsubscribe / list actions, keyed to `MY_USER_ID`.
 - **Data sources.** Telegram → `@services/telegram-scraper` (t.me/s web preview, no auth). Twitter → `@services/twitter-scraper` (anonymous GraphQL, then an optional logged-in session via `X_AUTH_TOKEN` / `X_CT0` cookies, then a Nitter fallback; no key). YouTube → RSS for collecting, Supadata-backed `@services/youtube` for tool actions. TikTok → RapidAPI `@services/tiktok` (metered free tier, mind the quota).
-- The digest summary goes through the raw `@services/openai` helper, so it is not usage-metered.
 
 ## 16. Boot lifecycle (manual DI)
 
-No framework/IoC container — `initChatbot(app)` wires everything by hand:
+No framework/IoC container — `initChatbot()` wires everything by hand:
 
 1. Open all needed Mongo connections in parallel (`Promise.all`) and ensure the indexes.
 2. Build the **checkpointer** (await it here, before the bot starts — race-condition fix).
 3. `provideTelegramBot()` (memoized grammY bot; starts polling).
 4. Construct `ChatbotService(checkpointer, sendGuardrailAlert)` → `ChatbotController` → `ChatbotSchedulerService`.
-5. `controller.init()` registers handlers; `scheduler.init()` registers cron; register HTTP/API routes; init Octokit.
+5. `controller.init()` registers handlers; `scheduler.init()` registers cron; the job worker starts; init Octokit.
 6. Start the WhatsApp collector if `WHATSAPP_DIGEST_ENABLED=true`.
 
 Only boots in prod, or locally when `LOCAL_ACTIVE_BOT_ID=CHATBOT`.
@@ -370,7 +378,7 @@ Only boots in prod, or locally when `LOCAL_ACTIVE_BOT_ID=CHATBOT`.
 
 | Decision | Why / tradeoff |
 |----------|----------------|
-| Single agent, 35 tools | Simpler than a multi-agent orchestrator (the type system supports an `OrchestratorDescriptor`, but the chatbot uses one flat agent). Risk: a long tool list can confuse routing, and the tool schemas cost roughly 17k tokens on every model call. Mitigated by per-tool rules in each tool's description, prompt caching, and the routing eval (`npm run eval:chatbot`). |
+| Single agent, 38 tools | Simpler than a multi-agent orchestrator (the type system supports an `OrchestratorDescriptor`, but the chatbot uses one flat agent). Risk: a long tool list can confuse routing, and the tool schemas cost roughly 17k tokens on every model call. Mitigated by per-tool rules in each tool's description, prompt caching, and the routing eval (`npm run eval:chatbot`). |
 | Summarize vs. truncate | Summarizing preserves long-term facts at the cost of an extra LLM call. Chosen because it's a *personal* assistant where remembering user facts matters. |
 | Mongo checkpointer + 30-day TTL + pruning | Durable across deploys; TTL bounds storage & respects privacy; pruning keeps 2 snapshots per thread. Tradeoff: memory of very old conversations is intentionally lost, and checkpoint history (time travel/replay) isn't kept. |
 | Fire-and-forget usage writes | Observability must never slow or break a user reply; accept rare lost records. |
@@ -409,7 +417,7 @@ Many tools catch their own errors and return `{ success:false, error }` as a str
 
 ## 19. The 60-second whiteboard pitch
 
-> It's a Telegram AI assistant built as a **LangGraph ReAct agent**. A user message enters through a grammY controller, gets enriched with user-id and local time, and is passed to a single agent wired with **35 Zod-schema tools**. The agent runs a reason→act loop: the LLM decides whether to call tools, the tool node executes them, results re-enter the loop until it answers.
+> It's a Telegram AI assistant built as a **LangGraph ReAct agent**. A user message enters through a grammY controller, gets enriched with user-id and local time, and is passed to a single agent wired with **38 Zod-schema tools**. The agent runs a reason→act loop: the LLM decides whether to call tools, the tool node executes them, results re-enter the loop until it answers.
 >
 > State lives in a **MongoDB checkpointer** keyed per user, so memory survives restarts, with a 30-day TTL. To stay within the context window I use **summarization middleware** that compresses old turns into a running summary while keeping recent ones verbatim — durable but bounded memory. Durable facts about the user live in a separate **long-term memory** added to the system prompt. Every turn is metered by a **callback handler** that sums tokens per model and stores cost in Mongo, with a weekly report.
 >

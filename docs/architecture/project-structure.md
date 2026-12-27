@@ -36,11 +36,12 @@ src/
 │   ├── config/            # Configuration
 │   │   └── main.config.ts # Main configuration (timezone, env)
 │   ├── mongo/             # MongoDB connection helpers
-│   ├── telemetry/         # OpenTelemetry setup (preloaded in prod)
+│   ├── queue/             # MongoDB job queue
+│   ├── telemetry/         # OpenTelemetry and heap profiling (preloaded in prod)
 │   ├── utils/             # Utility functions
 │   │   ├── logger.ts      # Logger class
 │   │   └── ...
-│   └── ...                # express, openapi, queue, services
+│   └── ...                # express, openapi, services
 │
 ├── features/              # Bot implementations (7 bots + web features)
 │   ├── chatbot/           # AI-powered assistant bot
@@ -58,7 +59,7 @@ src/
 │   ├── claims/            # Claims static app
 │   ├── coach/             # Sports bot
 │   ├── learner/           # Learning bites bot + mini-app
-│   ├── mcp/               # Remote MCP server (calendar + reminders)
+│   ├── mcp/               # Remote MCP server (calendar, reminders, memory, exercise)
 │   ├── portfolio/         # Portfolio site contact form
 │   ├── rail/              # Israel Rail trip planner bot
 │   ├── savings/           # Shared MongoDB-backed portfolio SPA
@@ -169,7 +170,7 @@ services/github/
 | `light-rail` | Tel Aviv light rail Red Line timetable (GTFS), departures and nearest stations |
 | `metacritic` | Game critic/user scores via Metacritic's undocumented web backend (no key) |
 | `notifier` | Cross-bot notifier (`NOTIFIER_TELEGRAM_BOT_TOKEN`) |
-| `openai` | OpenAI API helpers (not usage-metered) |
+| `openai` | OpenAI API helpers (usage-metered, except embeddings) |
 | `playstation-store` | PlayStation Store prices |
 | `polymarket` | Prediction markets |
 | `rain-radar` | Rain radar imagery |
@@ -189,7 +190,7 @@ services/github/
 
 ## Shared Modules
 
-`src/shared/` holds business logic reused across bots: `agenda-image`, `ai/` (agents, tools, usage, utils), `calendar-events`, `coach`, `cooker`, `flight-traffic`, `friends`, `game-price-watcher`, `game-releases`, `hotel-watcher`, `image-card`, `map-service`, `meet-friends`, `memories`, `polymarket-follower`, `rail-trip`, `reminders`, `social-follower`, `sports`, `spotify-follower`, `telegram-mini-app-auth`, `trainer`, `transfer-tracker`, `whatsapp-outbox`, `wolt`, `worldly`.
+`src/shared/` holds business logic reused across bots: `agenda-image`, `ai/` (agents, tools, usage, utils), `calendar-contacts`, `coach`, `cooker`, `flight-traffic`, `friends`, `game-price-watcher`, `game-releases`, `hotel-watcher`, `image-card`, `jobs` (background job definitions), `map-service`, `meet-friends`, `memories`, `polymarket-follower`, `rail-trip`, `reminders`, `social-follower`, `sports`, `spotify-follower`, `telegram-mini-app-auth`, `trainer`, `transfer-tracker`, `whatsapp-outbox`, `wolt`, `worldly`.
 
 ## AI Tools Structure
 
@@ -202,7 +203,7 @@ shared/ai/
 │   │   └── reminder.tool.ts
 │   ├── calendar/
 │   ├── github/
-│   ├── twitter/
+│   ├── social/
 │   └── ...
 │
 ├── usage/                             # Token/cost usage tracking (repository + record helpers)
