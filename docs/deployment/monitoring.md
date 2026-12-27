@@ -17,8 +17,10 @@ Local dev (`npm run dev`) uses `tsx watch`, which does **not** run the preload, 
 | Signal | Exporter | What you get |
 |--------|----------|--------------|
 | Traces | `OTLPTraceExporter` + auto-instrumentations | Request/tool spans, latency, dependency map (Application Observability) |
-| Metrics | `OTLPMetricExporter` (60s interval) | Runtime + HTTP metrics |
+| Metrics | `OTLPMetricExporter` (60s interval) | Runtime + HTTP metrics, plus `process.memory.usage` (RSS, what Heroku compares with the dyno quota) |
 | Logs | `OTLPLogExporter` (batch) | Every `logger.log/error/warn/debug` as a log record, correlated with the active trace |
+
+Heap profiles go to Grafana Cloud Profiles through `@pyroscope/nodejs` (`src/core/telemetry/profiling.ts`), only when `PYROSCOPE_SERVER_ADDRESS` is set. CPU is not profiled.
 
 Log records are emitted by the `Logger` class (`src/core/utils/logger.ts`): in production each call also emits an OTEL log record (severity + `context` attribute) alongside the console output. Console output is unchanged.
 
@@ -41,6 +43,11 @@ OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 GRAFANA_OTLP_INSTANCE_ID=<your instance id>
 GRAFANA_OTLP_TOKEN=<your grafana cloud access token>
 OTEL_DEBUG=            # set to "true" to log OTLP export attempts/errors while troubleshooting
+
+# Heap profiling (optional)
+PYROSCOPE_SERVER_ADDRESS=<your profiles url>
+PYROSCOPE_BASIC_AUTH_USER=<your profiles user>
+PYROSCOPE_BASIC_AUTH_PASSWORD=<your grafana cloud access token>
 ```
 
 The endpoint, instance ID, and token come from your Grafana Cloud stack's **OpenTelemetry** connection page. See [Environment Variables](/deployment/environment-variables#observability-grafana-cloud).

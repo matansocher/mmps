@@ -4,7 +4,7 @@
 
 ## Overview
 
-Learner bot delivers bite-sized lessons from two study guides — **System Design** and **AI Engineering** — on Telegram, when you ask for them. Each bite is rated, and the rating schedules the next review. A companion mini-app (`apps/learner-web`) lets you browse and study the full curriculum, with progress synced to the bot.
+Learner bot delivers bite-sized lessons from two study guides — **System Design** and **AI Engineering** (focused on interview preparation) — on Telegram, when you ask for them. Each bite is rated, and the rating schedules the next review. A companion mini-app (`apps/learner-web`) lets you browse and study the full curriculum, with progress synced to the bot.
 
 ## Features
 

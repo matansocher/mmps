@@ -93,7 +93,7 @@ mmps/
 ├── apps/               # Vite mini-apps (npm workspaces)
 ├── docs/               # VitePress site (matansocher.github.io/mmps)
 ├── test/               # integration/, e2e/ and eval/ suites
-├── .github/workflows/  # ci, ai (Codex), docs-deploy, heroku-deploy, pr-notify
+├── .github/workflows/  # ci, ai (Codex), deploy (Heroku), docs-deploy, pr-notify
 └── .agents/skills/     # MMPS skills (.claude/skills is a symlink)
 ```
 
@@ -229,7 +229,7 @@ logger.log('info'); logger.warn('careful'); logger.error('boom'); logger.debug('
 ### Manual DI via init functions
 
 ```typescript
-export async function initChatbot(app: Express): Promise<void> {
+export async function initChatbot(): Promise<void> {
   await createMongoConnection('Chatbot');
   const chatbotService = new ChatbotService();
   const chatbotController = new ChatbotController(chatbotService);

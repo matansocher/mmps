@@ -69,7 +69,7 @@ features/{bot-name}/
 
 ### Available Bots
 
-1. **Chatbot** - AI assistant with 35 tools
+1. **Chatbot** - AI assistant with 38 tools
 2. **Chilli** - Cat persona bot (Hebrew)
 3. **Coach** - Sports analytics and predictions
 4. **Wolt** - Restaurant notifications
@@ -105,7 +105,7 @@ const initBot = async (config: { id: string }, init: () => Promise<void>): Promi
   }
 };
 
-await initBot(chatbotConfig, () => initChatbot(app));
+await initBot(chatbotConfig, () => initChatbot());
 ```
 
 The web features (`initStickers`, `initSavings`, `initZika`, `initClaims`, `initMcp`) boot regardless of `LOCAL_ACTIVE_BOT_ID`, each in its own try/catch.
@@ -124,10 +124,9 @@ An Express server runs alongside the bots:
 | `/zika/*` | [Zika](/bots/zika) static showcase |
 | `/claims/*` | [Claims](/bots/claims) static app |
 | `/learner/*`, `/api/learner/*` | [Learner](/bots/learner) bot mini-app and progress API |
-| `POST /api/calendar-events/sync` | Calendar events sync (shared secret), registered by `initChatbot` |
 | `POST /portfolio/contact` | Portfolio site contact form (rate-limited) |
 | `GET/POST /whatsapp-webhook` | [Stickers](/bots/stickers) WhatsApp webhook |
-| `POST /mcp` | [MCP server](/bots/mcp): calendar and reminders tools (only when `MCP_API_KEY` is set) |
+| `POST /mcp` | [MCP server](/bots/mcp): calendar, reminders, memory and exercise tools (only when `MCP_API_KEY` is set) |
 
 Bots may register their own routes too (mini-app data endpoints, webhooks). `initStickers(app)` must run **before** the global `express.json()` because the webhook needs the raw body for its HMAC signature check.
 
@@ -196,6 +195,8 @@ export class ChatbotSchedulerService {
   }
 }
 ```
+
+One-off and delayed work goes through a MongoDB [job queue](/architecture/patterns#background-jobs-queue) instead.
 
 ### 4. Configuration
 

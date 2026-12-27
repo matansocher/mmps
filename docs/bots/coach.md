@@ -27,7 +27,7 @@ A 365Scores-style mini-app (`apps/coach-web`) served at `/coach`, backed by `/ap
 - **Notifications** - On every refresh, new events (per the selected event types), confirmed lineups, kick-offs and full-times pop up as notification cards (top corner on desktop, top on mobile). They stay until the next refresh; tapping one opens the game. Titles describe what the event means for the game ("Equaliser!", "Comeback! Arsenal lead", "Chelsea down to 10", "Chelsea miss a penalty · still 1-1", braces/hat-tricks); this is computed by replaying the goals, and falls back to a plain title when the visible events don't add up to the score.
 - **Game page** - Scoreboard, info (competition, round, kick-off, TV, venue, referee), events timeline, stats, form (last 5 per team), head-to-head record and recent meetings, lineups on a pitch with ratings plus bench/missing players, and the league table. Before kick-off, form and head-to-head replace the empty timeline and stats.
 - **Team & player pages** - Team: form, upcoming/recent matches and squad. Player: details, season stats per competition and recent games.
-- **Leagues tab** - League list showing today's and live game counts and how many of your favorite teams play in each league (from the league's current table, cached for 6 hours). Per-league page with today's games, the table (or groups), a Matchdays tab and the knockout bracket when there is one. The Matchdays tab switches between the last fully played round (results), the round in progress (if one is partly played) and the next round (fixtures), grouped by date, with favorite teams starred. It is built from 365's competition results and fixtures and appears only for competitions that have numbered rounds. While games are in play the table is live: it includes those games, shows ▲/▼ for position changes and a live score chip per team, and refreshes every 30 seconds.
+- **Leagues tab** - League list showing today's and live game counts and how many of your favorite teams play in each league (from the league's current table, cached for 6 hours). Per-league page with today's games, the table (or groups), a Matchdays tab, a players tab (top 10 scorers and assisters, favorite teams highlighted, loaded when opened) and the knockout bracket when there is one. The Matchdays tab switches between the last fully played round (results), the round in progress (if one is partly played) and the next round (fixtures), grouped by date, with favorite teams starred. It is built from 365's competition results and fixtures and appears only for competitions that have numbered rounds. While games are in play the table is live: it includes those games, shows ▲/▼ for position changes and a live score chip per team, and refreshes every 30 seconds.
 - **Refresh** - Automatic, only while the page is visible: every 30 seconds while any shown game is live, otherwise every 5 minutes, waking up early for the next kick-off. Returning to the page refreshes immediately. Not configurable.
 - **Settings** - Leagues, favorite teams (search, plus the list of current favorites with a remove button), notification event types (default: goals, red cards, missed penalties, VAR; yellow cards, woodwork and substitutions optional; these only affect notifications, not the cards) and language. Stored per user.
 - **Accessibility** - WCAG 2.2 AA: text contrast of at least 4.5:1, a visible keyboard focus ring, real buttons, tabs with arrow-key support, a modal bracket dialog that keeps focus inside it, the page title and focus updated on every navigation, live-region notifications, and reduced motion respected (no pulsing, sliding or lifting).
@@ -86,12 +86,14 @@ LOCAL_ACTIVE_BOT_ID=COACH npm run dev
 
 Collections:
 - `User` - Telegram user details
-- `Subscription` - Daily update settings and custom league selections
+- `Subscription` - Daily update settings, followed leagues and teams, and whether results are hidden
 - `DashboardPreferences` - Live dashboard leagues, favorite teams, event types, language and browser access token
 
 ## Scheduled Tasks
 
-- **Daily Match Summaries** - 12:59 and 23:59 in the project timezone for active subscribers
+- **Daily Match Summaries** - 12:59 and 23:59 in the project timezone for active subscribers. Each user gets every match of the leagues they follow (all by default)
+
+The owner can also follow single teams, whose matches appear even when their league isn't followed, and hide results behind a spoiler. Both are set through the chatbot's `football_follows` tool and apply to these summaries and the chatbot's football update.
 
 ## Sports Covered
 

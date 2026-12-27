@@ -44,6 +44,10 @@ CHATBOT_MODEL_CALL_LIMIT=            # max model requests per turn
 CHATBOT_TOOL_CALL_LIMIT=             # max tool calls per turn
 CHATBOT_TURN_TIMEOUT_MS=             # wall-clock deadline per turn
 CHATBOT_SUMMARY_LOCATION=Kfar Saba   # location for the nightly summary's weather section
+
+# Telegram Business (optional)
+OWNER_BUSINESS_CONNECTION_ID=...     # sent to the notifier bot when the owner connects the bot
+WIFE_USER_ID=...                     # chat for the check-in and for turning transcription on or off
 ```
 
 Tool integrations (Google Calendar/Maps/Places, Spotify, IGDB, RapidAPI, X/Twitter, Supadata, Imgur) and the social-digest video/image settings are listed with comments in `.env.example`.
@@ -67,7 +71,6 @@ NOTIFIER_TELEGRAM_BOT_TOKEN=...    # Cross-bot admin notifications
 ### Web Features
 ```bash
 SAVINGS_APP_PASSWORD=...           # Shared password for /savings
-CALENDAR_SYNC_SECRET=...           # Secret for POST /api/calendar-events/sync
 MCP_API_KEY=...                    # Bearer token for POST /mcp; unset disables the MCP server
 ```
 
@@ -100,6 +103,14 @@ OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 GRAFANA_OTLP_INSTANCE_ID=your-instance-id       # username for OTLP Basic auth
 GRAFANA_OTLP_TOKEN=your-grafana-access-token     # password for OTLP Basic auth
 OTEL_DEBUG=                                       # "true" to log OTLP export attempts while troubleshooting
+```
+
+Heap profiling is separate and optional. Leave `PYROSCOPE_SERVER_ADDRESS` empty to disable it:
+
+```bash
+PYROSCOPE_SERVER_ADDRESS=...       # from the stack's Profiles (Pyroscope) details page
+PYROSCOPE_BASIC_AUTH_USER=...
+PYROSCOPE_BASIC_AUTH_PASSWORD=...
 ```
 
 The Basic auth header is built in code from `GRAFANA_OTLP_INSTANCE_ID` + `GRAFANA_OTLP_TOKEN`. See [Monitoring & Observability](/deployment/monitoring).

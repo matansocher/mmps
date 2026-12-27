@@ -202,6 +202,29 @@ export class ChatbotSchedulerService {
 - Log errors to console
 - Use `DEFAULT_TIMEZONE` for consistency
 
+## Background Jobs (Queue)
+
+Work that runs once, at a given time, or must survive a restart goes through the MongoDB-backed queue in `@core/queue`:
+
+```typescript
+// src/shared/jobs/definitions.ts: the job's type and payload
+export const reminderDueJob = defineJob({ type: 'reminder-due', schema: z.object({}) });
+
+// Anywhere: queue it
+await enqueueJob(reminderDueJob, {}, { runAt: dueDate, dedupeKey: `reminder-due:${dueDate.getTime()}` });
+
+// In the feature that runs it: register the handler
+new JobWorker().register(reminderDueJob, { run: () => sendDueReminders(bot, chatbotService) }).start();
+```
+
+**Key Points**:
+- Jobs run **at least once**: a crash can repeat a job, so handlers must tolerate that
+- 3 attempts by default (`maxAttempts` per job), with a delay that starts at 15 seconds and doubles up to 10 minutes. `onDead` runs after the last one
+- A second job with the same `dedupeKey` is ignored
+- Up to 3 jobs run at once per worker. It wakes when a job is queued in the same process or becomes due, and checks the database at least once a minute
+- Stored in db `Jobs`, collection `Job` (`JobDev` outside production, so local runs never take production jobs). Finished jobs are deleted after 14 days
+- The chatbot runs the only worker today (`src/features/chatbot/jobs/`), and stops it on shutdown
+
 ## Configuration Pattern
 
 Each bot has a dedicated config file:

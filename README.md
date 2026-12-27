@@ -24,7 +24,7 @@ LOCAL_ACTIVE_BOT_ID=CHATBOT npm run dev
 
 | ID          | Description                                                                 |
 |-------------|-----------------------------------------------------------------------------|
-| `CHATBOT`   | AI assistant with 35 tools (weather, calendar, gmail, reminders, sports, github, polymarket, spotify, whatsapp, etc.) |
+| `CHATBOT`   | AI assistant with 38 tools (weather, calendar, gmail, reminders, sports, github, polymarket, spotify, whatsapp, etc.) |
 | `CHILLI`    | Persona bot — replies as the user's cat in Hebrew                           |
 | `COACH`     | Sports analytics, predictions, schedules                                    |
 | `WOLT`      | Wolt restaurant availability watcher + notifications                        |
@@ -36,7 +36,7 @@ Plus bot-less web features, which boot regardless of `LOCAL_ACTIVE_BOT_ID`:
 - **Savings** — a password-protected shared portfolio rebalancer (`apps/savings-web`) served at `/savings/*`.
 - **Zika** and **Claims** — mini apps served at `/zika/*` and `/claims/*`.
 - **Stickers** — a WhatsApp sticker vault on the `/whatsapp-webhook` Cloud API webhook.
-- **MCP server** — the chatbot's calendar and reminders tools over MCP at `/mcp` (enabled by `MCP_API_KEY`).
+- **MCP server** — the chatbot's calendar, reminders, memory and exercise tools over MCP at `/mcp` (enabled by `MCP_API_KEY`).
 
 Bot guides on the docs site: <https://matansocher.github.io/mmps/bots/overview>.
 
@@ -95,7 +95,7 @@ node dist/features/wolt/scripts/broadcast.js            # send to all configured
 node dist/features/wolt/scripts/broadcast.js <chatId>   # dry run — send only to that chat id
 ```
 
-`src/features/wolt/scripts/broadcast.ts` sends a one-off message to a hardcoded `CHAT_IDS` list (edit `CHAT_IDS` / `MESSAGE` and redeploy before running). It uses a bare bot API client (no polling, so it never conflicts with the live bot), throttles sends to stay under Telegram's rate limit, and skips users who blocked the bot. Always dry-run to your own chat id first.
+`src/features/wolt/scripts/broadcast.ts` sends a one-off message to the chat ids in the `WOLT_BROADCAST_CHAT_IDS` config var (edit `MESSAGE` and redeploy before running). It uses a bare bot API client (no polling, so it never conflicts with the live bot), throttles sends to stay under Telegram's rate limit, and skips users who blocked the bot. Always dry-run to your own chat id first.
 
 ## Documentation
 

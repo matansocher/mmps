@@ -48,8 +48,9 @@ export async function initChatbot(): Promise<void> {
 ```
 
 Databases are PascalCase and named in each module's `mongo/constants.ts` or `constants.ts`:
-- `Chatbot` - checkpoints and usage, plus the shared domains the chatbot tools use (reminders, calendar events, friends, trainer, cooker, followers, watchers, …)
+- `Chatbot` - checkpoints and usage, plus the shared domains the chatbot tools use (reminders, calendar contacts, friends, trainer, cooker, followers, watchers, …)
 - `Coach`
+- `Jobs` - background job queue
 - `Learner`
 - `Rail`
 - `Savings`
