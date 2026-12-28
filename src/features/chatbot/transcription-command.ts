@@ -16,6 +16,7 @@ export const isRecentMessage = (sentAt: Date): boolean => Date.now() - sentAt.ge
 
 export function parseTranscriptionCommand(text: string, sentAt: Date): TranscriptionCommand | null {
   const phrase = text
+    .replace(/\p{Cf}/gu, '') // invisible characters, like the right-to-left mark some keyboards add to Hebrew
     .trim()
     .replace(/[\s.!?,]+$/u, '')
     .replace(/\s+/gu, ' ');
