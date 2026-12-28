@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { sleep } from '@core/utils';
 
-const MAX_RETRIES = 2;
+const DEFAULT_MAX_RETRIES = 2;
 const DEFAULT_BASE_DELAY_MS = 1000;
 // Waiting longer than this does not fit an interactive chatbot turn, so a longer Retry-After means giving up.
 const MAX_RETRY_AFTER_MS = 5000;
@@ -25,6 +25,7 @@ const TRANSIENT_ERROR_CODES = new Set([
 
 export type RetryTransientOptions = {
   readonly baseDelayMs?: number;
+  readonly maxRetries?: number;
   readonly onRetry?: (error: unknown, retry: number, delayMs: number) => void;
 };
 
@@ -71,13 +72,13 @@ function getRetryAfterMs(error: unknown): number {
 }
 
 // Only for reads: a request that timed out may still have gone through, so a send or a create must never be wrapped in this.
-export async function retryTransient<T>(fn: () => Promise<T>, { baseDelayMs = DEFAULT_BASE_DELAY_MS, onRetry }: RetryTransientOptions = {}): Promise<T> {
+export async function retryTransient<T>(fn: () => Promise<T>, { baseDelayMs = DEFAULT_BASE_DELAY_MS, maxRetries = DEFAULT_MAX_RETRIES, onRetry }: RetryTransientOptions = {}): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await fn();
     } catch (error) {
       const retryAfterMs = getRetryAfterMs(error);
-      if (attempt >= MAX_RETRIES || !isTransientError(error) || retryAfterMs > MAX_RETRY_AFTER_MS) {
+      if (attempt >= maxRetries || !isTransientError(error) || retryAfterMs > MAX_RETRY_AFTER_MS) {
         throw error;
       }
       const delayMs = Math.max(baseDelayMs * 2 ** attempt, retryAfterMs);

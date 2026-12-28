@@ -67,6 +67,16 @@ describe('retryTransient()', () => {
     expect(fn).toHaveBeenCalledTimes(3);
   });
 
+  it('should stop after maxRetries', async () => {
+    const fn = vi.fn().mockRejectedValue(new TransientError('down'));
+
+    const assertion = expect(retryTransient(fn, { maxRetries: 1 })).rejects.toThrow('down');
+    await vi.runAllTimersAsync();
+
+    await assertion;
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+
   it('should not retry other errors', async () => {
     const fn = vi.fn().mockRejectedValue(new Error('bad data'));
 
