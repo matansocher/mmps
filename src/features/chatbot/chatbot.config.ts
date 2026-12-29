@@ -16,11 +16,16 @@ export const BOT_CONFIG: TelegramBotConfig = {
 
 const SUMMARY_KEEP_TOKENS = parseInt(env.CHATBOT_SUMMARY_KEEP_TOKENS || '8000', 10);
 
+// City for the nightly summary's weather and the rain alert. Read on use, not at import: .env is loaded after this module is evaluated.
+export function getSummaryLocation(): string {
+  const location = env.CHATBOT_SUMMARY_LOCATION?.trim();
+  if (!location) throw new Error('CHATBOT_SUMMARY_LOCATION is not configured');
+  return location;
+}
+
 export const CHATBOT_CONFIG = {
   // Toggle per-turn token/cost observability. Defaults on; set CHATBOT_USAGE_TRACKING=false to disable.
   usageTracking: env.CHATBOT_USAGE_TRACKING !== 'false',
-  // Location used by the nightly summary's weather section.
-  summaryLocation: env.CHATBOT_SUMMARY_LOCATION || 'Kfar Saba',
   // Scheduled messages are appended to the chat's agent thread so follow-up replies have context.
   // Long digests are cut to this many characters; summarization compresses the thread over time.
   proactiveMemory: {

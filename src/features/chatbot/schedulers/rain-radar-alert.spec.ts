@@ -3,7 +3,7 @@ import { MY_USER_ID } from '@core/config';
 import { getUpcomingRainChances, type HourlyRainChance } from '@services/ims';
 import { generateRainRadarAnimation, type RainRadarAnimation } from '@services/rain-radar';
 
-vi.mock('@services/ims', () => ({ getUpcomingRainChances: vi.fn() }));
+vi.mock('@services/ims', async (importOriginal) => ({ ...(await importOriginal<object>()), getUpcomingRainChances: vi.fn() }));
 vi.mock('@services/rain-radar', () => ({ generateRainRadarAnimation: vi.fn(), IMS_RADAR_PAGE_URL: 'https://ims.gov.il/he/RadarSatellite' }));
 
 const sendAnimation = vi.fn();
@@ -35,7 +35,20 @@ async function loadAlert() {
 describe('rainRadarAlert()', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv('CHATBOT_SUMMARY_LOCATION', 'Haifa');
     vi.mocked(generateRainRadarAnimation).mockResolvedValue(radar);
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  test.each(['', 'Atlantis'])('should not alert when the city is "%s"', async (city) => {
+    vi.stubEnv('CHATBOT_SUMMARY_LOCATION', city);
+    const { rainRadarAlert } = await loadAlert();
+
+    await rainRadarAlert(bot, NOW);
+
+    expect(getUpcomingRainChances).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 
   test.each([{ values: [0, 10, 20] }, { values: [30, 30, 30] }, { values: [] }])('should not alert when the max chance is not above 30% ($values)', async ({ values }) => {
@@ -55,8 +68,8 @@ describe('rainRadarAlert()', () => {
 
     await rainRadarAlert(bot, NOW);
 
-    expect(getUpcomingRainChances).toHaveBeenCalledWith(16, 3, NOW);
-    expect(generateRainRadarAnimation).toHaveBeenCalledWith({ marker: expect.objectContaining({ lat: 32.1742, lon: 34.9076 }) });
+    expect(getUpcomingRainChances).toHaveBeenCalledWith(3, 3, NOW);
+    expect(generateRainRadarAnimation).toHaveBeenCalledWith({ marker: { lat: 32.794, lon: 34.9896 } });
     expect(sendAnimation).toHaveBeenCalledTimes(1);
     const [chatId, , { caption }] = sendAnimation.mock.calls[0];
     expect(chatId).toEqual(MY_USER_ID);
