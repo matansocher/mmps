@@ -7,6 +7,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    env: { MY_EMAIL: 'me@example.com' },
     include: ['test/eval/**/*.eval.ts', 'test/eval/**/*.spec.ts'],
     setupFiles: ['test/eval/setup.ts'],
     testTimeout: 60_000,

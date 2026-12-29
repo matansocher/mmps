@@ -5,6 +5,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    env: { MY_EMAIL: 'me@example.com' },
     include: [
       'src/**/*.spec.ts',
       'src/**/*.test.ts',

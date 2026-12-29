@@ -5,6 +5,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    env: { MY_EMAIL: 'me@example.com' },
     include: ['test/integration/**/*.spec.ts'],
     testTimeout: 60_000,
     hookTimeout: 60_000,

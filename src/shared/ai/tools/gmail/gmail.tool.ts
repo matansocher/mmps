@@ -1,5 +1,6 @@
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
+import { getMyEmail } from '@core/config';
 import { fetchUserEmails, sendEmail, trashEmail } from '@services/gmail';
 
 const schema = z.object({
@@ -95,7 +96,7 @@ export const gmailTool = tool(runner, {
   name: 'gmail',
   description: `List, send, or delete Gmail emails. Supports three actions: "list" to fetch emails with optional search query, "send" to send HTML emails, or "delete" to move emails to trash.
 
-The user's email is matansocher@gmail.com; "send to me/myself/my email" refers to this address. Bodies support HTML.
+The user's email is ${getMyEmail()}; "send to me/myself/my email" refers to this address. Bodies support HTML.
 Never call send in the same turn the user first asks for an email, even to themselves and even if they gave the full text. First show the recipient, subject, and body and ask for approval, then send once they approve in their next message. Use emojis in replies (📧, ✉️, 📨, 🗑️).`,
   schema,
 });
