@@ -20,7 +20,6 @@ export type ChannelConfig = {
 };
 
 export const CHANNELS: Record<string, ChannelConfig> = {
-  TOODIE: { id: '1332013273', name: `Toodie 🦔`, type: 'chat' },
   NEWS_FROM_THE_FIELD: { id: '1406113886', name: `חדשות 100שטח`, type: 'channel' },
   DANIEL_AMRAM: { id: '3648142719', name: `דניאל עמרם ללא צנזורה`, type: 'channel' },
   SHLOMO_WEATHER: { id: '1665567611', name: `שלמה ⛈️ מזג אוויר`, type: 'channel' },

@@ -180,6 +180,7 @@ jobs:
         continue-on-error: true
         env:
           CHATBOT_TOKEN: ${{ secrets.CHATBOT_TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.MY_USER_ID }}
           ISSUE_TITLE: ${{ github.event.issue.title }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           CHANGED_FILES: ${{ steps.summary.outputs.files }}
@@ -187,7 +188,7 @@ jobs:
         run: |
           TEXT=$(printf '🛠️ PR ready for issue #%s (%s)\n\n%s\n\n%s' \
             "$ISSUE_NUMBER" "$ISSUE_TITLE" "$CHANGED_FILES" "$PR_URL")
-          PAYLOAD=$(jq -n --arg chat_id "862305226" --arg text "$TEXT" \
+          PAYLOAD=$(jq -n --arg chat_id "$CHAT_ID" --arg text "$TEXT" \
             '{chat_id: $chat_id, text: $text}')
           curl -s -X POST "https://api.telegram.org/bot${CHATBOT_TOKEN}/sendMessage" \
             -H "Content-Type: application/json" \
@@ -281,6 +282,7 @@ jobs:
         continue-on-error: true
         env:
           CHATBOT_TOKEN: ${{ secrets.CHATBOT_TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.MY_USER_ID }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_URL: ${{ github.event.pull_request.html_url }}
@@ -289,7 +291,7 @@ jobs:
           SNIPPET=$(printf '%s' "$REVIEW" | head -c 300)
           TEXT=$(printf '🔍 PR review posted for #%s (%s)\n\n%s\n\n%s' \
             "$PR_NUMBER" "$PR_TITLE" "$SNIPPET" "$PR_URL")
-          PAYLOAD=$(jq -n --arg chat_id "862305226" --arg text "$TEXT" \
+          PAYLOAD=$(jq -n --arg chat_id "$CHAT_ID" --arg text "$TEXT" \
             '{chat_id: $chat_id, text: $text}')
           curl -s -X POST "https://api.telegram.org/bot${CHATBOT_TOKEN}/sendMessage" \
             -H "Content-Type: application/json" \
