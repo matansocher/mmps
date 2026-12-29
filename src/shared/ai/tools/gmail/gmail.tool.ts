@@ -1,6 +1,10 @@
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
+import { getMyEmail } from '@core/config';
+import { getErrorMessage, Logger } from '@core/utils';
 import { fetchUserEmails, sendEmail, trashEmail } from '@services/gmail';
+
+const logger = new Logger('gmail:tool');
 
 const schema = z.object({
   action: z.enum(['list', 'send', 'delete']).describe('Action to perform: "list" to fetch emails, "send" to send an email, "delete" to trash an email'),
@@ -91,11 +95,24 @@ async function runner({ action, query, maxResults, recipient, subject, body, ema
   }
 }
 
-export const gmailTool = tool(runner, {
-  name: 'gmail',
-  description: `List, send, or delete Gmail emails. Supports three actions: "list" to fetch emails with optional search query, "send" to send HTML emails, or "delete" to move emails to trash.
+// Without a valid MY_EMAIL the tool still works, but the model has to ask for the user's address.
+function describeOwnAddress(): string {
+  try {
+    return `The user's email is ${getMyEmail()}; "send to me/myself/my email" refers to this address.`;
+  } catch (err) {
+    logger.error(`The gmail tool doesn't know the user's address: ${getErrorMessage(err)}`);
+    return `The user's own email address is unknown; if they ask to send to "me/myself/my email", ask for the address.`;
+  }
+}
 
-The user's email is matansocher@gmail.com; "send to me/myself/my email" refers to this address. Bodies support HTML.
+// A factory, because .env is loaded after this module is evaluated.
+export function createGmailTool() {
+  return tool(runner, {
+    name: 'gmail',
+    description: `List, send, or delete Gmail emails. Supports three actions: "list" to fetch emails with optional search query, "send" to send HTML emails, or "delete" to move emails to trash.
+
+${describeOwnAddress()} Bodies support HTML.
 Never call send in the same turn the user first asks for an email, even to themselves and even if they gave the full text. First show the recipient, subject, and body and ask for approval, then send once they approve in their next message. Use emojis in replies (📧, ✉️, 📨, 🗑️).`,
-  schema,
-});
+    schema,
+  });
+}
