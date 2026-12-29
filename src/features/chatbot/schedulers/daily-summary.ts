@@ -7,12 +7,12 @@ import { getEventsForDate } from '@services/google-calendar';
 import type { CalendarEvent } from '@services/google-calendar';
 import { sendImageThenText } from '@services/telegram';
 import { getTomorrowHourlyForecast } from '@services/weather';
-import type { HourlyWeather, TomorrowForecast } from '@services/weather';
+import type { HourlyWeather } from '@services/weather';
 import { generateAgendaImage } from '@shared/agenda-image';
 import { getPendingRemindersDueOnOrBefore, getRemindersCompletedBetween } from '@shared/reminders';
 import type { Reminder } from '@shared/reminders';
 import { getTodayExercise } from '@shared/trainer';
-import { getSummaryLocation } from '../chatbot.config';
+import { CHATBOT_CONFIG } from '../chatbot.config';
 import type { ChatbotService } from '../chatbot.service';
 import { buildFrontPage, type FrontPageData } from './daily-front-page';
 import { formatEventTime } from './utils/events';
@@ -107,19 +107,13 @@ async function createFrontPage(tomorrowEvents: CalendarEvent[], hourly: Readonly
   }
 }
 
-async function getForecast(): Promise<TomorrowForecast | null> {
-  try {
-    return await getTomorrowHourlyForecast(getSummaryLocation());
-  } catch (err) {
-    logger.error(`Failed to fetch tomorrow's forecast: ${getErrorMessage(err)}`);
-    return null;
-  }
-}
-
 export async function dailySummary(bot: Bot, chatbotService: ChatbotService): Promise<void> {
   try {
     const [forecast, events, reminders] = await Promise.all([
-      getForecast(),
+      getTomorrowHourlyForecast(CHATBOT_CONFIG.summaryLocation).catch((err) => {
+        logger.error(`Failed to fetch tomorrow's forecast: ${getErrorMessage(err)}`);
+        return null;
+      }),
       getEventsForDate(getStartOfDay(new Date(), 1)),
       getPendingRemindersDueOnOrBefore(MY_USER_ID, new Date()).catch((err) => {
         logger.error(`Failed to fetch unfinished reminders: ${getErrorMessage(err)}`);

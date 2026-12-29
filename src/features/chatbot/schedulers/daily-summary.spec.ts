@@ -91,22 +91,10 @@ function lastSentMessage(): string {
 describe('dailySummary()', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.stubEnv('CHATBOT_SUMMARY_LOCATION', 'Haifa');
     vi.mocked(getPendingRemindersDueOnOrBefore).mockResolvedValue([]);
     vi.mocked(getRemindersCompletedBetween).mockResolvedValue([]);
     vi.mocked(getTodayExercise).mockResolvedValue(null);
     vi.mocked(buildFrontPage).mockResolvedValue(null);
-  });
-
-  afterEach(() => vi.unstubAllEnvs());
-
-  it('should still send the summary, without weather, when no city is configured', async () => {
-    vi.stubEnv('CHATBOT_SUMMARY_LOCATION', '');
-    vi.mocked(getEventsForDate).mockResolvedValue([createEvent('Dentist')]);
-    await dailySummary(bot, chatbotService);
-    expect(getTomorrowHourlyForecast).not.toHaveBeenCalled();
-    expect(lastSentMessage()).toContain('Not available');
-    expect(lastSentMessage()).toContain('Dentist');
   });
 
   describe('front page', () => {
