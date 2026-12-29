@@ -60,7 +60,7 @@ export function Scoreboard({ game, halftimeScore }: { readonly game: Game; reado
         <TeamColumn team={game.home} />
         <div className="flex flex-col items-center gap-2 text-center">
           {hasScore ? (
-            <span className="score-font ltr-num flex items-center text-display leading-none">
+            <span className="score-font flex items-center text-display leading-none">
               {game.home.score}
               <span className="mx-1.5 -mt-1 text-text-muted">:</span>
               {game.away.score}
