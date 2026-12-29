@@ -17,10 +17,10 @@ vi.mock('@services/telegram', async (importOriginal) => ({ ...(await importOrigi
 vi.mock('./secretary/mongo/chat-settings.repository', () => ({ claimTranscriptionHint: vi.fn(), isTranscriptionOff: vi.fn(), setTranscriptionOff: vi.fn() }));
 
 const OTHER_ID = 3;
-const STOP = 'עצור תמלול';
+const STOP = 'הפסק תמלול';
 const RESUME = 'הפעל תמלול';
 const IN_CHAT = { business_connection_id: 'connection' };
-const HINT = 'לא רוצים תמלול בשיחה הזו? שלחו: עצור תמלול';
+const HINT = 'לא רוצים תמלול בשיחה הזו? שלחו: הפסק תמלול';
 
 describe('ChatbotController business messages', () => {
   const sendMessage = vi.fn();
@@ -48,7 +48,7 @@ describe('ChatbotController business messages', () => {
   describe('commands', () => {
     it.each([
       { text: STOP, off: true, reply: 'כובה בשיחה', state: 'כובה' },
-      { text: ' עצור   תמלול!! ', off: true, reply: 'כובה בשיחה', state: 'כובה' },
+      { text: ' הפסק   תמלול!! ', off: true, reply: 'כובה בשיחה', state: 'כובה' },
       { text: RESUME, off: false, reply: 'הופעל בשיחה', state: 'הופעל מחדש' },
     ])('should switch, confirm in the chat and tell the owner when the wife sends $text', async ({ text, off, reply, state }) => {
       await receive({ text });
@@ -86,7 +86,7 @@ describe('ChatbotController business messages', () => {
     });
 
     it.each([
-      { name: 'the phrase is part of a longer message', content: { text: 'אל תעצור תמלול בבקשה' }, chatId: WIFE_ID },
+      { name: 'the phrase is part of a longer message', content: { text: 'בבקשה הפסק תמלול עכשיו' }, chatId: WIFE_ID },
       { name: 'the message is old', content: { text: STOP, date: Math.floor(Date.now() / 1000) - 3600 }, chatId: WIFE_ID },
       { name: 'the phrase is a caption', content: { caption: STOP }, chatId: WIFE_ID },
       { name: 'it is another chat', content: { text: STOP }, chatId: OTHER_ID },

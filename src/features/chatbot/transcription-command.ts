@@ -1,7 +1,7 @@
 // After downtime old messages are delivered too. Acting on those in the chat would come out of nowhere.
 const MAX_AGE_MS = 15 * 60_000;
 // Sent as the whole message, in a WhatsApp chat or the owner's Telegram chat with their wife, to stop transcription there or turn it back on.
-const STOP_PHRASE = 'עצור תמלול';
+const STOP_PHRASE = 'הפסק תמלול';
 const RESUME_PHRASE = 'הפעל תמלול';
 const STOPPED_REPLY = `🔇 התמלול של הודעות קוליות כובה בשיחה הזו. כדי להפעיל אותו שוב, שלחו: ${RESUME_PHRASE}`;
 const RESUMED_REPLY = `🔊 התמלול של הודעות קוליות הופעל בשיחה הזו. כדי לעצור אותו, שלחו: ${STOP_PHRASE}`;

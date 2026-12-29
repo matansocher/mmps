@@ -48,7 +48,7 @@ describe('transcribeVoiceNote()', () => {
     const voiceNote = note();
     await transcribeVoiceNote(voiceNote);
     expect(claimWhatsAppTranscriptionHint).toHaveBeenCalledWith(PHONE);
-    expect(sendLinkedMessage).toHaveBeenCalledExactlyOnceWith(PHONE, 'תמלול ההודעה:\nשלום\n\nלא רוצים תמלול בשיחה הזו? שלחו: עצור תמלול', { replyTo: voiceNote.original });
+    expect(sendLinkedMessage).toHaveBeenCalledExactlyOnceWith(PHONE, 'תמלול ההודעה:\nשלום\n\nלא רוצים תמלול בשיחה הזו? שלחו: הפסק תמלול', { replyTo: voiceNote.original });
   });
 
   it.each([
@@ -74,7 +74,7 @@ describe('transcribeVoiceNote()', () => {
 
 describe('handleTranscriptionCommand()', () => {
   const notifyOwner = vi.fn();
-  const message = (overrides = {}) => ({ ...note().message, text: 'עצור תמלול', ...overrides });
+  const message = (overrides = {}) => ({ ...note().message, text: 'הפסק תמלול', ...overrides });
 
   beforeEach(() => {
     vi.resetAllMocks();
@@ -82,7 +82,7 @@ describe('handleTranscriptionCommand()', () => {
     vi.mocked(resumeWhatsAppVoiceTranscriptionFromChat).mockResolvedValue(true);
   });
 
-  it.each(['עצור תמלול', '  עצור   תמלול!! '])('should stop transcription, queue the confirmation and tell the owner for %j', async (text) => {
+  it.each(['הפסק תמלול', '  הפסק   תמלול!! '])('should stop transcription, queue the confirmation and tell the owner for %j', async (text) => {
     await handleTranscriptionCommand(message({ text }), notifyOwner);
     expect(stopWhatsAppVoiceTranscriptionFromChat).toHaveBeenCalledExactlyOnceWith(PHONE);
     expect(enqueueJob).toHaveBeenCalledExactlyOnceWith(whatsAppTranscriptionReplyJob, { chatId: PHONE, chatName: 'Dana', stop: true, already: false }, { dedupeKey: 'whatsapp-transcription-reply:b' });
@@ -111,7 +111,7 @@ describe('handleTranscriptionCommand()', () => {
   });
 
   it.each([
-    { name: 'the phrase is part of a longer message', overrides: { text: 'אל תעצור תמלול בבקשה' } },
+    { name: 'the phrase is part of a longer message', overrides: { text: 'בבקשה הפסק תמלול עכשיו' } },
     { name: 'the message is old', overrides: { sentAt: new Date(Date.now() - 3_600_000) } },
   ])('should do nothing when $name', async ({ overrides }) => {
     await handleTranscriptionCommand(message(overrides), notifyOwner);
@@ -120,7 +120,7 @@ describe('handleTranscriptionCommand()', () => {
   });
 
   it.each([
-    { text: 'עצור תמלול', stop: true, state: { transcriptionStoppedInChat: true } },
+    { text: 'הפסק תמלול', stop: true, state: { transcriptionStoppedInChat: true } },
     { text: 'הפעל תמלול', stop: false, state: { transcribeVoice: true } },
   ])('should reply that the chat already is that way for $text, without telling the owner', async ({ text, stop, state }) => {
     vi.mocked(stopWhatsAppVoiceTranscriptionFromChat).mockResolvedValue(false);
@@ -132,9 +132,9 @@ describe('handleTranscriptionCommand()', () => {
   });
 
   it.each([
-    { name: 'stop where it was never on', text: 'עצור תמלול', found: contact },
+    { name: 'stop where it was never on', text: 'הפסק תמלול', found: contact },
     { name: 'resume where it was never on', text: 'הפעל תמלול', found: contact },
-    { name: 'stop in an unknown chat', text: 'עצור תמלול', found: null },
+    { name: 'stop in an unknown chat', text: 'הפסק תמלול', found: null },
   ])('should stay silent on $name', async ({ text, found }) => {
     vi.mocked(stopWhatsAppVoiceTranscriptionFromChat).mockResolvedValue(false);
     vi.mocked(resumeWhatsAppVoiceTranscriptionFromChat).mockResolvedValue(false);
