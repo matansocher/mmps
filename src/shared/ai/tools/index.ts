@@ -25,7 +25,7 @@ export { makavdiaTool } from './makavdia';
 
 export { calendarTool } from './calendar/calendar.tool';
 
-export { createGmailTool } from './gmail/gmail.tool';
+export { gmailTool } from './gmail/gmail.tool';
 
 export { reminderTool } from './reminders/reminder.tool';
 

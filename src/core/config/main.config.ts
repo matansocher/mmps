@@ -9,7 +9,7 @@ export const MY_USER_ID = Number(env.MY_USER_ID);
 export const WIFE_USER_ID = Number(env.WIFE_USER_ID);
 export const MY_USER_NAME = env.MY_USER_NAME;
 
-// Read on use, not at import: .env is loaded after this module is evaluated. Errors never include the value.
+// The gmail tool calls this while it loads, so a missing or invalid value stops the server from starting. Errors never include the value.
 export function getMyEmail(): string {
   const email = env.MY_EMAIL?.trim();
   if (!email) throw new Error('MY_EMAIL is not configured');
