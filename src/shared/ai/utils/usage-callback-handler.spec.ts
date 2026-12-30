@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { UsageCallbackHandler } from './usage-callback-handler';
 
-type FakeUsage = { input_tokens?: number; output_tokens?: number; input_token_details?: { cache_read?: number } };
+type FakeUsage = { input_tokens?: number; output_tokens?: number; input_token_details?: { cache_read?: number; cache_creation?: number } };
 
 function llmEnd(model: string, usage: FakeUsage) {
   return { generations: [[{ text: '', message: { usage_metadata: usage, response_metadata: { model_name: model } } }]] } as never;
@@ -49,6 +49,12 @@ describe('UsageCallbackHandler', () => {
     await uncached.handleLLMEnd(llmEnd('gpt-4.1-mini', { input_tokens: 10_000, output_tokens: 100 }));
 
     expect(cached.summary().cost).toBeLessThan(uncached.summary().cost);
+  });
+
+  it('should bill cache writes at their own rate', async () => {
+    const handler = new UsageCallbackHandler();
+    await handler.handleLLMEnd(llmEnd('gpt-6-luna', { input_tokens: 1_000_000, output_tokens: 0, input_token_details: { cache_creation: 1_000_000 } }));
+    expect(handler.summary().cost).toBeCloseTo(0.125, 10);
   });
 
   it('should price each model separately when a turn spans models', async () => {

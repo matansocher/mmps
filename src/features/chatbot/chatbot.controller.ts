@@ -22,6 +22,7 @@ import { buildCalendarEvent, claimEmailEvent, resolveEmailEvent } from './email-
 import { FileSummaryService, getFileSummaryRejection } from './file-summary';
 import { isJustThanks, pickFriendlyReaction, THANKS_REACTION } from './friendly-reaction';
 import { buildCancelEditKeyboard, buildClearConfirmKeyboard, buildMemoryView, MEMORY_CALLBACK_PREFIX, parseMemoryCallbackData } from './memory';
+import { handleModelPriceCallback, MODEL_PRICE_CALLBACK_PREFIX } from './model-prices';
 import { buildReactionPrompt, CONTROL_REACTIONS, type ControlReaction, getBotReplyText, REMIND_TOMORROW_REACTION, remindTomorrow, saveBotReply } from './reaction-controls';
 import { buildReceipts, handleReceiptCallback, RECEIPT_CALLBACK_PREFIX, sendReceipt } from './receipts';
 import {
@@ -108,6 +109,7 @@ export class ChatbotController {
     this.bot.callbackQuery(new RegExp(`^${NUDGE_CALLBACK_PREFIX}`), handleNudgeCallback);
     this.bot.callbackQuery(new RegExp(`^${EMAIL_CLEANUP_CALLBACK_PREFIX}`), (ctx) => handleEmailCleanupCallback(ctx, this.chatbotService));
     this.bot.callbackQuery(new RegExp(`^${EMAIL_DIGEST_CALLBACK_PREFIX}`), handleEmailDigestCallback);
+    this.bot.callbackQuery(new RegExp(`^${MODEL_PRICE_CALLBACK_PREFIX}`), handleModelPriceCallback);
     this.bot.callbackQuery(new RegExp(`^${ACTION_CALLBACK_PREFIX}`), (ctx) => this.secretaryActionHandler(ctx));
     this.bot.callbackQuery(new RegExp(`^${MEMORY_CALLBACK_PREFIX}`), (ctx) => this.memoryCallbackHandler(ctx));
     this.bot.callbackQuery(new RegExp(`^${RECEIPT_CALLBACK_PREFIX}`), handleReceiptCallback);
