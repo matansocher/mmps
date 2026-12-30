@@ -71,12 +71,13 @@ export async function getNbaTeamGames(team: NbaTeamCode): Promise<NbaTeamGames> 
 }
 
 function toNbaStandings({ rows, destinations }: ScoresStandings): NbaStandings {
-  const zones = new Map((destinations ?? []).map(({ num, name }) => [num, name]));
+  const zones = new Map((destinations ?? []).map(({ num, name, color }) => [num, { name, color }]));
   const getRows = (conference: NbaConference): NbaStandingsRow[] =>
     rows
       .flatMap((row) => {
         const code = getNbaTeamCode(row.competitor.id);
         if (!code || !row.position || NBA_TEAMS[code].conference !== conference) return [];
+        const zone = row.destinationNum === undefined ? undefined : zones.get(row.destinationNum);
         return [
           {
             position: row.position,
@@ -90,7 +91,8 @@ function toNbaStandings({ rows, destinations }: ScoresStandings): NbaStandings {
             last10: row.lastX,
             homeRecord: row.homeRecord,
             awayRecord: row.awayRecord,
-            zone: row.destinationNum === undefined ? undefined : zones.get(row.destinationNum),
+            zone: zone?.name,
+            zoneColor: zone?.color,
           },
         ];
       })

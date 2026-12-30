@@ -28,8 +28,15 @@ describe('nbaTool', () => {
 
     const result = await nbaTool.invoke({ action: 'standings', team: 'LAL' });
 
-    expect(result).toMatchObject({ conference: 'West', team: { code: 'LAL', position: 4 } });
+    expect(result).toMatchObject({ standings: { West: STANDINGS_2026.West }, team: { code: 'LAL', position: 4 } });
+    expect(result).not.toHaveProperty('standings.East');
     expect(getNbaPlayoffs).not.toHaveBeenCalled();
+  });
+
+  it('should return only the conference that was asked for', async () => {
+    vi.setSystemTime('2026-12-30T10:00:00Z');
+
+    expect(await nbaTool.invoke({ action: 'standings', conference: 'East' })).toEqual({ standings: { East: STANDINGS_2026.East } });
   });
 
   it('should return the bracket for standings once the playoffs started', async () => {

@@ -23,7 +23,7 @@ export type { CompetitionTableToolResult, CompetitionTableToolRow } from './spor
 
 export { makavdiaTool } from './makavdia';
 export { nbaTool } from './nba';
-export type { NbaPlayoffsToolResult } from './nba';
+export type { NbaPlayoffsToolResult, NbaStandingsToolResult } from './nba';
 
 export { calendarTool } from './calendar/calendar.tool';
 
