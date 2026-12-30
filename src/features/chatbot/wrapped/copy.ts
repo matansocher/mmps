@@ -28,6 +28,7 @@ What the data means:
 - craving: a restaurant that was closed for delivery, so the reader asked for an alert when it opens. alerts: how many times they asked. opened: how many of those alerts ever arrived. 0 means they waited every time for nothing.
 - nemesis: the country they got wrong most in a daily geography quiz. asked and wrong count that country only; accuracyPercent covers all countries.
 - reminders.farthest: the open reminder that is due latest. times: how many copies of it they scheduled.
+- personalFacts: true things about the reader that no number shows. Use one or two of them, for the character or a brief.
 Write in natural, spoken Israeli Hebrew. Address the reader as "אתה". Deadpan, warm, a little cheeky, like a friend who saw everything.
 - character: the hero this person was this year. Combine two unrelated facts into one absurd but recognisable character, and prefer the funny facts over the workouts. The title is a nickname a friend would laugh at, not a job description: for someone with 9 missed trains and 40 saved recipes, "השף של רציף 3". The description is one clean joke that explains the nickname, not a list of facts.
 - headline and briefs: the front page of "The Yearly You", a satirical newspaper that treats small everyday things as national news. Each brief is about a different fact.
@@ -45,13 +46,14 @@ const FALLBACK_COPY: Omit<WrappedCopy, 'tripTitle'> = {
   briefs: [],
 };
 
-export async function writeWrappedCopy(stats: WrappedStats, tripNotes: readonly string[]): Promise<WrappedCopy> {
+export async function writeWrappedCopy(stats: WrappedStats, tripNotes: readonly string[], personalFacts: readonly string[]): Promise<WrappedCopy> {
   // The model needs the numbers, not a list of dates or map outlines
   const facts = {
     ...stats,
     workouts: stats.workouts && { ...stats.workouts, days: stats.workouts.days.length },
     nemesis: stats.nemesis && { ...stats.nemesis, options: undefined },
     tripNotes,
+    personalFacts,
   };
   try {
     const { result } = await getResponse({ source: 'chatbot-wrapped', instructions: INSTRUCTIONS, input: JSON.stringify(facts), schema, store: false });

@@ -58,6 +58,8 @@ ol {
 .stage[data-scene='guess'],
 .stage[data-scene='reminders'],
 .stage[data-scene='finale'],
+.stage[data-scene='cat'],
+.stage[data-scene='whiteboard'],
 .stage:has(.sun-up) {
   color: #15110e;
 }
@@ -425,6 +427,158 @@ nav i.on {
 
 .stamp span {
   font-size: 1.5em;
+}
+
+/* Cat */
+.cat {
+  background: #f7a8b8;
+  color: #1c1216;
+  justify-content: flex-start;
+}
+
+.diary {
+  width: 100%;
+  min-height: 19cqh;
+  padding: 2cqh 20px;
+  border-radius: 20px;
+  background: #ffffff;
+  text-align: start;
+}
+
+.diary b {
+  font-size: 16px;
+  font-weight: 700;
+  color: #b3264a;
+}
+
+.diary p {
+  margin-top: 4px;
+  font-size: min(5.6cqw, 3.1cqh);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.pet {
+  --width: min(84cqw, 50cqh);
+  position: absolute;
+  bottom: 0;
+  left: calc(50% - var(--width) / 2);
+  width: var(--width);
+  padding: 0;
+}
+
+.pet svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.pet .tail {
+  transform-origin: 214px 250px;
+  animation: sway 2.2s ease-in-out infinite alternate;
+}
+
+.pet .eyes {
+  transform-origin: 150px 108px;
+  animation: cat-blink 4s infinite;
+}
+
+.pet.petted svg {
+  animation: purr 0.09s linear 14 alternate;
+}
+
+.pet.petted .eyes {
+  animation: none;
+  transform: scaleY(0.12);
+}
+
+/* Above the cat, because a tap on the cat pets it */
+.stage[data-scene='cat'] .hint {
+  bottom: 52cqh;
+}
+
+.heart {
+  position: absolute;
+  top: 12%;
+  left: calc(30% + var(--x) * 1%);
+  font-size: 34px;
+  pointer-events: none;
+  animation: float-away 1.4s ease-out forwards;
+}
+
+/* Whiteboard */
+.whiteboard {
+  background: #e4ece8;
+  color: #14243a;
+}
+
+.wall {
+  width: 100%;
+  display: grid;
+  gap: 2cqh;
+  padding: 2.6cqh 16px;
+  border: 6px solid #a9b5b0;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.design {
+  min-height: 11cqh;
+  text-align: start;
+}
+
+.design h3 {
+  font-size: min(5.8cqw, 3.2cqh);
+  font-weight: 800;
+  color: #d3202a;
+}
+
+.design ol {
+  display: flex;
+  align-items: center;
+  margin-top: 1cqh;
+}
+
+.design li {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  font-size: min(3.7cqw, 15px);
+  font-weight: 700;
+  animation: draw 0.4s both;
+  animation-delay: calc(var(--i) * 0.28s);
+}
+
+.design li span {
+  flex: 1;
+  padding: 1.1cqh 2px;
+  border: 2.5px solid #1b4fd1;
+  border-radius: 10px 14px 9px 15px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.design li + li::before {
+  content: '←';
+  padding: 0 3px;
+  color: #1b4fd1;
+}
+
+.slot {
+  min-height: 11cqh;
+  display: grid;
+  place-items: center;
+}
+
+.verdict {
+  padding: 10px 18px;
+  border: 5px solid #d3202a;
+  border-radius: 8px;
+  color: #d3202a;
+  font-size: min(5.6cqw, 3.2cqh);
+  font-weight: 900;
+  line-height: 1.2;
+  rotate: -4deg;
 }
 
 /* Nemesis */
@@ -924,6 +1078,50 @@ nav i.on {
   }
   to {
     transform: rotateY(540deg);
+  }
+}
+
+@keyframes sway {
+  from {
+    transform: rotate(-9deg);
+  }
+  to {
+    transform: rotate(12deg);
+  }
+}
+
+@keyframes cat-blink {
+  92%,
+  100% {
+    transform: none;
+  }
+  96% {
+    transform: scaleY(0.05);
+  }
+}
+
+@keyframes purr {
+  from {
+    transform: translateX(-1.5px);
+  }
+  to {
+    transform: translateX(1.5px);
+  }
+}
+
+@keyframes float-away {
+  to {
+    transform: translateY(-170px) scale(1.5);
+    opacity: 0;
+  }
+}
+
+@keyframes draw {
+  from {
+    clip-path: inset(0 0 0 100%);
+  }
+  to {
+    clip-path: inset(0);
   }
 }
 

@@ -3,6 +3,7 @@ import { soundtrack, type SceneName } from './lib/soundtrack';
 import { enterFullscreen, getInitData, haptic, initTelegram } from './lib/telegram';
 import { getYearNotes } from './lib/year-notes';
 import { CharacterScene } from './scenes/CharacterScene';
+import { CatScene } from './scenes/CatScene';
 import { CravingScene } from './scenes/CravingScene';
 import { Finale } from './scenes/Finale';
 import { Guess } from './scenes/Guess';
@@ -10,6 +11,7 @@ import { NemesisScene } from './scenes/NemesisScene';
 import { RemindersScene } from './scenes/RemindersScene';
 import { TripScene } from './scenes/TripScene';
 import type { SceneProps } from './scenes/types';
+import { WhiteboardScene } from './scenes/WhiteboardScene';
 import { YearRecord } from './scenes/YearRecord';
 import type { Story } from './types';
 
@@ -23,9 +25,11 @@ function getScenes(story: Story): Scene[] {
     { name: 'guess', Component: Guess, isShown: story.workouts !== null },
     { name: 'record', Component: YearRecord, isShown: story.workouts !== null },
     { name: 'trip', Component: TripScene, isShown: story.trip !== null },
+    { name: 'cat', Component: CatScene, isShown: story.extras.petDiary !== undefined },
     { name: 'nemesis', Component: NemesisScene, isShown: story.nemesis !== null },
     { name: 'craving', Component: CravingScene, isShown: story.craving !== null },
     { name: 'reminders', Component: RemindersScene, isShown: story.reminders !== null },
+    { name: 'whiteboard', Component: WhiteboardScene, isShown: story.extras.whiteboard !== undefined },
     { name: 'character', Component: CharacterScene, isShown: true },
   ];
   return scenes.filter(({ isShown }) => isShown);
@@ -100,6 +104,7 @@ export function App() {
   });
 
   if (!story || index < 0) {
+    const credit = story?.extras.nickname ? `בכיכובו של ${story.extras.nickname}` : 'בכיכובך';
     return (
       <main className="stage">
         <section className="scene cover">
@@ -122,7 +127,7 @@ export function App() {
               {story ? 'להתחיל, עם סאונד' : 'מקליטים את השנה שלך…'}
             </button>
           )}
-          <small>{hasFailed ? 'לא הצלחתי לטעון את השנה שלך' : 'בכיכובך'}</small>
+          <small>{hasFailed ? 'לא הצלחתי לטעון את השנה שלך' : credit}</small>
         </section>
       </main>
     );

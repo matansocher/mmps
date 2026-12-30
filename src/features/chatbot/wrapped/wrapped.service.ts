@@ -12,7 +12,7 @@ import { writeWrappedCopy } from './copy';
 import { buildWrappedStats } from './stats';
 import type { WrappedEvent } from './trip';
 import type { WrappedStory } from './types';
-import { getWrappedStory, saveWrappedStory } from './wrapped.repository';
+import { getWrappedExtras, getWrappedStory, saveWrappedStory } from './wrapped.repository';
 
 export const WRAPPED_APP_URL = `${MMPS_BASE_URL}/wrapped/`;
 
@@ -39,13 +39,14 @@ async function getYearEvents(year: number): Promise<WrappedEvent[]> {
 
 // The calendar is the owner's own, so the story is only ever built for the owner.
 export async function buildWrappedStory(year: number): Promise<WrappedStory> {
-  const [exercises, reminders, gameLogs, countries, subscriptions, events] = await Promise.all([
+  const [exercises, reminders, gameLogs, countries, subscriptions, events, { facts = [], ...extras }] = await Promise.all([
     getExercises(MY_USER_ID),
     getRemindersByUser(MY_USER_ID, true),
     getUserGameLogs(MY_USER_ID),
     getAllCountries(),
     getSubscriptionsByChatId(MY_USER_ID),
     getYearEvents(year),
+    getWrappedExtras(MY_USER_ID, year),
   ]);
   const { trip, ...stats } = buildWrappedStats({ year, exercises, reminders, gameLogs, countries, subscriptions, events });
 
@@ -54,9 +55,9 @@ export async function buildWrappedStory(year: number): Promise<WrappedStory> {
     ...events.filter(({ title, start }) => isDuringTrip(start) && !FOOTBALL_EVENT.test(title)).map(({ title }) => title),
     ...reminders.filter(({ dueDate }) => isDuringTrip(dueDate)).map(({ message }) => message),
   ];
-  const { tripTitle, tripHighlights, ...copy } = await writeWrappedCopy({ ...stats, trip }, [...new Set(tripNotes)]);
+  const { tripTitle, tripHighlights, ...copy } = await writeWrappedCopy({ ...stats, trip }, [...new Set(tripNotes)], facts);
 
-  return { ...stats, ...copy, trip: trip && { ...trip, title: tripTitle, highlights: tripHighlights } };
+  return { ...stats, ...copy, trip: trip && { ...trip, title: tripTitle, highlights: tripHighlights }, extras };
 }
 
 let pendingStory: Promise<WrappedStory> | undefined;

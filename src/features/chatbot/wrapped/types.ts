@@ -71,7 +71,26 @@ export type WrappedCopy = {
   readonly briefs: readonly string[];
 };
 
-export type WrappedStory = Omit<WrappedStats, 'trip'> & Pick<WrappedCopy, 'character' | 'headline' | 'briefs'> & { readonly trip: WrappedTrip | null };
+// Things no bot recorded, added by hand to the WrappedExtras collection. Every part is optional.
+export type WrappedExtras = {
+  readonly nickname?: string;
+  readonly facts?: readonly string[]; // material for the jokes, never sent to the app
+  readonly petDiary?: {
+    readonly title: string;
+    readonly entries: ReadonlyArray<{ readonly day: number; readonly text: string }>;
+  };
+  readonly whiteboard?: {
+    readonly title: string;
+    readonly designs: ReadonlyArray<{ readonly name: string; readonly steps: readonly string[] }>;
+    readonly punchline: string;
+  };
+};
+
+export type WrappedExtrasDocument = WrappedExtras & {
+  readonly _id: string; // Format: "chatId:year"
+};
+
+export type WrappedStory = Omit<WrappedStats, 'trip'> & Pick<WrappedCopy, 'character' | 'headline' | 'briefs'> & { readonly trip: WrappedTrip | null; readonly extras: Omit<WrappedExtras, 'facts'> };
 
 export type WrappedDocument = {
   readonly _id: string; // Format: "chatId:year"

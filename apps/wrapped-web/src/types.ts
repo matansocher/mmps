@@ -42,6 +42,17 @@ export type Reminders = {
   readonly farthest: { readonly message: string; readonly dueDate: string; readonly times: number } | null;
 };
 
+export type PetDiary = {
+  readonly title: string;
+  readonly entries: ReadonlyArray<{ readonly day: number; readonly text: string }>;
+};
+
+export type Whiteboard = {
+  readonly title: string;
+  readonly designs: ReadonlyArray<{ readonly name: string; readonly steps: readonly string[] }>;
+  readonly punchline: string;
+};
+
 export type Story = {
   readonly year: number;
   readonly workouts: Workouts | null;
@@ -52,4 +63,9 @@ export type Story = {
   readonly character: { readonly emoji: string; readonly title: string; readonly description: string };
   readonly headline: string;
   readonly briefs: readonly string[];
+  readonly extras: {
+    readonly nickname?: string;
+    readonly petDiary?: PetDiary;
+    readonly whiteboard?: Whiteboard;
+  };
 };

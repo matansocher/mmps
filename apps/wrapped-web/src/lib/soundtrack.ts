@@ -1,5 +1,5 @@
 // The whole soundtrack is synthesized here: one steady beat, and every scene swaps the instruments on the next bar.
-export type SceneName = 'cover' | 'guess' | 'record' | 'trip' | 'nemesis' | 'craving' | 'reminders' | 'character' | 'finale';
+export type SceneName = 'cover' | 'guess' | 'record' | 'trip' | 'cat' | 'nemesis' | 'craving' | 'reminders' | 'whiteboard' | 'character' | 'finale';
 
 type Groove = {
   readonly roots: readonly number[]; // MIDI note of each bar
@@ -25,6 +25,7 @@ const GROOVES: Record<SceneName, Groove> = {
   guess: { roots: [45, 45, 41, 43], scale: PENTATONIC, kick: 'x...x...x...x...', hat: '..x...x...x...x.', bass: 'x..x..x.x..x..o.', lead: '0...2...3...2...', leadVoice: 'square' },
   record: { roots: [45, 41, 48, 43], scale: PENTATONIC, kick: 'x.......x.......', hat: 'x.x.x.x.x.x.x.x.', pad: 'minor' },
   trip: { roots: [50, 50, 48, 50], scale: JAPANESE, taiko: 'X..x..x.X...x.xx', lead: '4..3..1.0.....1.', leadVoice: 'triangle' },
+  cat: { roots: [41, 46, 43, 48], scale: [0, 4, 7, 9, 10], hat: 'x..xx..xx..xx..x', bass: 'x...f...o...f...', lead: '..2..3....1.4...', leadVoice: 'triangle' },
   nemesis: {
     roots: [40, 40, 41, 39],
     scale: [0, 1, 3, 6, 7],
@@ -46,6 +47,7 @@ const GROOVES: Record<SceneName, Groove> = {
     leadVoice: 'square',
   },
   reminders: { roots: [48, 45, 41, 43], scale: PENTATONIC, hat: 'x...x...x...x...', kick: 'x...............', bass: 'x.......f.......', lead: '4.2.4.2.3.1.3.1.', leadVoice: 'triangle' },
+  whiteboard: { roots: [45, 48, 41, 43], scale: PENTATONIC, kick: 'x...x...x...x...', hat: '..x...x...x...x.', bass: 'x.x.o.x.x.x.o.f.', lead: '0123432101234321', leadVoice: 'square' },
   character: { roots: [40], scale: PENTATONIC, snare: 'xxxxxxxxxxxxxxxx', kick: 'x.......x.......' },
   finale: { roots: [45, 41, 48, 43], scale: PENTATONIC, kick: 'x...x...x...x...', snare: '....x.......x...', hat: '..x...x...x...x.', bass: 'x..x..o.x..x..f.', pad: 'minor' },
 };
@@ -136,6 +138,17 @@ class Soundtrack {
 
   lose(): void {
     [0, -1, -2, -3].forEach((interval, i) => this.tone(toFrequency(57 + interval), (this.context?.currentTime ?? 0) + i * 0.2, i === 3 ? 0.9 : 0.2, 'sawtooth', 0.14, false));
+  }
+
+  purr(): void {
+    if (!this.context) return;
+    // Short low bursts, 24 a second, are what makes it a purr and not a hum
+    for (let i = 0; i < 30; i++) this.tone(70 + (i % 2) * 12, this.context.currentTime + i / 24, 0.04, 'sawtooth', 0.4, false, 320);
+  }
+
+  scribble(): void {
+    if (!this.context) return;
+    for (let i = 0; i < 4; i++) this.hiss(this.context.currentTime + i * 0.07, 0.06, 2600 + i * 500, 0.1);
   }
 
   crash(): void {
