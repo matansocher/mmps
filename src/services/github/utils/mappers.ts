@@ -2,9 +2,13 @@ import { Octokit } from '@octokit/rest';
 import type { CheckAnnotation, Issue, IssueComment, PullRequest, WorkflowJob, WorkflowRun } from '../types';
 
 type GitHubIssueResponse = Awaited<ReturnType<Octokit['issues']['get']>>['data'];
-type GitHubPullRequestResponse = Awaited<ReturnType<Octokit['pulls']['list']>>['data'][0];
 type GitHubCommentResponse = Awaited<ReturnType<Octokit['issues']['createComment']>>['data'];
 type LabelResponse = GitHubIssueResponse['labels'][0];
+// Only the fields that `pulls.list` and `pulls.get` share; their label types differ slightly
+type GitHubPullRequestResponse = Pick<
+  Awaited<ReturnType<Octokit['pulls']['list']>>['data'][0],
+  'id' | 'number' | 'title' | 'body' | 'state' | 'merged_at' | 'created_at' | 'updated_at' | 'html_url'
+> & { readonly labels: readonly LabelResponse[] };
 
 function mapLabels(labels: readonly LabelResponse[]): string[] {
   return labels.map((label) => (typeof label === 'string' ? label : label.name)).filter((name) => name !== undefined);
