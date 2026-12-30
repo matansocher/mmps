@@ -1,3 +1,4 @@
+import express from 'express';
 import { initChatbot } from './chatbot.init';
 
 const { callOrder, createChatbotCheckpointer, provideTelegramBot, controllerInit, schedulerInit, jobWorkerStart } = vi.hoisted(() => {
@@ -59,11 +60,12 @@ vi.mock('./file-summary', () => ({ FileSummaryService: class {} }));
 vi.mock('./reaction-controls', () => ({ ensureBotReplyIndexes: vi.fn() }));
 vi.mock('./jobs', () => ({ createChatbotJobWorker: () => ({ start: jobWorkerStart }) }));
 vi.mock('./reply-actions', () => ({ ensureSavedPromptsIndexes: vi.fn() }));
+vi.mock('./wrapped', () => ({ registerWrappedRoutes: vi.fn() }));
 vi.mock('./secretary', () => ({ ensureSecretaryMessageIndexes: vi.fn(), SecretaryActionService: class {}, SecretaryMessageService: class {} }));
 
 describe('initChatbot()', () => {
   it('should register handlers before telegram polling starts', async () => {
-    await expect(initChatbot()).resolves.toBeUndefined();
+    await expect(initChatbot(express())).resolves.toBeUndefined();
 
     expect(callOrder).toEqual(['checkpointer', 'provideTelegramBot', 'controller.init']);
     expect(controllerInit).toHaveBeenCalledTimes(1);

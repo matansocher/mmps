@@ -66,6 +66,7 @@ import { queueVideoSummaries } from './video-summary';
 import { handleDigestCallback, handleDigestTimeReply } from './whatsapp/digest-view';
 import { DRAFT_CALLBACK_PREFIX, handleDraftCallback, handleDraftEditReply, sendDraftApprovals } from './whatsapp/draft-approval';
 import { handleNudgeCallback, NUDGE_CALLBACK_PREFIX } from './whatsapp/nudge';
+import { buildWrappedKeyboard, getWrappedYear } from './wrapped';
 
 const EXERCISE_REMIND_DELAY_MS = 60 * 60 * 1000;
 const EXPIRED_BUTTON_TEXT = 'הכפתור הזה כבר לא פעיל.';
@@ -98,6 +99,7 @@ export class ChatbotController {
   init(): void {
     this.bot.command('start', (ctx) => this.startHandler(ctx));
     this.bot.command('memory', (ctx) => this.memoryHandler(ctx));
+    this.bot.command('wrapped', (ctx) => this.wrappedHandler(ctx));
     this.bot.on('business_connection', (ctx) => this.businessConnectionHandler(ctx));
     this.bot.on('business_message', (ctx) => this.businessMessageHandler(ctx));
     this.bot.callbackQuery(CHECK_IN_SEND_CALLBACK, (ctx) => this.checkInSendHandler(ctx));
@@ -122,6 +124,11 @@ export class ChatbotController {
   private async startHandler(ctx: Context): Promise<void> {
     if (this.denyIfNotOwner(ctx)) return;
     await ctx.reply('היי, אני הצ׳אטבוט שלך! איך אפשר לעזור היום?');
+  }
+
+  private async wrappedHandler(ctx: Context): Promise<void> {
+    if (this.denyIfNotOwner(ctx)) return;
+    await ctx.reply(`🎬 ${getWrappedYear()} שלך. כדאי להדליק סאונד.`, { reply_markup: buildWrappedKeyboard() });
   }
 
   private async memoryHandler(ctx: Context): Promise<void> {
