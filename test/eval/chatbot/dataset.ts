@@ -226,6 +226,7 @@ export const dataset: readonly EvalCase[] = [
   { id: 'nba-last-02', category: 'nba', input: 'מה הייתה התוצאה האחרונה של הלייקרס?', expect: { tool: 'nba', action: 'games', args: { team: 'LAL' } } },
   { id: 'nba-next-01', category: 'nba', input: 'when do the Trail Blazers play next?', expect: { tool: 'nba', action: 'games', args: { team: 'POR' } } },
   { id: 'nba-standing-01', category: 'nba', input: 'where are the Lakers standing?', expect: { tool: 'nba', action: 'standings', args: { team: 'LAL' } } },
+  { id: 'nba-standing-02', category: 'nba', input: 'הצג את טבלת המזרח ב-NBA', expect: { tool: 'nba', action: 'standings', args: { conference: 'East' } } },
   { id: 'nba-playoffs-01', category: 'nba', input: 'show me the NBA playoff bracket', expect: { tool: 'nba', action: 'playoffs' } },
 
   // ---------- earthquake ----------

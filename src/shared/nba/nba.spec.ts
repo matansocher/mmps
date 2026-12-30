@@ -45,7 +45,7 @@ describe('getNbaStandings()', () => {
   it('should split the table by conference and name the zone', async () => {
     vi.mocked(getStandings).mockResolvedValue({
       competitionId: 103,
-      destinations: [{ num: 1, name: 'Playoffs' }],
+      destinations: [{ num: 1, name: 'Playoffs', color: '#F5CB25' }],
       rows: [
         { competitor: { id: NBA_TEAMS.LAL.id, name: 'Los Angeles Lakers' }, position: 2, points: 58, gamesWon: 25, gamesLost: 8, gamesBehind: '3', formattedStrike: 'W2', destinationNum: 1 },
         { competitor: { id: NBA_TEAMS.SAS.id, name: 'San Antonio Spurs' }, position: 1, points: 60 },
@@ -57,7 +57,7 @@ describe('getNbaStandings()', () => {
 
     expect(standings?.West.map(({ code }) => code)).toEqual(['SAS', 'LAL']);
     expect(standings?.East.map(({ code }) => code)).toEqual(['BOS']);
-    expect(standings?.West[1]).toMatchObject({ position: 2, wins: 25, losses: 8, gamesBehind: '3', streak: 'W2', zone: 'Playoffs' });
+    expect(standings?.West[1]).toMatchObject({ position: 2, wins: 25, losses: 8, gamesBehind: '3', streak: 'W2', zone: 'Playoffs', zoneColor: '#F5CB25' });
   });
 });
 

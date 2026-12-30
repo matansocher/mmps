@@ -34,6 +34,7 @@ export type NbaStandingsRow = {
   readonly homeRecord?: string;
   readonly awayRecord?: string;
   readonly zone?: string;
+  readonly zoneColor?: string;
 };
 
 export type NbaStandings = Readonly<Record<NbaConference, readonly NbaStandingsRow[]>>;

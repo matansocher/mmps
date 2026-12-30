@@ -6,6 +6,7 @@ import { CALENDAR_PREVIEWS } from './calendar.preview';
 import { FOOTBALL_PREVIEWS } from './football.preview';
 import { LEAGUE_TABLE_PREVIEWS } from './league-table.preview';
 import { NBA_BRACKET_PREVIEWS } from './nba-bracket.preview';
+import { NBA_STANDINGS_PREVIEWS } from './nba-standings.preview';
 import { POLYMARKET_PREVIEWS } from './polymarket.preview';
 import { RAIL_PREVIEWS } from './rail.preview';
 import type { ImagePreview } from './types';
@@ -19,6 +20,7 @@ const PREVIEWS: readonly ImagePreview[] = [
   ...RAIL_PREVIEWS,
   ...LEAGUE_TABLE_PREVIEWS,
   ...NBA_BRACKET_PREVIEWS,
+  ...NBA_STANDINGS_PREVIEWS,
   ...WEATHER_PREVIEWS,
   ...CALENDAR_PREVIEWS,
   ...POLYMARKET_PREVIEWS,

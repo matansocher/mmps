@@ -2,7 +2,7 @@ import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { getDateString } from '@core/utils';
 import { findLatestSeries, getNbaGamesByDate, getNbaPlayoffs, getNbaStandings, getNbaTeamGames, NBA_TEAM_CODES, NBA_TEAMS } from '@shared/nba';
-import type { NbaBracket, NbaGame, NbaPlayoffs, NbaSeries, NbaTeamCode } from '@shared/nba';
+import type { NbaBracket, NbaConference, NbaGame, NbaPlayoffs, NbaSeries, NbaStandings, NbaStandingsRow, NbaTeamCode } from '@shared/nba';
 
 // The first postseason 365Scores still has games for.
 const FIRST_PLAYOFFS_YEAR = 2025;
@@ -16,6 +16,7 @@ const schema = z.object({
       'games: results, live scores and fixtures. standings: where teams stand right now (the conference table, or the playoff bracket once the playoffs start). playoffs: the playoff bracket.',
     ),
   team: z.enum(NBA_TEAM_CODES).optional().describe('The NBA team the user asked about, e.g. LAL for the Lakers. Omit when the question is about the whole league.'),
+  conference: z.enum(['East', 'West']).optional().describe('Only for standings: the conference the user asked about, when no team is given. Omit for both tables.'),
   date: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -31,6 +32,11 @@ export type NbaPlayoffsToolResult = {
   readonly team?: NbaTeamCode;
   readonly teamSeries?: NbaSeries | null;
   readonly isTeamEliminated?: boolean;
+};
+
+export type NbaStandingsToolResult = {
+  readonly standings: Partial<NbaStandings>;
+  readonly team?: NbaStandingsRow;
 };
 
 function toPlayoffsResult({ bracket, playIn }: NbaPlayoffs, team?: NbaTeamCode): NbaPlayoffsToolResult {
@@ -53,7 +59,7 @@ async function getGames(team?: NbaTeamCode, date?: string) {
   return { date: day, games: await getNbaGamesByDate(day, team) };
 }
 
-async function getStandings(team?: NbaTeamCode, table?: boolean) {
+async function getStandings(team?: NbaTeamCode, requestedConference?: NbaConference, table?: boolean): Promise<NbaPlayoffsToolResult | NbaStandingsToolResult | string> {
   const { year, month } = getToday();
   if (!table && month >= POSTSEASON_FIRST_MONTH && month < NEW_SEASON_MONTH) {
     const playoffs = await getNbaPlayoffs(year);
@@ -61,9 +67,10 @@ async function getStandings(team?: NbaTeamCode, table?: boolean) {
   }
   const standings = await getNbaStandings();
   if (!standings) return 'No NBA standings are available right now.';
-  if (!team) return { standings };
-  const { conference } = NBA_TEAMS[team];
-  return { conference, team: standings[conference].find(({ code }) => code === team), standings: standings[conference] };
+  const conference = team ? NBA_TEAMS[team].conference : requestedConference;
+  if (!conference) return { standings };
+  const rows = standings[conference];
+  return { standings: { [conference]: rows }, ...(team ? { team: rows.find(({ code }) => code === team) } : {}) };
 }
 
 async function getPlayoffs(team?: NbaTeamCode, requestedYear?: number) {
@@ -74,12 +81,12 @@ async function getPlayoffs(team?: NbaTeamCode, requestedYear?: number) {
   return playoffs ? toPlayoffsResult(playoffs, team) : `The ${year} NBA playoffs have no games yet. They usually start in mid-April.`;
 }
 
-async function runner({ action, team, date, table, year }: z.infer<typeof schema>) {
+async function runner({ action, team, conference, date, table, year }: z.infer<typeof schema>) {
   switch (action) {
     case 'games':
       return getGames(team, date);
     case 'standings':
-      return getStandings(team, table);
+      return getStandings(team, conference, table);
     case 'playoffs':
       return getPlayoffs(team, year);
   }
@@ -91,6 +98,8 @@ export const nbaTool = tool(runner, {
 Rules:
 - "What was the last score of X?" -> games with team; the answer is the first item of lastResults. If live is not empty, also mention the game in progress, and never present it as a final result.
 - "Where do X stand?" -> standings with team. Reply with the conference position, record, games behind the leader and streak. zone (Playoffs / Play-In) is the current spot, not a clinched one.
+- When the result has standings, an image of the full table of every conference in it is sent automatically right before your reply, so do NOT reproduce the table in text. Without a specific team, reply in 2-3 short lines: the leader of each conference shown and the gap to second place.
+- games results have no image, so never say that one was sent.
 - When the result has a bracket, an image of the whole playoff tree is sent automatically right before your reply, so do NOT reproduce the tree in text. Reply in 1-3 short lines: the round, opponent and series score of the team asked about and whether it is eliminated (teamSeries is its latest series), or the main storyline. teamSeries null means the team is not in the bracket; check playIn for its play-in games.
 - Null teams in the bracket are not decided yet. Dates and times are in Israel time.
 - Translate team names to the user's language.`,

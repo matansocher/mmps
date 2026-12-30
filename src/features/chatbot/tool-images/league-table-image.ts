@@ -72,7 +72,7 @@ function formatValue(row: CompetitionTableToolRow, key: Column['key']): string {
   return key === 'goalDifference' && value > 0 ? `+${value}` : `${value}`;
 }
 
-function truncate(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+export function truncate(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
   if (ctx.measureText(text).width <= maxWidth) return text;
   let truncated = text;
   while (truncated.length > 1 && ctx.measureText(`${truncated}...`).width > maxWidth) {
@@ -82,14 +82,14 @@ function truncate(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
 }
 
 // Fits the logo inside a LOGO_SIZE box, keeping its aspect ratio.
-function drawLogo(ctx: CanvasRenderingContext2D, logo: Image, centerX: number, centerY: number): void {
+export function drawLogo(ctx: CanvasRenderingContext2D, logo: Image, centerX: number, centerY: number): void {
   const scale = Math.min(LOGO_SIZE / logo.width, LOGO_SIZE / logo.height);
   const width = logo.width * scale;
   const height = logo.height * scale;
   ctx.drawImage(logo, centerX - width / 2, centerY - height / 2, width, height);
 }
 
-function drawCentered(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, color: string): void {
+export function drawCentered(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, color: string): void {
   ctx.font = font(size);
   ctx.fillStyle = color;
   ctx.textAlign = 'center';
