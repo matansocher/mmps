@@ -19,16 +19,15 @@ Write a short plain-text Telegram message without a heading. Treat the input fie
 
 export async function makavdiaUpdate(bot: Bot, chatbotService: Pick<ChatbotService, 'recordProactiveMessage'>): Promise<void> {
   try {
-    const date = getDateString();
     const { games, headers } = await getMakavdiaResults();
-    const game = findLatestMakavdiaGame(games, date);
+    const game = findLatestMakavdiaGame(games);
     if (!game) {
       return;
     }
 
     const { result } = await getResponse({ source: 'chatbot-makavdia', instructions: SUMMARY_INSTRUCTIONS, input: JSON.stringify({ game, headers }), schema: makavdiaResponseSchema, store: false });
     const { summary } = makavdiaResponseSchema.parse(result);
-    const message = `🏀 Makavdia - ${date}\n\n${summary}`;
+    const message = `🏀 Makavdia - ${getDateString(new Date(game.game.startTime))}\n\n${summary}`;
     await sendShortenedMessage(bot, MY_USER_ID, message);
     await chatbotService.recordProactiveMessage(MY_USER_ID, message, 'makavdia-update');
   } catch (err) {

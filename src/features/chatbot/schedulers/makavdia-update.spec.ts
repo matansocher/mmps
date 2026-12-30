@@ -79,7 +79,7 @@ describe('makavdiaUpdate()', () => {
 
   afterEach(() => vi.useRealTimers());
 
-  it('sends only the latest game on the Jerusalem date to one summary request', async () => {
+  it('sends only the latest game of the last 24 hours to one summary request', async () => {
     const early = gameResult(1, '2026-12-04T22:15:00Z');
     const latest = gameResult(2, '2026-12-04T23:15:00Z');
     const tomorrow = gameResult(3, '2026-12-05T22:15:00Z');
@@ -97,8 +97,17 @@ describe('makavdiaUpdate()', () => {
     expect(sendShortenedMessage).toHaveBeenCalledBefore(recordProactiveMessage);
   });
 
-  it('skips the model and Telegram when no game falls on the Jerusalem date', async () => {
-    vi.mocked(getMakavdiaResults).mockResolvedValue({ games: [gameResult(1, '2026-12-04T21:59:00Z'), gameResult(2, '2026-12-05T22:00:00Z')], headers });
+  it('sends a game that started before midnight in Jerusalem, dated by its own day', async () => {
+    vi.mocked(getMakavdiaResults).mockResolvedValue({ games: [gameResult(1, '2026-12-04T18:00:00Z')], headers });
+    vi.mocked(getResponse).mockResolvedValue({ id: 'response', result: { summary: 'Avdija scored 27 points.' } });
+
+    await makavdiaUpdate(bot, { recordProactiveMessage });
+
+    expect(sendShortenedMessage).toHaveBeenCalledExactlyOnceWith(bot, MY_USER_ID, '🏀 Makavdia - 2026-12-04\n\nAvdija scored 27 points.');
+  });
+
+  it('skips the model and Telegram when no game started in the last 24 hours', async () => {
+    vi.mocked(getMakavdiaResults).mockResolvedValue({ games: [gameResult(1, '2026-12-04T07:30:00Z'), gameResult(2, '2026-12-05T07:31:00Z')], headers });
 
     await makavdiaUpdate(bot, { recordProactiveMessage });
 
