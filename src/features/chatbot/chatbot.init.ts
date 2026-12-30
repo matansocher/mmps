@@ -4,12 +4,12 @@ import { MY_USER_ID } from '@core/config';
 import { createMongoConnection } from '@core/mongo';
 import { ensureJobIndexes, JOBS_DB_NAME } from '@core/queue';
 import type { JobWorker } from '@core/queue';
-import { Logger } from '@core/utils';
+import { getErrorMessage, Logger } from '@core/utils';
 import { initOctokit } from '@services/github/utils';
 import { warmLightRailTimetable } from '@services/light-rail';
 import { provideTelegramBot } from '@services/telegram';
 import type { WhatsAppDigestMessage } from '@services/whatsapp';
-import { ensureUsageIndexes, USAGE_DB_NAME } from '@shared/ai';
+import { ensureUsageIndexes, loadModelPrices, USAGE_DB_NAME } from '@shared/ai';
 import { DB_NAME as COACH_DB_NAME } from '@shared/coach';
 import { ensureFlightTrafficIndexes } from '@shared/flight-traffic';
 import { ensureMemoryIndexes } from '@shared/memories';
@@ -32,6 +32,8 @@ import { ensureBotReplyIndexes } from './reaction-controls';
 import { ensureSavedPromptsIndexes } from './reply-actions';
 import { ensureSecretaryMessageIndexes, SecretaryActionService, SecretaryMessageService } from './secretary';
 import { registerWrappedRoutes } from './wrapped';
+
+const logger = new Logger('chatbot:init');
 
 let stopCollector: (() => Promise<void>) | undefined;
 let jobWorker: JobWorker | undefined;
@@ -63,6 +65,7 @@ export async function initChatbot(app: Express): Promise<void> {
   await ensureBotReplyIndexes();
   await ensureJobIndexes();
   await ensureSavedPromptsIndexes();
+  await loadModelPrices().catch((err) => logger.error(`Failed to load model prices, using the defaults: ${getErrorMessage(err)}`));
 
   registerWrappedRoutes(app);
 
