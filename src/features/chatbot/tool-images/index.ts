@@ -14,6 +14,8 @@ export { buildLeagueTableImage, LEAGUE_TABLE_IMAGE_BUILDER, selectHighlightedPos
 export { buildLightRailMapImage, hasLightRailStationMap, LIGHT_RAIL_MAP_IMAGE_BUILDER } from './light-rail-map';
 export { generateLeagueTableImage, getZoneColors } from './league-table-image';
 export type { LeagueTableImageInput } from './league-table-image';
+export { buildNbaBracketImage, NBA_BRACKET_IMAGE_BUILDER, selectNbaBracket } from './nba-bracket';
+export { generateNbaBracketImage } from './nba-bracket-image';
 export { buildToolImages, TOOL_IMAGE_BUILDERS } from './registry';
 export { buildWeatherChartImage, selectWeatherChart, WEATHER_CHART_IMAGE_BUILDER } from './weather-chart';
 export type { WeatherChart } from './weather-chart';

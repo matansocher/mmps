@@ -6,22 +6,23 @@ import { scores365Get } from './scores-365-get';
 
 export type GetGamesByDateOptions = {
   readonly date: Date;
+  // Last day of the range, defaults to `date`. 365 returns no games at all for ranges of several months.
+  readonly endDate?: Date;
   readonly competitionIds?: readonly number[];
   readonly competitorIds?: readonly number[];
   readonly langId?: number;
 };
 
-export async function getGamesByDate({ date, competitionIds = [], competitorIds = [], langId = ENGLISH_LANGUAGE_ID }: GetGamesByDateOptions): Promise<ScoresGame[]> {
+export async function getGamesByDate({ date, endDate = date, competitionIds = [], competitorIds = [], langId = ENGLISH_LANGUAGE_ID }: GetGamesByDateOptions): Promise<ScoresGame[]> {
   if (!competitionIds.length && !competitorIds.length) return [];
-  // Format: "DD/MM/YYYY"
-  const day = format(date, 'dd/MM/yyyy');
   const queryParams = {
     appTypeId: `${APP_TYPE_ID}`,
     langId: `${langId}`,
     timezoneName: DEFAULT_TIMEZONE,
     userCountryId: `${COUNTRY_ID}`,
-    startDate: day,
-    endDate: day,
+    // Format: "DD/MM/YYYY"
+    startDate: format(date, 'dd/MM/yyyy'),
+    endDate: format(endDate, 'dd/MM/yyyy'),
     showOdds: 'false',
     ...(competitionIds.length ? { competitions: competitionIds.join(',') } : {}),
     ...(competitorIds.length ? { competitors: competitorIds.join(',') } : {}),

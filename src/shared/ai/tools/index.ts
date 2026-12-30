@@ -22,6 +22,8 @@ export {
 export type { CompetitionTableToolResult, CompetitionTableToolRow } from './sports';
 
 export { makavdiaTool } from './makavdia';
+export { nbaTool } from './nba';
+export type { NbaPlayoffsToolResult } from './nba';
 
 export { calendarTool } from './calendar/calendar.tool';
 
