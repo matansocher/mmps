@@ -8,7 +8,7 @@ import { deleteFile } from '@core/utils';
 import { createEvent } from '@services/google-calendar';
 import { notify } from '@services/notifier';
 import { getTranscriptFromAudio } from '@services/openai/utils/get-transcript-from-audio';
-import { downloadFile, getCallbackQueryData, getMessageData, MessageLoader, sendRichMessage } from '@services/telegram';
+import { downloadFile, getCallbackQueryData, getMessageData, MessageLoader, MessageStreamer, sendRichMessage } from '@services/telegram';
 import { chatRetryJob, exerciseReminderJob } from '@shared/jobs';
 import { deleteAllMemories, deleteMemory, getMemories, getMemoryById, updateMemory } from '@shared/memories';
 import { getReminderById, updateReminderStatus } from '@shared/reminders';
@@ -39,6 +39,7 @@ import {
   TurnTracker,
   UnreadableFileError,
 } from './reply-actions';
+import { ReplyStream } from './reply-stream';
 import { describeSnoozeOption, parseEmailEventCallbackData, parseExerciseCallbackData, parseReminderCallbackData, resolveSnoozeUntil } from './schedulers';
 import {
   ACTION_CALLBACK_PREFIX,
@@ -622,12 +623,13 @@ export class ChatbotController {
     const friendlyReaction = userText?.trim() ? pickFriendlyReaction(userText) : undefined;
     const toolStatus = new ToolStatusReporter(this.bot.api, chatId);
     const tracker = new TurnTracker();
+    const replyStream = new ReplyStream(new MessageStreamer(this.bot.api, chatId), () => toolStatus.hide());
     let response: ChatbotResponse;
     try {
-      response = await this.chatbotService.processMessage(prompt, chatId, { source: 'chatbot-chat', ...options, callbacks: [toolStatus, tracker] });
+      response = await this.chatbotService.processMessage(prompt, chatId, { source: 'chatbot-chat', ...options, callbacks: [toolStatus, tracker, replyStream] });
     } finally {
       // Removed before the reply is sent, and also when the turn fails
-      await toolStatus.dispose();
+      await Promise.all([toolStatus.dispose(), replyStream.stop()]);
     }
 
     // Images aren't saved, so a turn that had some can't run again from a button.

@@ -248,6 +248,40 @@ describe('ChatbotController E2E', () => {
     }
   };
 
+  describe('live reply', () => {
+    // Stands in for the agent: writes the text in the turn's callbacks and lets the draft go out.
+    const write = async (text: string, { callbacks = [] }: ProcessMessageOptions) => {
+      for (const callback of callbacks) callback.handleLLMNewToken?.(text, { prompt: 0, completion: 0 }, 'llm1');
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    };
+    const methods = () => testBot.transport.calls.map(({ method }) => method).filter((method) => method === 'sendRichMessageDraft' || method === 'sendRichMessage');
+
+    it('shows the reply as a draft before sending it', async () => {
+      processMessage.mockImplementation(async (_prompt: string, _chatId: number, options: ProcessMessageOptions) => {
+        await write('Maccabi play on Saturday at 20:30', options);
+        return { message: 'Maccabi play on Saturday at 20:30.', toolResults: [] };
+      });
+
+      await simulateUpdate(testBot, buildTextMessageUpdate({ text: 'when do Maccabi play?' }));
+
+      expect(methods()).toEqual(['sendRichMessageDraft', 'sendRichMessage']);
+      expect(lastPayload('sendRichMessageDraft')?.rich_message.markdown).toEqual('Maccabi play on Saturday at 20:30');
+      expect(lastPayload('sendRichMessage')?.rich_message.markdown).toEqual('Maccabi play on Saturday at 20:30.');
+    });
+
+    it('sends the reply even when drafts fail', async () => {
+      processMessage.mockImplementation(async (_prompt: string, _chatId: number, options: ProcessMessageOptions) => {
+        vi.spyOn(testBot.bot.api, 'sendRichMessageDraft').mockRejectedValue(new Error('bad markdown'));
+        await write('Maccabi play on **Saturday', options);
+        return { message: 'Maccabi play on **Saturday**', toolResults: [] };
+      });
+
+      await simulateUpdate(testBot, buildTextMessageUpdate({ text: 'when do Maccabi play?' }));
+
+      expect(lastPayload('sendRichMessage')?.rich_message.markdown).toEqual('Maccabi play on **Saturday**');
+    });
+  });
+
   describe('next steps', () => {
     it('adds the suggested buttons to the reply after sending it', async () => {
       const keyboard = new InlineKeyboard().text('More', 'next:x:0');

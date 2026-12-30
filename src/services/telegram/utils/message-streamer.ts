@@ -1,101 +1,91 @@
-import type { Bot } from 'grammy';
+import type { Api } from 'grammy';
 import { GrammyError } from 'grammy';
-import { getErrorMessage, Logger } from '@core/utils';
+import { getErrorMessage, Logger, sleep } from '@core/utils';
+import { TELEGRAM_MAX_RICH_MESSAGE_LENGTH } from '../constants';
 
-const MIN_UPDATE_INTERVAL_MS = 500;
-const DEFAULT_UPDATE_INTERVAL_MS = 1500;
+const DEFAULT_UPDATE_INTERVAL_MS = 1000;
+const DEFAULT_RETRY_AFTER_SECONDS = 10;
+const STOP_WAIT_MS = 1000;
+
+// grammY types signals with its own polyfill, which the native AbortSignal works as but doesn't match.
+type GrammySignal = Parameters<Api['sendRichMessageDraft']>[4];
+
+export type MessageStreamerApi = Pick<Api, 'sendRichMessageDraft'>;
 
 export type MessageStreamerOptions = {
-  readonly chatId: number;
-  readonly draftId?: number;
   readonly updateIntervalMs?: number;
-  readonly parseMode?: 'Markdown' | 'HTML';
 };
 
+// Shows a message as a live draft while it is being written. Drafts work in private chats only and vanish by
+// themselves, so call stop() and then send the full message. Draft failures are never thrown.
 export class MessageStreamer {
   private readonly logger = new Logger('telegram:message-streamer');
-  private readonly bot: Bot;
-  private readonly chatId: number;
-  private readonly draftId: number;
-  private updateIntervalMs: number;
-  private readonly parseMode?: 'Markdown' | 'HTML';
+  private readonly draftId = Math.floor(Math.random() * 1_000_000) + 1;
+  private readonly updateIntervalMs: number;
+  private readonly abortController = new AbortController();
 
-  private lastSentText = '';
-  private lastUpdateTime = 0;
-  private pendingText = '';
-  private flushTimer?: ReturnType<typeof setTimeout>;
-  private flushInFlight?: Promise<void>;
+  private pendingMarkdown?: string;
+  private nextSendAt = 0;
+  private timer?: ReturnType<typeof setTimeout>;
+  private inFlight?: Promise<void>;
+  private stopped = false;
 
-  constructor(bot: Bot, options: MessageStreamerOptions) {
-    this.bot = bot;
-    this.chatId = options.chatId;
-    this.draftId = options.draftId ?? Math.floor(Math.random() * 1_000_000) + 1;
-    this.updateIntervalMs = Math.max(MIN_UPDATE_INTERVAL_MS, options.updateIntervalMs ?? DEFAULT_UPDATE_INTERVAL_MS);
-    this.parseMode = options.parseMode;
+  constructor(
+    private readonly api: MessageStreamerApi,
+    private readonly chatId: number,
+    options: MessageStreamerOptions = {},
+  ) {
+    this.updateIntervalMs = options.updateIntervalMs ?? DEFAULT_UPDATE_INTERVAL_MS;
   }
 
-  async updateDraft(text: string): Promise<void> {
-    if (text === this.lastSentText) return;
-
-    this.pendingText = text;
-
-    const now = Date.now();
-    const timeSinceLastUpdate = now - this.lastUpdateTime;
-
-    if (timeSinceLastUpdate >= this.updateIntervalMs) {
-      await this.flush();
-    } else if (!this.flushTimer) {
-      const delay = this.updateIntervalMs - timeSinceLastUpdate;
-      this.flushTimer = setTimeout(() => {
-        this.flushInFlight = this.flush();
-      }, delay);
-    }
+  // Takes the whole text so far. Only the latest text is sent when updates come faster than the interval.
+  update(markdown: string): void {
+    if (this.stopped) return;
+    this.pendingMarkdown = markdown.slice(0, TELEGRAM_MAX_RICH_MESSAGE_LENGTH);
+    this.schedule();
   }
 
-  async finalize(text: string): Promise<number> {
-    if (this.flushTimer) {
-      clearTimeout(this.flushTimer);
-      this.flushTimer = undefined;
-    }
-
-    // Wait for any in-flight flush to complete before sending the real message
-    if (this.flushInFlight) {
-      await this.flushInFlight.catch(() => {});
-    }
-
-    // Send the final content as a real message — drafts are ephemeral and auto-expire
-    const message = await this.bot.api.sendMessage(this.chatId, text, this.parseMode ? { parse_mode: this.parseMode } : undefined);
-    return message.message_id;
+  // Drops an update that wasn't sent yet, e.g. when the text turned out not to be the final message.
+  cancelPending(): void {
+    this.pendingMarkdown = undefined;
+    clearTimeout(this.timer);
+    this.timer = undefined;
   }
 
-  private async flush(): Promise<void> {
-    if (this.flushTimer) {
-      clearTimeout(this.flushTimer);
-      this.flushTimer = undefined;
-    }
-
-    if (this.pendingText === this.lastSentText) return;
-
-    await this.sendDraft(this.pendingText);
+  // Lets a draft that is on its way land first, so it can't show up after the real message. A stuck one is aborted.
+  async stop(): Promise<void> {
+    this.stopped = true;
+    this.cancelPending();
+    if (!this.inFlight) return;
+    await Promise.race([this.inFlight, sleep(STOP_WAIT_MS)]);
+    this.abortController.abort();
   }
 
-  private async sendDraft(text: string): Promise<void> {
+  private schedule(): void {
+    if (this.stopped || this.timer || this.inFlight || this.pendingMarkdown === undefined) return;
+    this.timer = setTimeout(
+      () => {
+        this.timer = undefined;
+        this.inFlight = this.send();
+      },
+      Math.max(0, this.nextSendAt - Date.now()),
+    );
+  }
+
+  private async send(): Promise<void> {
+    const markdown = this.pendingMarkdown ?? '';
+    this.pendingMarkdown = undefined;
+    this.nextSendAt = Date.now() + this.updateIntervalMs;
     try {
-      await this.bot.api.sendMessageDraft(this.chatId, this.draftId, text, this.parseMode ? { parse_mode: this.parseMode } : undefined);
-      this.lastSentText = text;
-      this.lastUpdateTime = Date.now();
+      await this.api.sendRichMessageDraft(this.chatId, this.draftId, { markdown }, undefined, this.abortController.signal as GrammySignal);
     } catch (err) {
       if (err instanceof GrammyError && err.error_code === 429) {
-        const retryAfterMs = (err.parameters?.retry_after ?? 10) * 1000;
-        this.logger.warn(`Rate limited, backing off ${retryAfterMs}ms`);
-        this.updateIntervalMs = Math.max(this.updateIntervalMs, retryAfterMs);
-        this.pendingText = text;
-        if (!this.flushTimer) {
-          this.flushTimer = setTimeout(() => this.flush(), retryAfterMs);
-        }
-        return;
+        this.nextSendAt = Date.now() + (err.parameters.retry_after ?? DEFAULT_RETRY_AFTER_SECONDS) * 1000;
       }
-      this.logger.error(`Failed to send draft: ${getErrorMessage(err)}`);
+      if (!this.stopped) this.logger.warn(`Failed to send a draft to chat ${this.chatId}: ${getErrorMessage(err)}`);
+    } finally {
+      this.inFlight = undefined;
+      this.schedule();
     }
   }
 }

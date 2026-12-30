@@ -47,9 +47,9 @@ describe('retryTransientErrors()', () => {
     expect(prev).toHaveBeenCalledTimes(3);
   });
 
-  test('should not retry getUpdates', async () => {
+  test.each(['getUpdates', 'sendRichMessageDraft'])('should not retry %s', async (method) => {
     const prev = vi.fn().mockRejectedValue(new HttpError('Network request failed', new Error('ECONNRESET')));
-    await expect(callTransformer(prev, 'getUpdates')).rejects.toBeInstanceOf(HttpError);
+    await expect(callTransformer(prev, method)).rejects.toBeInstanceOf(HttpError);
     expect(prev).toHaveBeenCalledTimes(1);
   });
 });

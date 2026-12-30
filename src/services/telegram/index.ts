@@ -5,7 +5,7 @@ export { downloadFile } from './utils/download-file';
 export { MessageLoader } from './utils/message-loader';
 export type { MessageLoaderOptions } from './utils/message-loader';
 export { MessageStreamer } from './utils/message-streamer';
-export type { MessageStreamerOptions } from './utils/message-streamer';
+export type { MessageStreamerApi, MessageStreamerOptions } from './utils/message-streamer';
 export { provideTelegramBot, stopAllTelegramBots } from './utils/provide-telegram-bot';
 export { retryTransientErrors } from './utils/retry-transient-errors';
 export { getBotToken } from './utils/get-bot-token';

@@ -59,15 +59,15 @@ export class ToolStatusReporter extends BaseCallbackHandler {
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
-    if (this.flushTimer) {
-      clearTimeout(this.flushTimer);
-      this.flushTimer = undefined;
-    }
+    this.hide();
     await this.queue;
-    if (this.messageId) {
-      await this.api.deleteMessage(this.chatId, this.messageId).catch(() => {});
-      this.messageId = undefined;
-    }
+  }
+
+  // Removes the checklist, e.g. once the reply is on screen. A tool that starts later brings it back.
+  hide(): void {
+    clearTimeout(this.flushTimer);
+    this.flushTimer = undefined;
+    this.queue = this.queue.then(() => this.removeMessage());
   }
 
   render(): string | undefined {
@@ -123,6 +123,13 @@ export class ToolStatusReporter extends BaseCallbackHandler {
     } catch (err) {
       this.logger.warn(`Failed to update tool status for chat ${this.chatId}: ${getErrorMessage(err)}`);
     }
+  }
+
+  private async removeMessage(): Promise<void> {
+    if (!this.messageId) return;
+    await this.api.deleteMessage(this.chatId, this.messageId).catch(() => {});
+    this.messageId = undefined;
+    this.lastText = undefined;
   }
 
   private getToolName(tool: Serialized): string {

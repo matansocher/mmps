@@ -4,8 +4,9 @@ import { sleep } from '@core/utils';
 const MAX_RETRIES = 2;
 const BASE_DELAY_MS = 1000;
 const MAX_DELAY_MS = 4000;
-// The pollers (bot.start / runner) already back off on their own getUpdates failures
-const SKIPPED_METHODS = new Set(['getUpdates']);
+// The pollers (bot.start / runner) already back off on their own getUpdates failures.
+// A draft is outdated by the next one, so waiting to send it again only delays the real message.
+const SKIPPED_METHODS = new Set(['getUpdates', 'sendRichMessageDraft']);
 
 function getRetryDelayMs(attempt: number, retryAfterSeconds?: number): number {
   if (retryAfterSeconds) {

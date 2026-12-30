@@ -147,6 +147,20 @@ describe('ToolStatusReporter', () => {
     expect(api.sendMessage).toHaveBeenCalledTimes(1);
   });
 
+  test('should hide the checklist and bring it back when another tool starts', async () => {
+    startTool(reporter, 'r1', 'weather');
+    await vi.advanceTimersByTimeAsync(0);
+    reporter.handleToolEnd('ok', 'r1');
+    reporter.hide();
+    await vi.runAllTimersAsync();
+    expect(api.deleteMessage).toHaveBeenCalledExactlyOnceWith(CHAT_ID, MESSAGE_ID);
+    expect(api.editMessageText).not.toHaveBeenCalled();
+
+    startTool(reporter, 'r2', 'web_search');
+    await vi.runAllTimersAsync();
+    expect(api.sendMessage).toHaveBeenLastCalledWith(CHAT_ID, '✅ Weather\n🔎 Searching the web…');
+  });
+
   test('should delete a status message that was still being sent on dispose', async () => {
     const pending: { resolve?: (value: { message_id: number }) => void } = {};
     api.sendMessage.mockReturnValue(new Promise((resolve) => (pending.resolve = resolve)));

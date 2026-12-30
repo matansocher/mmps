@@ -72,6 +72,15 @@ describe('UsageCallbackHandler', () => {
     expect(summary.cost).toEqual(0);
   });
 
+  it('should price a streamed call, which reports its model in generationInfo', async () => {
+    const handler = new UsageCallbackHandler();
+    const generation = { text: '', generationInfo: { model_name: 'gpt-4.1-mini' }, message: { usage_metadata: { input_tokens: 1_000_000, output_tokens: 0 }, response_metadata: {} } };
+    await handler.handleLLMEnd({ generations: [[generation]] } as never);
+
+    expect(handler.summary().model).toEqual('gpt-4.1-mini');
+    expect(handler.summary().cost).toBeCloseTo(0.4, 10);
+  });
+
   it('should fall back to the unknown model bucket when the model cannot be determined', async () => {
     const handler = new UsageCallbackHandler();
     await handler.handleLLMEnd({ generations: [[{ text: '', message: { usage_metadata: { input_tokens: 10, output_tokens: 5 } } }]] } as never);

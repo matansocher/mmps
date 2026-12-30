@@ -87,8 +87,11 @@ export class UsageCallbackHandler extends BaseCallbackHandler {
     for (const generations of output.generations) {
       for (const generation of generations) {
         const meta = (generation as { message?: { response_metadata?: { model_name?: string; model?: string } } }).message?.response_metadata;
+        // Streamed calls report the model here instead of on the message.
+        const streamedModel: unknown = generation.generationInfo?.model_name;
         if (meta?.model_name) return meta.model_name;
         if (meta?.model) return meta.model;
+        if (typeof streamedModel === 'string') return streamedModel;
       }
     }
     return undefined;

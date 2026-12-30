@@ -47,7 +47,8 @@ export class ChatbotService {
   constructor(checkpointer?: BaseCheckpointSaver, sendGuardrailAlert?: (text: string) => Promise<unknown>) {
     this.model = new ChatOpenAI({ model: CHAT_MODEL, reasoning: { effort: CHAT_MODEL_REASONING_EFFORT }, temperature: 0.2, apiKey: env.OPENAI_API_KEY, timeout: 120_000 });
     // Summarization is plain compression, so it runs without a custom temperature.
-    this.summaryModel = new ChatOpenAI({ model: CHAT_MODEL, reasoning: { effort: CHAT_MODEL_REASONING_EFFORT }, apiKey: env.OPENAI_API_KEY, timeout: 120_000 });
+    // Never streamed, so a summary can't show up in the chat as if it were the reply.
+    this.summaryModel = new ChatOpenAI({ model: CHAT_MODEL, reasoning: { effort: CHAT_MODEL_REASONING_EFFORT }, apiKey: env.OPENAI_API_KEY, timeout: 120_000, disableStreaming: true });
 
     const toolCallbackOptions: ToolCallbackOptions = {
       enableLogging: false,
