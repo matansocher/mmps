@@ -24,6 +24,7 @@ const READ_ONLY_TOOL_ACTIONS: Readonly<Record<string, true | readonly string[]>>
   match_prediction_data: true,
   top_matches_for_prediction: true,
   makavdia: true,
+  nba: true,
   wolt_summary: true,
   worldly_summary: true,
   calendar: ['list', 'upcoming', 'list_contacts'],
