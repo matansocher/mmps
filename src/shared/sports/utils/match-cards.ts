@@ -1,5 +1,6 @@
 import { formatInTimeZone } from 'date-fns-tz';
 import { DEFAULT_TIMEZONE } from '@core/config';
+import { COMPETITION_IDS_MAP } from '@services/scores-365';
 import type { CompetitionDetails, MatchDetails, UpcomingMatch } from '@services/scores-365';
 import { classifyMatchStatus } from './classify-match-status';
 import type { MatchStatus } from './classify-match-status';
@@ -59,13 +60,18 @@ export function toMatchCardGroups(details: readonly CompetitionDetails[]): Match
 
 type UpcomingCardMatch = Pick<UpcomingMatch, 'id' | 'competitionName' | 'startTime' | 'homeTeam' | 'awayTeam'> & Partial<Pick<UpcomingMatch, 'competitionId'>>;
 
+// 365Scores gives these the same English names as their English counterparts ("Premier League", "FA Cup").
+const ISRAELI_COMPETITION_IDS: ReadonlySet<number | undefined> = new Set([COMPETITION_IDS_MAP.LIGAT_HAAL, COMPETITION_IDS_MAP.ISR_FA_CUP]);
+
 export function upcomingMatchesToCardGroups(matches: readonly UpcomingCardMatch[]): MatchCardGroup[] {
-  const groups = new Map<string, MatchCard[]>();
-  const competitionIds = new Map<string, number>();
+  const groups = new Map<string, MatchCardGroup>();
   const sorted = [...matches].sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
   for (const match of sorted) {
-    const cards = groups.get(match.competitionName) ?? [];
-    cards.push({
+    const { competitionId, competitionName } = match;
+    const competition = ISRAELI_COMPETITION_IDS.has(competitionId) ? `Israeli ${competitionName}` : competitionName;
+    const key = `${competitionId}:${competitionName}`;
+    const group = groups.get(key) ?? { competition, competitionId, matches: [] };
+    group.matches.push({
       id: match.id,
       date: formatInTimeZone(match.startTime, DEFAULT_TIMEZONE, 'yyyy-MM-dd'),
       time: formatInTimeZone(match.startTime, DEFAULT_TIMEZONE, 'HH:mm'),
@@ -79,10 +85,7 @@ export function upcomingMatchesToCardGroups(matches: readonly UpcomingCardMatch[
       minute: null,
       channel: null,
     });
-    groups.set(match.competitionName, cards);
-    if (match.competitionId && !competitionIds.has(match.competitionName)) {
-      competitionIds.set(match.competitionName, match.competitionId);
-    }
+    groups.set(key, group);
   }
-  return [...groups.entries()].map(([competition, cards]) => ({ competition, competitionId: competitionIds.get(competition), matches: cards }));
+  return [...groups.values()];
 }

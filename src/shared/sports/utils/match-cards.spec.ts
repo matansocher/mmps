@@ -73,6 +73,20 @@ describe('upcomingMatchesToCardGroups()', () => {
     ]);
     expect(groups[1].matches[0]).toEqual(expect.objectContaining({ home: 'Barcelona', away: 'Sevilla', status: 'scheduled', time: '22:00', date: '2026-10-19' }));
   });
+
+  it('should keep the Israeli and English competitions apart when they share a name', () => {
+    const teams = { homeTeam: { id: 1, name: 'Home' }, awayTeam: { id: 2, name: 'Away' } };
+    const groups = upcomingMatchesToCardGroups([
+      { id: 1, competitionId: 42, competitionName: 'Premier League', startTime: '2026-12-30T18:30:00Z', ...teams },
+      { id: 2, competitionId: 7, competitionName: 'Premier League', startTime: '2026-12-30T19:30:00Z', ...teams },
+      { id: 3, competitionId: 42, competitionName: 'Premier League', startTime: '2027-01-02T13:00:00Z', ...teams },
+    ]);
+
+    expect(groups.map((group) => [group.competition, group.competitionId, group.matches.map((match) => match.id)])).toEqual([
+      ['Israeli Premier League', 42, [1, 3]],
+      ['Premier League', 7, [2]],
+    ]);
+  });
 });
 
 describe('toMatchCardSections()', () => {
