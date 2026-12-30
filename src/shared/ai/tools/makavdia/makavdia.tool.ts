@@ -12,6 +12,7 @@ async function runner() {
 
 export const makavdiaTool = tool(runner, {
   name: 'makavdia',
-  description: 'Get the latest NBA game for Deni Avdija from the last 24 hours, including teams, score, and available player statistics. Returns a no-game message if there was no game in that time.',
+  description:
+    'Get the latest NBA game for Deni Avdija from the last 24 hours, including teams, score, and available player statistics. Returns a no-game message if there was no game in that time. Only for how Deni himself played; for the Portland Trail Blazers or any other NBA team, results, standings or playoffs use the nba tool.',
   schema,
 });

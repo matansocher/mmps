@@ -5,6 +5,9 @@ export const LANGUAGE_ID = 2;
 export const ENGLISH_LANGUAGE_ID = 1;
 export const COUNTRY_ID = 6;
 
+// Kept out of COMPETITION_IDS_MAP and COMPETITIONS, which drive the football tools and daily updates.
+export const NBA_COMPETITION_ID = 103;
+
 export const COMPETITION_IDS_MAP = {
   LIGAT_HAAL: 42,
   ISR_FA_CUP: 49,

@@ -292,6 +292,7 @@ export type ScoresGame = {
   readonly roundName?: string;
   readonly roundNum?: number;
   readonly stageNum?: number;
+  readonly stageName?: string;
   readonly seasonNum?: number;
   // 2 = probable, 3 = confirmed.
   readonly lineupsStatus?: number;
@@ -412,6 +413,13 @@ export type ScoresStandingsRow = {
   readonly liveGameId?: number;
   // Position change caused by live games: 1 = up, -1 = down.
   readonly trend?: number;
+  // Basketball only. gamesBehind is "-" for the leader; formattedStrike looks like "W2"; lastX is the last 10 games, like "7-3".
+  readonly pct?: string;
+  readonly gamesBehind?: string;
+  readonly formattedStrike?: string;
+  readonly lastX?: string;
+  readonly homeRecord?: string;
+  readonly awayRecord?: string;
 };
 
 export type ScoresStandings = {

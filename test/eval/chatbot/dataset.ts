@@ -221,6 +221,13 @@ export const dataset: readonly EvalCase[] = [
   // ---------- makavdia (Deni Avdija) ----------
   { id: 'makavdia-01', category: 'makavdia', input: 'how did Deni Avdija play last night?', expect: { tool: 'makavdia' } },
 
+  // ---------- nba ----------
+  { id: 'nba-last-01', category: 'nba', input: 'what was the last score of the Lakers?', expect: { tool: 'nba', action: 'games', args: { team: 'LAL' } } },
+  { id: 'nba-last-02', category: 'nba', input: 'מה הייתה התוצאה האחרונה של הלייקרס?', expect: { tool: 'nba', action: 'games', args: { team: 'LAL' } } },
+  { id: 'nba-next-01', category: 'nba', input: 'when do the Trail Blazers play next?', expect: { tool: 'nba', action: 'games', args: { team: 'POR' } } },
+  { id: 'nba-standing-01', category: 'nba', input: 'where are the Lakers standing?', expect: { tool: 'nba', action: 'standings', args: { team: 'LAL' } } },
+  { id: 'nba-playoffs-01', category: 'nba', input: 'show me the NBA playoff bracket', expect: { tool: 'nba', action: 'playoffs' } },
+
   // ---------- earthquake ----------
   { id: 'quake-01', category: 'earthquake', input: 'any recent earthquakes?', expect: { tool: 'earthquake_monitor' } },
 
