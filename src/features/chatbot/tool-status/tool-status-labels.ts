@@ -42,7 +42,6 @@ export const TOOL_STATUSES: Readonly<Record<string, ToolStatus>> = {
   memory: { title: 'Memory', running: ['🧠 Checking my memory', '🧠 It’s on the tip of my tongue', '🧠 Looking through my notes'] },
   nba: { title: 'NBA', running: ['🏀 Checking the NBA', '🏀 Asking the referee', '🏀 Watching the buzzer beaters'] },
   polymarket: { title: 'Polymarket', running: ['📈 Checking Polymarket', '📈 Seeing where the money is'] },
-  rain_radar: { title: 'Rain radar', running: ['🌧️ Checking the rain radar', '🌧️ Following the clouds'] },
   recipes: { title: 'Recipes', running: ['🍳 Looking up recipes', '🍳 Asking an imaginary nonna', '🍳 Looking for something with too much garlic'] },
   restaurant_booking: { title: 'Restaurants', running: ['🍽️ Looking for a table', '🍽️ Sweet-talking the hostess', '🍽️ Checking who has room'] },
   smart_reminders: { title: 'Reminders', running: ['⏰ Handling reminders', '⏰ Tying a string around my finger'] },
