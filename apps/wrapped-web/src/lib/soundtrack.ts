@@ -1,5 +1,5 @@
 // The whole soundtrack is synthesized here: one steady beat, and every scene swaps the instruments on the next bar.
-export type SceneName = 'cover' | 'guess' | 'record' | 'trip' | 'cat' | 'nemesis' | 'craving' | 'reminders' | 'whiteboard' | 'character' | 'finale';
+export type SceneName = 'cover' | 'guess' | 'trivia' | 'record' | 'trip' | 'cat' | 'meow' | 'nemesis' | 'craving' | 'petting' | 'reminders' | 'whiteboard' | 'court' | 'award' | 'character' | 'finale';
 
 type Groove = {
   readonly roots: readonly number[]; // MIDI note of each bar
@@ -23,9 +23,20 @@ const JAPANESE = [0, 1, 5, 7, 8]; // the "in" scale
 const GROOVES: Record<SceneName, Groove> = {
   cover: { roots: [45, 41], scale: PENTATONIC, pad: 'minor', hat: '....x.......x...' },
   guess: { roots: [45, 45, 41, 43], scale: PENTATONIC, kick: 'x...x...x...x...', hat: '..x...x...x...x.', bass: 'x..x..x.x..x..o.', lead: '0...2...3...2...', leadVoice: 'square' },
+  trivia: {
+    roots: [43, 43, 46, 48],
+    scale: PENTATONIC,
+    kick: 'x.....x.x.....x.',
+    snare: '....x.......x...',
+    hat: 'x.x.x.x.x.x.x.x.',
+    bass: 'x..x....x..o..f.',
+    lead: '0.....2.....1...',
+    leadVoice: 'square',
+  },
   record: { roots: [45, 41, 48, 43], scale: PENTATONIC, kick: 'x.......x.......', hat: 'x.x.x.x.x.x.x.x.', pad: 'minor' },
   trip: { roots: [50, 50, 48, 50], scale: JAPANESE, taiko: 'X..x..x.X...x.xx', lead: '4..3..1.0.....1.', leadVoice: 'triangle' },
   cat: { roots: [41, 46, 43, 48], scale: [0, 4, 7, 9, 10], hat: 'x..xx..xx..xx..x', bass: 'x...f...o...f...', lead: '..2..3....1.4...', leadVoice: 'triangle' },
+  meow: { roots: [48, 53, 50, 43], scale: [0, 4, 7, 9, 10], hat: '..x...x...x...x.', bass: 'x.....f.o.....f.' },
   nemesis: {
     roots: [40, 40, 41, 39],
     scale: [0, 1, 3, 6, 7],
@@ -46,8 +57,30 @@ const GROOVES: Record<SceneName, Groove> = {
     lead: '..2...3...4.3...',
     leadVoice: 'square',
   },
+  petting: {
+    roots: [45, 48, 50, 52],
+    scale: PENTATONIC,
+    kick: 'x...x...x...x...',
+    snare: '..x...x...x...x.',
+    hat: 'xxxxxxxxxxxxxxxx',
+    bass: 'xoxoxoxoxoxoxoxo',
+    lead: '0.1.2.3.4.3.2.1.',
+    leadVoice: 'square',
+  },
   reminders: { roots: [48, 45, 41, 43], scale: PENTATONIC, hat: 'x...x...x...x...', kick: 'x...............', bass: 'x.......f.......', lead: '4.2.4.2.3.1.3.1.', leadVoice: 'triangle' },
   whiteboard: { roots: [45, 48, 41, 43], scale: PENTATONIC, kick: 'x...x...x...x...', hat: '..x...x...x...x.', bass: 'x.x.o.x.x.x.o.f.', lead: '0123432101234321', leadVoice: 'square' },
+  court: { roots: [38, 38, 43, 45], scale: [0, 2, 3, 7, 8], taiko: 'X.......X.....x.', bass: 'x...f...x...f...', lead: '4...3...2...0...', leadVoice: 'triangle' },
+  award: {
+    roots: [48, 53, 55, 48],
+    scale: [0, 2, 4, 7, 9],
+    kick: 'x.......x.......',
+    snare: '......xx......xx',
+    hat: 'x...x...x...x...',
+    bass: 'x.......f.......',
+    lead: '0.2.3...4.3.2...',
+    leadVoice: 'triangle',
+    pad: 'major',
+  },
   character: { roots: [40], scale: PENTATONIC, snare: 'xxxxxxxxxxxxxxxx', kick: 'x.......x.......' },
   finale: { roots: [45, 41, 48, 43], scale: PENTATONIC, kick: 'x...x...x...x...', snare: '....x.......x...', hat: '..x...x...x...x.', bass: 'x..x..o.x..x..f.', pad: 'minor' },
 };
@@ -144,6 +177,35 @@ class Soundtrack {
     if (!this.context) return;
     // Short low bursts, 24 a second, are what makes it a purr and not a hum
     for (let i = 0; i < 30; i++) this.tone(70 + (i % 2) * 12, this.context.currentTime + i / 24, 0.04, 'sawtooth', 0.4, false, 320);
+  }
+
+  meow(seconds: number): void {
+    if (!this.context || !this.master) return;
+    const at = this.context.currentTime + 0.05;
+    const oscillator = this.context.createOscillator();
+    const mouth = this.context.createBiquadFilter();
+    const gain = this.context.createGain();
+    oscillator.type = 'sawtooth';
+    oscillator.frequency.setValueAtTime(480, at);
+    oscillator.frequency.linearRampToValueAtTime(760, at + seconds * 0.35);
+    oscillator.frequency.linearRampToValueAtTime(420, at + seconds);
+    // The mouth opens and closes, which turns a buzz into "me-ow"
+    mouth.type = 'bandpass';
+    mouth.Q.value = 3;
+    mouth.frequency.setValueAtTime(700, at);
+    mouth.frequency.linearRampToValueAtTime(2200, at + seconds * 0.4);
+    mouth.frequency.linearRampToValueAtTime(600, at + seconds);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.linearRampToValueAtTime(0.6, at + seconds * 0.25);
+    gain.gain.linearRampToValueAtTime(0.0001, at + seconds);
+    oscillator.connect(mouth).connect(gain).connect(this.master);
+    oscillator.start(at);
+    oscillator.stop(at + seconds + 0.02);
+  }
+
+  gavel(): void {
+    this.thud(2.2);
+    setTimeout(() => this.thud(2.2), 170);
   }
 
   scribble(): void {

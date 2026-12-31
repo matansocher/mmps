@@ -12,6 +12,27 @@ export function useTimeline(moments: readonly number[], isRunning = true): numbe
   return phase;
 }
 
+// A quiz of a few rounds: a pick stays on screen for `replyMs`, then the next round starts.
+export function useRounds(count: number, replyMs: number, onOver: () => void) {
+  const [answers, setAnswers] = useState<readonly string[]>([]);
+  const [round, setRound] = useState(0);
+  const isOver = round >= count;
+  const isAnswered = answers.length > round;
+
+  useEffect(() => {
+    if (!isAnswered) return;
+    const timer = setTimeout(() => setRound(round + 1), replyMs);
+    return () => clearTimeout(timer);
+  }, [isAnswered, round, replyMs]);
+
+  useEffect(() => {
+    if (isOver) onOver();
+  }, [isOver, onOver]);
+
+  const pick = (answer: string) => setAnswers([...answers.slice(0, round), answer]);
+  return { round, picked: answers[round] ?? null, answers, pick, isOver };
+}
+
 export function useCountUp(target: number, durationMs: number, isRunning = true): number {
   const [value, setValue] = useState(0);
   useEffect(() => {
