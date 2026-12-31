@@ -41,6 +41,7 @@ export const TOOL_STATUSES: Readonly<Record<string, ToolStatus>> = {
   match_summary: { title: 'Match summary', running: ['⚽ Getting the match summary', '⚽ Rewinding the tape'] },
   meetups: { title: 'Meetups', running: ['🤝 Checking your meetups', '🤝 Checking who you owe a coffee'] },
   memory: { title: 'Memory', running: ['🧠 Checking my memory', '🧠 It’s on the tip of my tongue', '🧠 Looking through my notes'] },
+  navigation: { title: 'Navigation', running: ['🧭 Finding the way', '🧭 Recalculating the route', '🧭 Turning the map the right way up'] },
   nba: { title: 'NBA', running: ['🏀 Checking the NBA', '🏀 Asking the referee', '🏀 Watching the buzzer beaters'] },
   polymarket: { title: 'Polymarket', running: ['📈 Checking Polymarket', '📈 Seeing where the money is'] },
   recipes: { title: 'Recipes', running: ['🍳 Looking up recipes', '🍳 Asking an imaginary nonna', '🍳 Looking for something with too much garlic'] },

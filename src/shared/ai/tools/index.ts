@@ -36,6 +36,7 @@ export { exerciseAnalyticsTool } from './exercise/exercise-analytics.tool';
 export { googleMapsPlaceTool } from './maps/google-maps-place.tool';
 export { googlePlaceDetailsTool } from './maps/google-place-details.tool';
 export { placesTool } from './places/places.tool';
+export { navigationTool } from './navigation';
 
 export { footballTransfersTool } from './football-transfers';
 

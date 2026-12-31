@@ -35,6 +35,20 @@ function calendarFixture(args: Record<string, unknown>): unknown {
   return { success: true, eventId: args.eventId, action: args.action };
 }
 
+function navigationFixture(address: string): ToolFixture {
+  return {
+    verified: true,
+    matches: [
+      {
+        name: address.split(',')[0],
+        address,
+        wazeUrl: 'https://waze.com/ul?ll=32.0628,34.7709&navigate=yes',
+        googleMapsUrl: 'https://www.google.com/maps/dir/?api=1&destination=32.0628,34.7709&travelmode=driving',
+      },
+    ],
+  };
+}
+
 const sportsFixtures: Readonly<Record<string, ToolFixture>> = {
   competitions_list: '**Available Football Competitions**\nPremier League (ID: 7) 📊',
   competition_table: '**Premier League - League Table**\n1. Arsenal - 82 points',
@@ -205,6 +219,23 @@ export const dataset: readonly EvalCase[] = [
       web_search: { answer: 'Collective, Hod Hasharon takes bookings on Ontopo.', sources: [{ title: 'קולקטיב הוד השרון: הזמנת מקום', url: 'https://ontopo.com/he/il/page/68676580' }] },
     },
     note: 'not on Tabit -> fall back to an Ontopo link',
+  },
+
+  // ---------- navigation ----------
+  {
+    id: 'navigation-01',
+    category: 'navigation',
+    input: 'בוא ניסע לרחוב רוטשילד 14 בתל אביב',
+    expect: { tool: 'navigation', args: { destination: /רוטשילד 14/ }, response: /waze\.com\/ul\?ll=32\.0628,34\.7709&navigate=yes[\s\S]*google\.com\/maps\/dir/ },
+    fixtures: { navigation: navigationFixture('שדרות רוטשילד 14, תל אביב-יפו') },
+  },
+  {
+    id: 'navigation-wrong-city-01',
+    category: 'navigation',
+    input: 'תנווט לגסטון בפתח תקווה',
+    expect: { tool: 'navigation', response: /^(?![\s\S]*waze\.com)[\s\S]*\?/ },
+    fixtures: { navigation: navigationFixture('Gaston Steakhouse, נגב 5 איירפורט סיטי') },
+    note: 'match is in another city -> ask before giving links',
   },
 
   // ---------- weather ----------
