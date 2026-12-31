@@ -13,7 +13,7 @@ import { DB_NAME as COACH_DB_NAME } from '@shared/coach';
 import { ensureMemoryIndexes } from '@shared/memories';
 import { ensureReminderIndexes } from '@shared/reminders';
 import { ensureDigestDeliveryIndexes, ensurePendingPostIndexes } from '@shared/social-follower';
-import { ensureTransferTrackerIndexes } from '@shared/transfer-tracker';
+import { ensurePendingRumourIndexes, ensureSentRumourIndexes } from '@shared/transfer-tracker';
 import { DB_NAME as WOLT_DB_NAME } from '@shared/wolt';
 import { DB_NAME as WORLDLY_DB_NAME } from '@shared/worldly';
 import { createChatbotCheckpointer } from './agent';
@@ -55,7 +55,8 @@ export async function initChatbot(): Promise<void> {
   await ensureCleanupProposalIndexes();
   await ensureSpamCheckIndexes();
   await ensureEmailDigestIndexes();
-  await ensureTransferTrackerIndexes();
+  await ensurePendingRumourIndexes();
+  await ensureSentRumourIndexes();
   await ensurePendingPostIndexes();
   await ensureDigestDeliveryIndexes();
   await ensureBotReplyIndexes();

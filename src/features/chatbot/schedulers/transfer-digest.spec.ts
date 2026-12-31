@@ -1,6 +1,8 @@
 import type { Bot } from 'grammy';
+import { MY_USER_ID } from '@core/config';
 import { getPendingRumours, markPendingRumoursSent } from '@shared/transfer-tracker';
 import type { PendingRumour } from '@shared/transfer-tracker';
+import type { ChatbotService } from '../chatbot.service';
 import { transferDigest } from './transfer-digest';
 
 vi.mock('@shared/transfer-tracker', () => ({ getPendingRumours: vi.fn(), markPendingRumoursSent: vi.fn() }));
@@ -31,6 +33,8 @@ describe('transferDigest()', () => {
   const sendRichMessage = vi.fn();
   const sendMessage = vi.fn();
   const bot = { api: { sendRichMessage, sendMessage } } as unknown as Bot;
+  const recordProactiveMessage = vi.fn();
+  const chatbotService = { recordProactiveMessage } as unknown as ChatbotService;
 
   beforeEach(() => {
     vi.resetAllMocks();
@@ -39,7 +43,7 @@ describe('transferDigest()', () => {
   it('should do nothing when no rumours are pending', async () => {
     vi.mocked(getPendingRumours).mockResolvedValue([]);
 
-    await transferDigest(bot);
+    await transferDigest(bot, chatbotService);
 
     expect(sendRichMessage).not.toHaveBeenCalled();
     expect(markPendingRumoursSent).not.toHaveBeenCalled();
@@ -49,13 +53,14 @@ describe('transferDigest()', () => {
     const pending = [createPending(), createPending({ rumourId: 'player-to-lione', toClub: 'Lione', probability: 70 })];
     vi.mocked(getPendingRumours).mockResolvedValue(pending);
 
-    await transferDigest(bot);
+    await transferDigest(bot, chatbotService);
 
     const { markdown } = sendRichMessage.mock.calls[0][1];
     expect(markdown).toContain('(1)');
     expect(markdown).toContain('70%');
     expect(markdown).not.toContain('40%');
     expect(markPendingRumoursSent).toHaveBeenCalledWith(pending);
+    expect(recordProactiveMessage).toHaveBeenCalledWith(MY_USER_ID, markdown, 'transfer-digest', { untrusted: true });
   });
 
   test.each<{ case: string; other: Partial<PendingRumour> }>([
@@ -65,7 +70,7 @@ describe('transferDigest()', () => {
   ])('should keep rumours that differ in $case', async ({ other }) => {
     vi.mocked(getPendingRumours).mockResolvedValue([createPending(), createPending({ rumourId: 'other', ...other })]);
 
-    await transferDigest(bot);
+    await transferDigest(bot, chatbotService);
 
     expect(sendRichMessage.mock.calls[0][1].markdown).toContain('(2)');
   });
@@ -74,7 +79,7 @@ describe('transferDigest()', () => {
     vi.mocked(getPendingRumours).mockResolvedValue([createPending()]);
     sendRichMessage.mockRejectedValue(new Error('rich messages unavailable'));
 
-    await transferDigest(bot);
+    await transferDigest(bot, chatbotService);
 
     expect(sendMessage.mock.calls[0][1]).toContain('Arsenal → Lyon');
     expect(markPendingRumoursSent).toHaveBeenCalledTimes(1);
@@ -85,8 +90,9 @@ describe('transferDigest()', () => {
     sendRichMessage.mockRejectedValue(new Error('rich messages unavailable'));
     sendMessage.mockRejectedValue(new Error('telegram down'));
 
-    await transferDigest(bot);
+    await transferDigest(bot, chatbotService);
 
     expect(markPendingRumoursSent).not.toHaveBeenCalled();
+    expect(recordProactiveMessage).not.toHaveBeenCalled();
   });
 });

@@ -1,11 +1,16 @@
 import type { AnyBulkWriteOperation, ObjectId } from 'mongodb';
 import { getMongoCollection } from '@core/mongo';
 import type { CreatePendingRumourData, PendingRumour } from '../types';
-import { DB_NAME, MAX_DIGEST_SENDS } from './constants';
+import { DB_NAME, MAX_DIGEST_SENDS, PENDING_RUMOUR_TTL_SECONDS } from './constants';
 import { recordSentRumours } from './sent-rumour.repository';
 
 function getCollection() {
   return getMongoCollection<PendingRumour>(DB_NAME, 'PendingRumour');
+}
+
+export async function ensurePendingRumourIndexes(): Promise<void> {
+  const collection = getCollection();
+  await collection.createIndex({ collectedAt: 1 }, { expireAfterSeconds: PENDING_RUMOUR_TTL_SECONDS });
 }
 
 // Stores the latest snapshot of each collected rumour, one document per rumour.
