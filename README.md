@@ -13,7 +13,7 @@ npm install
 
 # Configure environment
 cp .env.example .env          # then fill in values you need
-# At minimum: MONGO_DB_URL, LOCAL_ACTIVE_BOT_ID, the bot's *_TELEGRAM_BOT_TOKEN,
+# At minimum: MONGO_DB_URL, MY_EMAIL, LOCAL_ACTIVE_BOT_ID, the bot's *_TELEGRAM_BOT_TOKEN,
 # and OPENAI_API_KEY.
 
 # Run a single bot locally (IDs are UPPERCASE: CHATBOT, CHILLI, COACH, WOLT, WORLDLY, LEARNER, RAIL)
@@ -24,7 +24,7 @@ LOCAL_ACTIVE_BOT_ID=CHATBOT npm run dev
 
 | ID          | Description                                                                 |
 |-------------|-----------------------------------------------------------------------------|
-| `CHATBOT`   | AI assistant with 38 tools (weather, calendar, gmail, reminders, sports, github, polymarket, spotify, whatsapp, etc.) |
+| `CHATBOT`   | AI assistant with 41 tools (weather, calendar, gmail, reminders, sports, github, polymarket, spotify, whatsapp, etc.) |
 | `CHILLI`    | Persona bot — replies as the user's cat in Hebrew                           |
 | `COACH`     | Sports analytics, predictions, schedules                                    |
 | `WOLT`      | Wolt restaurant availability watcher + notifications                        |

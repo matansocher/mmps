@@ -69,7 +69,7 @@ features/{bot-name}/
 
 ### Available Bots
 
-1. **Chatbot** - AI assistant with 38 tools
+1. **Chatbot** - AI assistant with 41 tools
 2. **Chilli** - Cat persona bot (Hebrew)
 3. **Coach** - Sports analytics and predictions
 4. **Wolt** - Restaurant notifications

@@ -48,6 +48,9 @@ MONGO_DB_URL=mongodb+srv://user:pass@cluster.mongodb.net/
 # AI APIs
 OPENAI_API_KEY=sk-...
 
+# Owner's Gmail address (required)
+MY_EMAIL=you@gmail.com
+
 # Bot Tokens
 CHATBOT_TELEGRAM_BOT_TOKEN=...
 COACH_TELEGRAM_BOT_TOKEN=...

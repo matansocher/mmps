@@ -22,6 +22,9 @@ MONGO_DB_URL=mongodb://localhost:27017
 # Application Mode
 IS_PROD=false
 
+# Your Gmail address (the server does not start without it)
+MY_EMAIL=you@gmail.com
+
 # At least one bot token
 CHATBOT_TELEGRAM_BOT_TOKEN=<your-token>
 ```

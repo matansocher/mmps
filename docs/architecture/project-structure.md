@@ -132,28 +132,23 @@ services/github/
 └── utils/
     ├── octokit.ts                     # Octokit client initialization
     ├── mappers.ts                     # Data transformation helpers
-    ├── create-issue.ts                # createIssue() function
-    ├── get-issue.ts                   # getIssue() function
-    ├── update-issue.ts                # updateIssue() function
-    ├── create-issue-comment.ts        # createIssueComment() function
-    ├── create-pull-request-comment.ts # createPullRequestComment() function
-    ├── list-issues.ts                 # listIssues() function
-    ├── list-pull-requests.ts          # listPullRequests() function
+    ├── github-request.ts              # Shared request + error handling
+    ├── issues.ts                      # Issues, comments and labels
+    ├── pull-requests.ts               # PRs, files, checks, reviews and merge
+    ├── workflows.ts                   # Workflow runs, job logs and dispatch
     └── index.ts                       # Barrel exports
 ```
 
 **Benefits of utils breakdown**:
-- Single responsibility per file
+- One file per area (issues, pull requests, workflows)
 - Easy to test individual functions
 - Clear separation of concerns
-- Scalable for adding more operations
-- Each function handles its own error logging
+- Error handling and logging live in one place
 
 ### Service Catalog
 
 | Service | Purpose |
 | --- | --- |
-| `adsb` | Live aircraft positions in a radius (adsb.lol, adsb.fi fallback; no key) |
 | `booking` | Booking.com hotel search (RapidAPI) |
 | `chart` | Canvas-rendered line charts |
 | `earthquake-api` | USGS quake feed |
@@ -170,12 +165,13 @@ services/github/
 | `light-rail` | Tel Aviv light rail Red Line timetable (GTFS), departures and nearest stations |
 | `metacritic` | Game critic/user scores via Metacritic's undocumented web backend (no key) |
 | `notifier` | Cross-bot notifier (`NOTIFIER_TELEGRAM_BOT_TOKEN`) |
+| `ontopo` | Ontopo booking links (no key) |
 | `openai` | OpenAI API helpers (usage-metered, except embeddings) |
 | `playstation-store` | PlayStation Store prices |
 | `polymarket` | Prediction markets |
-| `rain-radar` | Rain radar imagery |
-| `scores-365` | Football live scores |
+| `scores-365` | Football and NBA scores, standings and fixtures |
 | `spotify` | Spotify API + auth refresh |
+| `tabit` | Tabit restaurant search, free tables and booking links |
 | `telegram` | grammY bot utilities — the only Telegram bot service |
 | `telegram-client` | MTProto client (user mode) for message history |
 | `telegram-scraper` | Public channel posts via the t.me/s web preview (no key) |
@@ -190,7 +186,7 @@ services/github/
 
 ## Shared Modules
 
-`src/shared/` holds business logic reused across bots: `agenda-image`, `ai/` (agents, tools, usage, utils), `calendar-contacts`, `coach`, `cooker`, `flight-traffic`, `friends`, `game-price-watcher`, `game-releases`, `hotel-watcher`, `image-card`, `jobs` (background job definitions), `map-service`, `meet-friends`, `memories`, `polymarket-follower`, `rail-trip`, `reminders`, `social-follower`, `sports`, `spotify-follower`, `telegram-mini-app-auth`, `trainer`, `transfer-tracker`, `whatsapp-outbox`, `wolt`, `worldly`.
+`src/shared/` holds business logic reused across bots: `agenda-image`, `ai/` (agents, tools, usage, utils), `calendar-contacts`, `coach`, `cooker`, `friends`, `game-price-watcher`, `game-releases`, `hotel-watcher`, `image-card`, `jobs` (background job definitions), `map-service`, `meet-friends`, `memories`, `nba`, `polymarket-follower`, `rail-trip`, `reminders`, `restaurants`, `social-follower`, `sports`, `spotify-follower`, `telegram-mini-app-auth`, `trainer`, `transfer-tracker`, `whatsapp-outbox`, `wolt`, `worldly`.
 
 ## AI Tools Structure
 
@@ -206,11 +202,12 @@ shared/ai/
 │   ├── social/
 │   └── ...
 │
+├── pricing/                           # Model prices stored in Mongo
 ├── usage/                             # Token/cost usage tracking (repository + record helpers)
 └── utils/                             # AI utilities
     ├── tool-callback-handler.ts       # Tool execution callbacks
     ├── usage-callback-handler.ts      # Token usage metering
-    └── model-pricing.ts               # USD-per-token pricing table
+    └── model-pricing.ts               # Default prices and cost calculation
 ```
 
 ## Configuration Files
