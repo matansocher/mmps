@@ -1,7 +1,7 @@
 import { getMongoCollection } from '@core/mongo';
 import type { WhatsAppContactUpdate } from '@services/whatsapp/types';
-import type { WhatsAppContact, WhatsAppRecipient } from '../types';
-import { nameTokens, pickNameMatches } from '../utils';
+import type { WhatsAppContact, WhatsAppNickname, WhatsAppRecipient } from '../types';
+import { isSameNickname, nameTokens, pickNameMatches } from '../utils';
 import { CONTACTS_COLLECTION, DB_NAME } from './constants';
 
 const MAX_RESULTS = 10;
@@ -59,6 +59,31 @@ export async function findSavedPeople(names: string[]): Promise<WhatsAppContact[
     .sort({ updatedAt: -1 })
     .toArray();
   return pickNameMatches(contacts, names);
+}
+
+export async function getWhatsAppGroupsWithNicknames(): Promise<WhatsAppContact[]> {
+  return getCollection()
+    .find({ 'nicknames.0': { $exists: true } })
+    .sort({ savedName: 1 })
+    .toArray();
+}
+
+export async function findWhatsAppGroupByNickname(nickname: WhatsAppNickname): Promise<WhatsAppContact | undefined> {
+  return (await getWhatsAppGroupsWithNicknames()).find(({ nicknames }) => nicknames?.some((saved) => isSameNickname(saved, nickname)));
+}
+
+// Returns whether the nickname was saved.
+export async function removeWhatsAppGroupNickname(nickname: WhatsAppNickname): Promise<boolean> {
+  const group = await findWhatsAppGroupByNickname(nickname);
+  if (!group) return false;
+  await getCollection().updateOne({ _id: group._id }, { $set: { nicknames: group.nicknames?.filter((saved) => !isSameNickname(saved, nickname)) } });
+  return true;
+}
+
+// A nickname means one group, so saving it again moves it.
+export async function saveWhatsAppGroupNickname(chatId: string, nickname: WhatsAppNickname): Promise<void> {
+  await removeWhatsAppGroupNickname(nickname);
+  await getCollection().updateOne({ _id: chatId }, { $push: { nicknames: nickname } });
 }
 
 export async function setWhatsAppSuggestions(chatId: string, suggestMessages: boolean): Promise<void> {

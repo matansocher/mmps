@@ -1,9 +1,13 @@
 import type { ObjectId } from 'mongodb';
 
+// Who a group nickname names: one entry per person, holding the spellings of that name, e.g. [['רן', 'Ran'], ['עידן', 'Idan']].
+export type WhatsAppNickname = readonly (readonly string[])[];
+
 export type WhatsAppContact = {
   readonly _id: string; // WhatsApp JID of a person or a group
   readonly savedName?: string; // the owner's address book name, or the group subject
   readonly pushName?: string; // the name the person chose for themselves
+  readonly nicknames?: readonly WhatsAppNickname[]; // what the owner calls this group
   readonly suggestMessages?: boolean; // suggest writing in this chat; off until the owner turns it on
   readonly transcribeVoice?: boolean; // post transcriptions of voice notes in this chat
   readonly transcriptionStoppedInChat?: boolean; // someone in the chat turned transcription off by sending the stop phrase

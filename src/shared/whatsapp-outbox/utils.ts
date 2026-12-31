@@ -1,4 +1,4 @@
-import type { WhatsAppContact, WhatsAppRecipient } from './types';
+import type { WhatsAppContact, WhatsAppNickname, WhatsAppRecipient } from './types';
 
 const PHONE_SUFFIX = '@s.whatsapp.net';
 const GROUP_SUFFIX = '@g.us';
@@ -41,6 +41,14 @@ export function nameTokens(name: string): string[] {
       .toLowerCase()
       .match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
   );
+}
+
+// The same people in any order. One shared spelling per person is enough, so Hebrew and English can be mixed.
+export function isSameNickname(a: WhatsAppNickname, b: WhatsAppNickname): boolean {
+  const toKeys = (nickname: WhatsAppNickname) => nickname.map((spellings) => spellings.map((spelling) => nameTokens(spelling).join(' ')).filter(Boolean));
+  const [first, second] = [toKeys(a), toKeys(b)];
+  const covers = (people: string[][], others: string[][]) => people.every((person) => others.some((other) => other.some((spelling) => person.includes(spelling))));
+  return first.length === second.length && covers(first, second) && covers(second, first);
 }
 
 // Matches whole words, so "Dan" doesn't find "Daniel". An exact name beats a longer one: "Dana" over "Dana Cohen".
