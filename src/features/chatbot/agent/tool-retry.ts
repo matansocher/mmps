@@ -47,7 +47,7 @@ const READ_ONLY_TOOL_ACTIONS: Readonly<Record<string, true | readonly string[]>>
   game_scores: true,
   hotel_watcher: ['list'],
   memory: ['recall'],
-  whatsapp: ['find_contact', 'recent_chats', 'search_messages', 'list_settings', 'list_facts'],
+  whatsapp: ['find_contact', 'find_group', 'list_nicknames', 'recent_chats', 'search_messages', 'list_settings', 'list_facts'],
 };
 
 const TRANSIENT_ERROR_CODES = new Set([

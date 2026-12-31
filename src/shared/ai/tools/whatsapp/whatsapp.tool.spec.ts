@@ -3,10 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createWhatsAppDraft,
   deletePersonFact,
+  findWhatsAppContactByNickname,
   getPersonFacts,
   getRecentWhatsAppChats,
   getWhatsAppChatsWithSettings,
   getWhatsAppContact,
+  getWhatsAppContactsWithNicknames,
+  removeWhatsAppNickname,
+  saveWhatsAppNickname,
   searchWhatsAppContacts,
   searchWhatsAppMessages,
   setWhatsAppSuggestions,
@@ -18,10 +22,14 @@ vi.mock('@shared/whatsapp-outbox', async () => ({
   ...(await vi.importActual<typeof import('@shared/whatsapp-outbox/utils')>('@shared/whatsapp-outbox/utils')),
   createWhatsAppDraft: vi.fn(),
   deletePersonFact: vi.fn(),
+  findWhatsAppContactByNickname: vi.fn(),
   getPersonFacts: vi.fn(),
   getRecentWhatsAppChats: vi.fn(),
   getWhatsAppChatsWithSettings: vi.fn(),
   getWhatsAppContact: vi.fn(),
+  getWhatsAppContactsWithNicknames: vi.fn(),
+  removeWhatsAppNickname: vi.fn(),
+  saveWhatsAppNickname: vi.fn(),
   searchWhatsAppContacts: vi.fn(),
   searchWhatsAppMessages: vi.fn(),
   setWhatsAppSuggestions: vi.fn(),
@@ -31,6 +39,14 @@ vi.mock('@shared/whatsapp-outbox', async () => ({
 const PHONE = '972501234567@s.whatsapp.net';
 const run = async (input: Parameters<typeof whatsappTool.invoke>[0]) => JSON.parse(String(await whatsappTool.invoke(input)));
 
+const GROUP = { _id: '1@g.us', savedName: 'Thursday football', updatedAt: new Date() };
+const PEOPLE = [
+  ['רן', 'Ran'],
+  ['עידן', 'Idan'],
+];
+const MOSHE = [['משה', 'Moshe']];
+const MUSH = { _id: PHONE, savedName: 'מוש', updatedAt: new Date() };
+
 describe('whatsappTool', () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -39,12 +55,62 @@ describe('whatsappTool', () => {
 
   it('should find contacts', async () => {
     vi.mocked(searchWhatsAppContacts).mockResolvedValue([{ _id: PHONE, savedName: 'Dana', updatedAt: new Date() }]);
-    expect((await run({ action: 'find_contact', query: 'dan' })).contacts).toEqual([{ contactId: PHONE, name: 'Dana', kind: 'person', phone: '+972501234567' }]);
+    expect((await run({ action: 'find_contact', names: ['דן', 'dan'] })).contacts).toEqual([{ contactId: PHONE, name: 'Dana', kind: 'person', phone: '+972501234567' }]);
+  });
+
+  it('should pass every spelling and show the names saved for a person', async () => {
+    vi.mocked(searchWhatsAppContacts).mockResolvedValue([{ ...MUSH, nicknames: [MOSHE] }]);
+    expect((await run({ action: 'find_contact', names: ['משה', 'Moshe'] })).contacts).toEqual([{ contactId: PHONE, name: 'מוש', kind: 'person', phone: '+972501234567', nicknames: [MOSHE] }]);
+    expect(searchWhatsAppContacts).toHaveBeenCalledWith(['משה', 'Moshe']);
+    expect((await run({ action: 'find_contact', query: 'משה' })).success).toEqual(false);
+  });
+
+  it('should say to ask when several contacts match', async () => {
+    vi.mocked(searchWhatsAppContacts).mockResolvedValueOnce([MUSH, GROUP]).mockResolvedValueOnce([MUSH]);
+    expect((await run({ action: 'find_contact', names: ['רן', 'Ran'] })).note).toEqual(expect.stringContaining('ask which one'));
+    expect((await run({ action: 'find_contact', names: ['רן', 'Ran'] })).note).toEqual(undefined);
+  });
+
+  it('should not treat a person as a group', async () => {
+    vi.mocked(findWhatsAppContactByNickname).mockResolvedValue(MUSH);
+    expect((await run({ action: 'find_group', people: MOSHE })).group).toEqual(null);
+  });
+
+  it('should find the group saved for a nickname', async () => {
+    vi.mocked(findWhatsAppContactByNickname).mockResolvedValue(GROUP);
+    expect((await run({ action: 'find_group', people: PEOPLE })).group).toEqual({ contactId: '1@g.us', name: 'Thursday football' });
+    expect(findWhatsAppContactByNickname).toHaveBeenCalledWith(PEOPLE);
+  });
+
+  it('should ask for the group when none is saved', async () => {
+    vi.mocked(findWhatsAppContactByNickname).mockResolvedValue(undefined);
+    expect(await run({ action: 'find_group', people: PEOPLE })).toEqual({ success: true, group: null, note: expect.stringContaining('Ask the user') });
+  });
+
+  it('should save a nickname for a known group or person, but not several people for one person', async () => {
+    vi.mocked(getWhatsAppContact).mockResolvedValueOnce(null).mockResolvedValueOnce(MUSH).mockResolvedValueOnce(GROUP).mockResolvedValueOnce(MUSH);
+    expect((await run({ action: 'save_nickname', contactId: 'x', people: PEOPLE })).success).toEqual(false);
+    expect((await run({ action: 'save_nickname', contactId: PHONE, people: PEOPLE })).success).toEqual(false);
+    expect(saveWhatsAppNickname).not.toHaveBeenCalled();
+    expect(await run({ action: 'save_nickname', contactId: '1@g.us', people: PEOPLE })).toEqual({ success: true, savedFor: 'Thursday football', kind: 'group' });
+    expect(saveWhatsAppNickname).toHaveBeenLastCalledWith('1@g.us', PEOPLE);
+    expect(await run({ action: 'save_nickname', contactId: PHONE, people: MOSHE })).toEqual({ success: true, savedFor: 'מוש', kind: 'person' });
+    expect(saveWhatsAppNickname).toHaveBeenLastCalledWith(PHONE, MOSHE);
+  });
+
+  it('should list and remove nicknames', async () => {
+    vi.mocked(getWhatsAppContactsWithNicknames).mockResolvedValue([{ ...GROUP, nicknames: [PEOPLE] }]);
+    vi.mocked(removeWhatsAppNickname).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    expect((await run({ action: 'list_nicknames' })).chats).toEqual([{ contactId: '1@g.us', name: 'Thursday football', kind: 'group', nicknames: [PEOPLE] }]);
+    expect((await run({ action: 'remove_nickname', people: PEOPLE })).success).toEqual(true);
+    expect((await run({ action: 'remove_nickname', people: PEOPLE })).success).toEqual(false);
   });
 
   it('should show that a chat stopped transcription itself', async () => {
     vi.mocked(searchWhatsAppContacts).mockResolvedValue([{ _id: PHONE, savedName: 'Dana', transcribeVoice: false, transcriptionStoppedInChat: true, updatedAt: new Date() }]);
-    expect((await run({ action: 'find_contact', query: 'dan' })).contacts).toEqual([{ contactId: PHONE, name: 'Dana', kind: 'person', phone: '+972501234567', transcriptionStoppedInChat: true }]);
+    expect((await run({ action: 'find_contact', names: ['דן', 'dan'] })).contacts).toEqual([
+      { contactId: PHONE, name: 'Dana', kind: 'person', phone: '+972501234567', transcriptionStoppedInChat: true },
+    ]);
   });
 
   it('should draft using the stored contact', async () => {
@@ -67,7 +133,7 @@ describe('whatsappTool', () => {
 
   it('should show which contacts have suggestions on', async () => {
     vi.mocked(searchWhatsAppContacts).mockResolvedValue([{ _id: PHONE, savedName: 'Dana', suggestMessages: true, updatedAt: new Date() }]);
-    expect((await run({ action: 'find_contact', query: 'dan' })).contacts).toEqual([{ contactId: PHONE, name: 'Dana', kind: 'person', phone: '+972501234567', suggestions: true }]);
+    expect((await run({ action: 'find_contact', names: ['דן', 'dan'] })).contacts).toEqual([{ contactId: PHONE, name: 'Dana', kind: 'person', phone: '+972501234567', suggestions: true }]);
   });
 
   it('should turn suggestions on only for a known contact and an explicit choice', async () => {

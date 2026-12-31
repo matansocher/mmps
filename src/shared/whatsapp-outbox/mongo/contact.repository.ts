@@ -1,25 +1,35 @@
 import { getMongoCollection } from '@core/mongo';
 import type { WhatsAppContactUpdate } from '@services/whatsapp/types';
-import type { WhatsAppContact, WhatsAppRecipient } from '../types';
-import { nameTokens, pickNameMatches } from '../utils';
+import type { WhatsAppContact, WhatsAppNickname, WhatsAppRecipient } from '../types';
+import { isPartOfNickname, isSameNickname, nameTokens, pickNameMatches, pickWholeNames, toNamePattern } from '../utils';
 import { CONTACTS_COLLECTION, DB_NAME } from './constants';
 
 const MAX_RESULTS = 10;
 
 const getCollection = () => getMongoCollection<WhatsAppContact>(DB_NAME, CONTACTS_COLLECTION);
 
+const hasNickname = ({ nicknames }: WhatsAppContact, nickname: WhatsAppNickname) => nicknames?.some((saved) => isSameNickname(saved, nickname)) ?? false;
+
 export async function saveWhatsAppContacts(contacts: WhatsAppContactUpdate[]): Promise<void> {
   const updatedAt = new Date();
   await getCollection().bulkWrite(contacts.map(({ id, ...names }) => ({ updateOne: { filter: { _id: id }, update: { $set: { ...names, updatedAt } }, upsert: true } })));
 }
 
-export async function searchWhatsAppContacts(query: string): Promise<WhatsAppContact[]> {
-  const name = { $regex: query.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
-  return getCollection()
-    .find({ $or: [{ savedName: name }, { pushName: name }] })
+// The names are spellings of one name. A nickname the owner saved is their explicit choice, so it wins over similar names.
+export async function searchWhatsAppContacts(names: string[]): Promise<WhatsAppContact[]> {
+  const nicknamed = await getWhatsAppContactsWithNicknames();
+  const chosen = nicknamed.find((contact) => hasNickname(contact, [names]));
+  if (chosen) return [chosen];
+
+  const name = { $regex: toNamePattern(names), $options: 'i' };
+  const partial = nicknamed.filter((contact) => isPartOfNickname(contact, names));
+  const partialIds = partial.map(({ _id }) => _id);
+  const contacts = await getCollection()
+    .find({ $or: [{ savedName: name }, { pushName: name }], _id: { $nin: partialIds } })
     .sort({ savedName: -1, updatedAt: -1 })
-    .limit(MAX_RESULTS)
     .toArray();
+  const whole = [...partial, ...pickWholeNames(contacts, names)];
+  return (whole.length ? whole : contacts).slice(0, MAX_RESULTS);
 }
 
 // $max, because messages can arrive late and out of order.
@@ -59,6 +69,31 @@ export async function findSavedPeople(names: string[]): Promise<WhatsAppContact[
     .sort({ updatedAt: -1 })
     .toArray();
   return pickNameMatches(contacts, names);
+}
+
+export async function getWhatsAppContactsWithNicknames(): Promise<WhatsAppContact[]> {
+  return getCollection()
+    .find({ 'nicknames.0': { $exists: true } })
+    .sort({ savedName: 1 })
+    .toArray();
+}
+
+export async function findWhatsAppContactByNickname(nickname: WhatsAppNickname): Promise<WhatsAppContact | undefined> {
+  return (await getWhatsAppContactsWithNicknames()).find((contact) => hasNickname(contact, nickname));
+}
+
+// Returns whether the nickname was saved.
+export async function removeWhatsAppNickname(nickname: WhatsAppNickname): Promise<boolean> {
+  const contact = await findWhatsAppContactByNickname(nickname);
+  if (!contact) return false;
+  await getCollection().updateOne({ _id: contact._id }, { $set: { nicknames: contact.nicknames?.filter((saved) => !isSameNickname(saved, nickname)) } });
+  return true;
+}
+
+// A nickname means one person or group, so saving it again moves it.
+export async function saveWhatsAppNickname(chatId: string, nickname: WhatsAppNickname): Promise<void> {
+  await removeWhatsAppNickname(nickname);
+  await getCollection().updateOne({ _id: chatId }, { $push: { nicknames: nickname } });
 }
 
 export async function setWhatsAppSuggestions(chatId: string, suggestMessages: boolean): Promise<void> {
