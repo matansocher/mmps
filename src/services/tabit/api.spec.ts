@@ -11,7 +11,7 @@ type SearchParams = { readonly q: string; readonly booking?: string };
 const CARD_CONFIG = { future_reservation: { deposit_request: { enabled: true, min_group_size: 1 } } };
 
 function mockSearch(respond: (params: SearchParams) => readonly unknown[], getConfig: () => unknown = () => CARD_CONFIG): void {
-  vi.mocked(axios.get).mockImplementation(async (url, config) => ({ data: url.endsWith('/configuration') ? getConfig() : { organizations: respond(config?.params) } }));
+  vi.mocked(axios.get).mockImplementation(async (url, config) => ({ data: url.endsWith('/configuration') ? getConfig() : { organizations: respond(config?.params as SearchParams) } }));
 }
 
 describe('tabit api', () => {

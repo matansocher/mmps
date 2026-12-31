@@ -26,7 +26,7 @@ const DORIAN: TabitRestaurant = { ...DOK, id: '0123456789abcdef01234567', name: 
 type ToolInput = Parameters<typeof restaurantBookingTool.invoke>[0];
 
 async function run(input: ToolInput) {
-  return JSON.parse(await restaurantBookingTool.invoke(input));
+  return JSON.parse(String(await restaurantBookingTool.invoke(input)));
 }
 
 function savedAs(data: Pick<SavedRestaurant, 'title' | 'platform' | 'restaurantId'>): void {
