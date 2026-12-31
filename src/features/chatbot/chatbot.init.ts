@@ -11,7 +11,6 @@ import { provideTelegramBot } from '@services/telegram';
 import type { WhatsAppDigestMessage } from '@services/whatsapp';
 import { ensureUsageIndexes, loadModelPrices, USAGE_DB_NAME } from '@shared/ai';
 import { DB_NAME as COACH_DB_NAME } from '@shared/coach';
-import { ensureFlightTrafficIndexes } from '@shared/flight-traffic';
 import { ensureMemoryIndexes } from '@shared/memories';
 import { ensureReminderIndexes } from '@shared/reminders';
 import { ensureDigestDeliveryIndexes, ensurePendingPostIndexes } from '@shared/social-follower';
@@ -61,7 +60,6 @@ export async function initChatbot(app: Express): Promise<void> {
   await ensureTransferTrackerIndexes();
   await ensurePendingPostIndexes();
   await ensureDigestDeliveryIndexes();
-  await ensureFlightTrafficIndexes();
   await ensureBotReplyIndexes();
   await ensureJobIndexes();
   await ensureSavedPromptsIndexes();

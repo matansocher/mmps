@@ -33,7 +33,6 @@ vi.mock('@services/github/utils', () => ({ initOctokit: vi.fn() }));
 vi.mock('@services/telegram', () => ({ provideTelegramBot }));
 vi.mock('@shared/ai', () => ({ ensureUsageIndexes: vi.fn(), loadModelPrices: vi.fn().mockResolvedValue(undefined), USAGE_DB_NAME: 'Chatbot' }));
 vi.mock('@shared/coach', () => ({ DB_NAME: 'Coach' }));
-vi.mock('@shared/flight-traffic', () => ({ ensureFlightTrafficIndexes: vi.fn() }));
 vi.mock('@shared/memories', () => ({ ensureMemoryIndexes: vi.fn() }));
 vi.mock('@shared/reminders', () => ({ ensureReminderIndexes: vi.fn() }));
 vi.mock('@shared/social-follower', () => ({ ensureDigestDeliveryIndexes: vi.fn(), ensurePendingPostIndexes: vi.fn() }));
