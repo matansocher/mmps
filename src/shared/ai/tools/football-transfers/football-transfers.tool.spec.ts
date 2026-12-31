@@ -24,7 +24,14 @@ const RUMOURS = [
   createRumour('Marcus Rashford', 'FC Barcelona', 'Manchester United', { probability: 80, status: 'agreed' }),
 ];
 
-async function search(query: Parameters<typeof footballTransfersTool.invoke>[0]) {
+type TransfersQuery = {
+  readonly player?: string;
+  readonly club?: string;
+  readonly direction?: 'in' | 'out';
+  readonly status?: 'agreed';
+};
+
+async function search(query: TransfersQuery) {
   const { total, transfers } = JSON.parse(await footballTransfersTool.invoke(query));
   return { total, players: transfers.map(({ player }: { player: string }) => player) };
 }
