@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from 'vitest';
-import { isSameNickname, phoneToChatId, pickNameMatches, toRecipient } from './utils';
+import { isPartOfNickname, isSameNickname, phoneToChatId, pickNameMatches, pickWholeNames, toNamePattern, toRecipient } from './utils';
 
 describe('phoneToChatId()', () => {
   test.each([
@@ -46,6 +46,36 @@ describe('isSameNickname()', () => {
     { case: 'names without letters', nickname: [['!'], ['?']], expected: false },
   ])('should return $expected for $case', ({ nickname, expected }) => {
     expect(isSameNickname([RAN, IDAN], nickname)).toEqual(expected);
+  });
+});
+
+describe('toNamePattern()', () => {
+  test.each([
+    { names: ['ג׳וק'], saved: "ג'וק", expected: true },
+    { names: ["ג'וק"], saved: 'ג׳וק', expected: true },
+    { names: ['רן', 'Ran'], saved: 'ran levi', expected: true },
+    { names: ['.', '('], saved: 'Dana', expected: false },
+  ])('should return $expected for $names in $saved', ({ names, saved, expected }) => {
+    expect(new RegExp(toNamePattern(names), 'i').test(saved)).toEqual(expected);
+  });
+});
+
+describe('pickWholeNames()', () => {
+  it('should leave out names that only contain the text', () => {
+    const contacts = ['קרן', 'Miranda', 'רן כהן', 'אורן', 'Ran Levi'].map((savedName) => ({ _id: savedName, savedName, updatedAt: new Date() }));
+    expect(pickWholeNames(contacts, ['רן', 'Ran']).map(({ savedName }) => savedName)).toEqual(['רן כהן', 'Ran Levi']);
+  });
+});
+
+describe('isPartOfNickname()', () => {
+  test.each([
+    { names: ['משה', 'Moshe'], expected: true },
+    { names: ['levi'], expected: true },
+    { names: ['Mo'], expected: false },
+    { names: ['!'], expected: false },
+    { names: ['Moshe'], _id: '1@g.us', expected: false },
+  ])('should return $expected for $names in $_id', ({ names, _id = '1@s.whatsapp.net', expected }) => {
+    expect(isPartOfNickname({ _id, nicknames: [[['משה לוי', 'Moshe Levi']]], updatedAt: new Date() }, names)).toEqual(expected);
   });
 });
 

@@ -51,6 +51,27 @@ export function isSameNickname(a: WhatsAppNickname, b: WhatsAppNickname): boolea
   return first.length === second.length && covers(first, second) && covers(second, first);
 }
 
+// A regex for any of the names. Phones type the apostrophe in names like ג'וק in several ways, so they all match each other.
+export function toNamePattern(names: string[]): string {
+  return names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/['׳’‘`´]/g, "['׳’‘`´]")).join('|');
+}
+
+// Contacts with one of the names as whole words: "רן" fits "רן כהן" but not "קרן".
+export function pickWholeNames(contacts: WhatsAppContact[], names: string[]): WhatsAppContact[] {
+  const wanted = names.map(nameTokens).filter((tokens) => tokens.length);
+  return contacts.filter(({ savedName, pushName }) => {
+    const tokens = nameTokens(`${savedName ?? ''} ${pushName ?? ''}`);
+    return wanted.some((name) => name.every((token) => tokens.includes(token)));
+  });
+}
+
+// Whether a name is part of a person's saved name: "Moshe" for someone saved as "Moshe Levi".
+export function isPartOfNickname({ _id, nicknames }: WhatsAppContact, names: string[]): boolean {
+  if (_id.endsWith(GROUP_SUFFIX)) return false;
+  const saved = (nicknames ?? []).flat(2).map(nameTokens);
+  return names.map(nameTokens).some((tokens) => tokens.length > 0 && saved.some((spelling) => tokens.every((token) => spelling.includes(token))));
+}
+
 // Matches whole words, so "Dan" doesn't find "Daniel". An exact name beats a longer one: "Dana" over "Dana Cohen".
 export function pickNameMatches(contacts: WhatsAppContact[], names: string[]): WhatsAppContact[] {
   const wanted = names.map(nameTokens).filter((tokens) => tokens.length);
