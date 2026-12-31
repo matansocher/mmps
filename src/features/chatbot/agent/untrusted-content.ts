@@ -13,6 +13,7 @@ const UNTRUSTED_TOOL_ACTIONS: Readonly<Record<string, true | readonly string[]>>
   web_search: true,
   browse_url: true,
   social: true,
+  football_transfers: true,
   gmail: ['list'],
   calendar: ['list', 'upcoming'],
   whatsapp: ['search_messages', 'find_contact', 'find_group', 'list_nicknames', 'recent_chats', 'list_settings'],

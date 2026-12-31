@@ -103,6 +103,16 @@ describe('formatTransferDigest()', () => {
     expect(message).toContain('[Player One](https://example.com/report)');
   });
 
+  it('should keep a source address with brackets or pipes inside its link', () => {
+    const message = formatTransferDigest([makeRumour({ sourceUrl: 'https://example.com/a_(b)|c' })]);
+
+    expect(message).toContain('[Player One](https://example.com/a_%28b%29%7cc)');
+  });
+
+  it('should still report an unexpected status', () => {
+    expect(formatTransferDigest([makeRumour({ status: 'medical' })])).toContain('**📌 Other**');
+  });
+
   it('should escape pipes so they do not break the table', () => {
     const message = formatTransferDigest([makeRumour({ playerName: 'Odd | Name' })]);
 

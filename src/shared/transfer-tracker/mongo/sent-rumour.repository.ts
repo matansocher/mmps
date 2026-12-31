@@ -6,7 +6,7 @@ function getCollection() {
   return getMongoCollection<SentRumour>(DB_NAME, 'SentRumour');
 }
 
-export async function ensureTransferTrackerIndexes(): Promise<void> {
+export async function ensureSentRumourIndexes(): Promise<void> {
   const collection = getCollection();
   await collection.createIndex({ chatId: 1, rumourId: 1, status: 1 }, { unique: true });
   await collection.createIndex({ completedAt: 1 }, { expireAfterSeconds: SENT_RUMOUR_TTL_SECONDS });
@@ -15,7 +15,9 @@ export async function ensureTransferTrackerIndexes(): Promise<void> {
 // Keys, as `rumourId:status`, of the stages already announced for this chat.
 // A rumour that moves to a new status is absent from this set, so it is newsworthy again.
 export async function getSentRumourKeys(chatId: number): Promise<Set<string>> {
-  const sent = await getCollection().find({ chatId }, { projection: { rumourId: 1, status: 1 } }).toArray();
+  const sent = await getCollection()
+    .find({ chatId }, { projection: { rumourId: 1, status: 1 } })
+    .toArray();
   return new Set(sent.map((rumour) => `${rumour.rumourId}:${rumour.status}`));
 }
 

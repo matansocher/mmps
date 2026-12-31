@@ -24,6 +24,7 @@ export const TOOL_STATUSES: Readonly<Record<string, ToolStatus>> = {
   exercise_analytics: { title: 'Workout stats', running: ['📊 Crunching your workouts', '📊 Doing the maths, not the push-ups'] },
   exercise_tracker: { title: 'Workouts', running: ['🏋️ Checking your workouts', '🏋️ Chalking up my hands', '🏋️ Asking the gym about you'] },
   football_follows: { title: 'Football updates', running: ['⚽ Checking your football update settings', '⚽ Checking whose side you’re on'] },
+  football_transfers: { title: 'Transfer news', running: ['⚽ Checking transfer news', '⚽ Calling the agents', '⚽ Waiting for “here we go”'] },
   game_price_watcher: { title: 'Game prices', running: ['🎮 Checking game prices', '🎮 Hunting for a discount'] },
   game_releases: { title: 'Game releases', running: ['🎮 Checking game releases', '🎮 Checking what got delayed this time'] },
   game_scores: { title: 'Game scores', running: ['🎮 Checking game scores', '🎮 Asking the critics'] },

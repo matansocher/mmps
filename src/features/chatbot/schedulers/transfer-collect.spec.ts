@@ -4,7 +4,8 @@ import { getLastSeenAt, getSentRumourKeys, setLastSeenAt, upsertPendingRumours }
 import { transferCollect } from './transfer-collect';
 
 vi.mock('@services/transfer-tracker', async (importOriginal) => ({ ...(await importOriginal<typeof import('@services/transfer-tracker')>()), getLiveRumours: vi.fn() }));
-vi.mock('@shared/transfer-tracker', () => ({
+vi.mock('@shared/transfer-tracker', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@shared/transfer-tracker')>()),
   getLastSeenAt: vi.fn(),
   getSentRumourKeys: vi.fn(),
   setLastSeenAt: vi.fn(),
@@ -48,28 +49,21 @@ function collectedIds(): string[] {
 describe('transferCollect()', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.useFakeTimers({ now: new Date('2026-08-10T13:00:00.000Z') });
     vi.mocked(getLastSeenAt).mockResolvedValue(new Date('2026-08-10T00:00:00.000Z'));
     vi.mocked(getSentRumourKeys).mockResolvedValue(new Set());
   });
 
-  test.each<{ case: string; rumour: Partial<TransferRumour>; collected: boolean }>([
-    { case: 'a notable player arriving in a top-5 league', rumour: {}, collected: true },
-    { case: 'a notable player leaving a top-5 league', rumour: { fromClub: PREMIER_LEAGUE, toClub: BRAZIL }, collected: true },
-    { case: 'a move outside the top-5 leagues', rumour: { toClub: BRAZIL }, collected: false },
-    { case: 'a move with unknown clubs', rumour: { fromClub: null, toClub: null }, collected: false },
-    { case: 'a player at the prominence floor', rumour: { prominence: 50 }, collected: true },
-    { case: 'a little-known, low-value player', rumour: { prominence: 49, marketValueEur: 19_999_999 }, collected: false },
-    { case: 'a little-known player at the market value floor', rumour: { prominence: 0, marketValueEur: 20_000_000 }, collected: true },
-    { case: 'a move at the probability floor', rumour: { probability: 30 }, collected: true },
-    { case: 'a long shot', rumour: { probability: 29, marketValueEur: 30_000_000 }, collected: false },
-    { case: 'a big-money long shot', rumour: { probability: 5, marketValueEur: 30_000_001 }, collected: true },
-    { case: 'a long shot with no known market value', rumour: { probability: 5, marketValueEur: null }, collected: false },
-  ])('should return collected=$collected for $case', async ({ rumour, collected }) => {
-    vi.mocked(getLiveRumours).mockResolvedValue([createRumour(rumour)]);
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('should collect only notable rumours', async () => {
+    vi.mocked(getLiveRumours).mockResolvedValue([createRumour(), createRumour({ id: 'minor', toClub: BRAZIL })]);
 
     await transferCollect();
 
-    expect(collectedIds()).toEqual(collected ? ['player-to-arsenal'] : []);
+    expect(collectedIds()).toEqual(['player-to-arsenal']);
   });
 
   it('should skip a stage that was already announced but collect the same rumour at a new stage', async () => {
@@ -94,13 +88,16 @@ describe('transferCollect()', () => {
     expect(setLastSeenAt).toHaveBeenCalledWith(new Date('2026-08-10T12:00:00.000Z'));
   });
 
-  it('should fetch without a lower bound on the first run', async () => {
-    vi.mocked(getLastSeenAt).mockResolvedValue(null);
+  test.each<{ case: string; lastSeenAt: Date | null }>([
+    { case: 'the first run', lastSeenAt: null },
+    { case: 'a long break', lastSeenAt: new Date('2026-06-01T00:00:00.000Z') },
+  ])('should look back one day on $case', async ({ lastSeenAt }) => {
+    vi.mocked(getLastSeenAt).mockResolvedValue(lastSeenAt);
     vi.mocked(getLiveRumours).mockResolvedValue([]);
 
     await transferCollect();
 
-    expect(getLiveRumours).toHaveBeenCalledWith({ sinceIso: undefined });
+    expect(getLiveRumours).toHaveBeenCalledWith({ sinceIso: '2026-08-09T13:00:00.000Z' });
     expect(setLastSeenAt).not.toHaveBeenCalled();
   });
 
