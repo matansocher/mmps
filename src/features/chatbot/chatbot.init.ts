@@ -1,4 +1,3 @@
-import type { Express } from 'express';
 import { env } from 'node:process';
 import { MY_USER_ID } from '@core/config';
 import { createMongoConnection } from '@core/mongo';
@@ -30,7 +29,6 @@ import { createChatbotJobWorker } from './jobs';
 import { ensureBotReplyIndexes } from './reaction-controls';
 import { ensureSavedPromptsIndexes } from './reply-actions';
 import { ensureSecretaryMessageIndexes, SecretaryActionService, SecretaryMessageService } from './secretary';
-import { registerWrappedRoutes } from './wrapped';
 
 const logger = new Logger('chatbot:init');
 
@@ -45,7 +43,7 @@ export async function stopChatbotJobs(): Promise<void> {
   await jobWorker?.stop();
 }
 
-export async function initChatbot(app: Express): Promise<void> {
+export async function initChatbot(): Promise<void> {
   const mongoDbNames = [COACH_DB_NAME, WOLT_DB_NAME, WORLDLY_DB_NAME, USAGE_DB_NAME, JOBS_DB_NAME];
   await Promise.all([...mongoDbNames.map(async (mongoDbName) => createMongoConnection(mongoDbName))]);
 
@@ -64,8 +62,6 @@ export async function initChatbot(app: Express): Promise<void> {
   await ensureJobIndexes();
   await ensureSavedPromptsIndexes();
   await loadModelPrices().catch((err) => logger.error(`Failed to load model prices, using the defaults: ${getErrorMessage(err)}`));
-
-  registerWrappedRoutes(app);
 
   // Build the checkpointer BEFORE provideTelegramBot(), which calls bot.start().
   // grammY locks the bot against new listeners once polling begins, so any `await`
