@@ -44,6 +44,7 @@ export const TOOL_STATUSES: Readonly<Record<string, ToolStatus>> = {
   polymarket: { title: 'Polymarket', running: ['📈 Checking Polymarket', '📈 Seeing where the money is'] },
   rain_radar: { title: 'Rain radar', running: ['🌧️ Checking the rain radar', '🌧️ Following the clouds'] },
   recipes: { title: 'Recipes', running: ['🍳 Looking up recipes', '🍳 Asking an imaginary nonna', '🍳 Looking for something with too much garlic'] },
+  restaurant_booking: { title: 'Restaurants', running: ['🍽️ Looking for a table', '🍽️ Sweet-talking the hostess', '🍽️ Checking who has room'] },
   smart_reminders: { title: 'Reminders', running: ['⏰ Handling reminders', '⏰ Tying a string around my finger'] },
   social: { title: 'Social feeds', running: ['📱 Checking social feeds', '📱 Scrolling so you don’t have to'] },
   spotify: { title: 'Spotify', running: ['🎵 Checking Spotify', '🎵 Digging through the records'] },

@@ -43,6 +43,8 @@ export { spotifyPodcastTool } from './music/podcast-follower/spotify-podcast.too
 
 export { recipesTool } from './recipes/recipes.tool';
 
+export { restaurantBookingTool } from './restaurant-booking';
+
 export { woltTool } from './wolt/wolt.tool';
 
 export { worldlyTool } from './worldly/worldly.tool';
