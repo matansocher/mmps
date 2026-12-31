@@ -12,10 +12,6 @@ export async function getActiveSubscriptions(chatId?: number): Promise<Subscript
   return subscriptionCollection.find(filter).toArray();
 }
 
-export async function getSubscriptionsByChatId(chatId: number): Promise<Subscription[]> {
-  return getCollection().find({ chatId }).toArray();
-}
-
 export async function getSubscription(chatId: number, restaurant: string): Promise<Subscription | null> {
   const subscriptionCollection = getCollection();
   const filter = { chatId, restaurant, isActive: true };

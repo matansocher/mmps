@@ -10,7 +10,6 @@ export const BOT_CONFIG: TelegramBotConfig = {
   allowedUpdates: [...API_CONSTANTS.DEFAULT_UPDATE_TYPES, 'message_reaction'],
   commands: {
     START: { command: '/start', description: 'התחלה מחדש', hide: true },
-    WRAPPED: { command: '/wrapped', description: 'השנה שלי', hide: true },
     MEMORY: { command: '/memory', description: 'צפייה ועריכה של מה שאני זוכר עליך' },
   },
 };
