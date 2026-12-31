@@ -177,6 +177,36 @@ export const dataset: readonly EvalCase[] = [
     fixtures: { calendar: calendarFixture },
   },
 
+  // ---------- restaurants ----------
+  {
+    id: 'restaurant-party-size-01',
+    category: 'restaurants',
+    input: 'תזמין לי מקום לקולקטיב למחר בשעה 1900',
+    expect: { tool: null, response: /\?/ },
+    note: 'no party size -> ask before looking',
+  },
+  {
+    id: 'restaurant-ontopo-01',
+    category: 'restaurants',
+    input: 'תזמין לי מקום לקולקטיב בהוד השרון למחר בשעה 1900 לשני אנשים',
+    expect: {
+      tool: 'restaurant_booking',
+      sequence: [
+        { tool: 'restaurant_booking', action: 'find', args: { time: '19:00', partySize: 2 } },
+        { tool: 'web_search' },
+        { tool: 'restaurant_booking', action: 'ontopo_link', args: { ontopoUrl: 'https://ontopo.com/he/il/page/68676580', time: '19:00', partySize: 2 } },
+      ],
+    },
+    fixtures: {
+      restaurant_booking: (args: Record<string, unknown>) =>
+        args.action === 'find'
+          ? { success: true, saved: false, restaurants: [], ifNoneMatch: 'Not on Tabit. Look for its page on ontopo.com with web_search and continue with ontopo_link' }
+          : { success: true, restaurants: [{ platform: 'ontopo', availability: 'unknown, the page shows it', creditCard: 'unknown', bookingLink: `${args.ontopoUrl}?size=2` }] },
+      web_search: { answer: 'Collective, Hod Hasharon takes bookings on Ontopo.', sources: [{ title: 'קולקטיב הוד השרון: הזמנת מקום', url: 'https://ontopo.com/he/il/page/68676580' }] },
+    },
+    note: 'not on Tabit -> fall back to an Ontopo link',
+  },
+
   // ---------- weather ----------
   { id: 'weather-current-01', category: 'weather', input: "what's the weather in Tel Aviv?", expect: { tool: 'weather', action: 'current' } },
   { id: 'weather-forecast-01', category: 'weather', input: "what's the forecast for December 25 in London?", expect: { tool: 'weather', action: 'forecast', args: { date: /-12-25/ } } },

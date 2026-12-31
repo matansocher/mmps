@@ -79,9 +79,9 @@ function sampleFromRegExp(re: RegExp): string {
 }
 
 describe('chatbot eval dataset', () => {
-  it('has a healthy total size (30-85 cases)', () => {
+  it('has a healthy total size (30-90 cases)', () => {
     expect(dataset.length).toBeGreaterThanOrEqual(30);
-    expect(dataset.length).toBeLessThanOrEqual(85);
+    expect(dataset.length).toBeLessThanOrEqual(90);
   });
 
   it('uses only unique case ids', () => {
