@@ -74,6 +74,8 @@ export type WrappedCopy = {
 // Things no bot recorded, added by hand to the WrappedExtras collection. Every part is optional.
 export type WrappedExtras = {
   readonly nickname?: string;
+  readonly cast?: { readonly me: string; readonly partner: string; readonly pet: string }; // turns on the scenes for two
+  readonly award?: readonly string[]; // why the partner gets the award of the year
   readonly facts?: readonly string[]; // material for the jokes, never sent to the app
   readonly petDiary?: {
     readonly title: string;

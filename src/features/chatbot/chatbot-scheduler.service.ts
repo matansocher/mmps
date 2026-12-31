@@ -60,7 +60,7 @@ export class ChatbotSchedulerService {
       createSchedule('0 8 * * *', async () => suggestEventMessages(this.bot, this.chatbotService));
       createSchedule('0 20 * * *', async () => suggestFollowUps(this.bot, this.chatbotService));
     }
-    createSchedule(`30 18 31 12 *`, async () => sendYearlyWrapped(this.bot));
+    createSchedule(`30 19 31 12 *`, async () => sendYearlyWrapped(this.bot));
 
     createSchedule(`00 23 * * *`, async () => dailySummary(this.bot, this.chatbotService));
 

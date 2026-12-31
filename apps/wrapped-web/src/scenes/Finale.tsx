@@ -37,6 +37,7 @@ export function Finale({ story, onReplay }: Props) {
           {story.briefs.map((brief) => (
             <li key={brief}>{brief}</li>
           ))}
+          {story.extras.cast && <li>{story.extras.cast.pet} סירב להגיב לכתבה.</li>}
         </ul>
         <dl>
           {numbers.map(({ value, label }) => (

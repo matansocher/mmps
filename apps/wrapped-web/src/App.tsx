@@ -1,15 +1,21 @@
 import { type ComponentType, type PointerEvent, useCallback, useEffect, useState } from 'react';
 import { soundtrack, type SceneName } from './lib/soundtrack';
 import { enterFullscreen, getInitData, haptic, initTelegram } from './lib/telegram';
+import { getTrivia } from './lib/trivia';
 import { getYearNotes } from './lib/year-notes';
+import { AwardScene } from './scenes/AwardScene';
 import { CharacterScene } from './scenes/CharacterScene';
 import { CatScene } from './scenes/CatScene';
+import { CourtScene } from './scenes/CourtScene';
 import { CravingScene } from './scenes/CravingScene';
 import { Finale } from './scenes/Finale';
 import { Guess } from './scenes/Guess';
+import { MeowScene } from './scenes/MeowScene';
 import { NemesisScene } from './scenes/NemesisScene';
+import { PettingScene } from './scenes/PettingScene';
 import { RemindersScene } from './scenes/RemindersScene';
 import { TripScene } from './scenes/TripScene';
+import { TriviaScene } from './scenes/TriviaScene';
 import type { SceneProps } from './scenes/types';
 import { WhiteboardScene } from './scenes/WhiteboardScene';
 import { YearRecord } from './scenes/YearRecord';
@@ -21,15 +27,21 @@ type Scene = {
 };
 
 function getScenes(story: Story): Scene[] {
+  const hasCast = story.extras.cast !== undefined;
   const scenes: Array<Scene & { readonly isShown: boolean }> = [
     { name: 'guess', Component: Guess, isShown: story.workouts !== null },
+    { name: 'trivia', Component: TriviaScene, isShown: hasCast && getTrivia(story, '').length > 0 },
     { name: 'record', Component: YearRecord, isShown: story.workouts !== null },
     { name: 'trip', Component: TripScene, isShown: story.trip !== null },
     { name: 'cat', Component: CatScene, isShown: story.extras.petDiary !== undefined },
+    { name: 'meow', Component: MeowScene, isShown: hasCast },
     { name: 'nemesis', Component: NemesisScene, isShown: story.nemesis !== null },
     { name: 'craving', Component: CravingScene, isShown: story.craving !== null },
+    { name: 'petting', Component: PettingScene, isShown: hasCast },
     { name: 'reminders', Component: RemindersScene, isShown: story.reminders !== null },
     { name: 'whiteboard', Component: WhiteboardScene, isShown: story.extras.whiteboard !== undefined },
+    { name: 'court', Component: CourtScene, isShown: hasCast },
+    { name: 'award', Component: AwardScene, isShown: hasCast && story.extras.award !== undefined },
     { name: 'character', Component: CharacterScene, isShown: true },
   ];
   return scenes.filter(({ isShown }) => isShown);

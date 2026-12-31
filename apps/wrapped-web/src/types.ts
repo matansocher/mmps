@@ -53,6 +53,12 @@ export type Whiteboard = {
   readonly punchline: string;
 };
 
+export type Cast = {
+  readonly me: string;
+  readonly partner: string;
+  readonly pet: string;
+};
+
 export type Story = {
   readonly year: number;
   readonly workouts: Workouts | null;
@@ -65,6 +71,8 @@ export type Story = {
   readonly briefs: readonly string[];
   readonly extras: {
     readonly nickname?: string;
+    readonly cast?: Cast;
+    readonly award?: readonly string[];
     readonly petDiary?: PetDiary;
     readonly whiteboard?: Whiteboard;
   };

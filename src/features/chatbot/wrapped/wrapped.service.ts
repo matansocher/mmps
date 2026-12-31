@@ -11,7 +11,7 @@ import { sendCelebration } from '../celebration';
 import { writeWrappedCopy } from './copy';
 import { buildWrappedStats } from './stats';
 import type { WrappedEvent } from './trip';
-import type { WrappedStory } from './types';
+import type { WrappedExtras, WrappedStory } from './types';
 import { getWrappedExtras, getWrappedStory, saveWrappedStory } from './wrapped.repository';
 
 export const WRAPPED_APP_URL = `${MMPS_BASE_URL}/wrapped/`;
@@ -68,11 +68,16 @@ async function createStory(year: number): Promise<WrappedStory> {
   return story;
 }
 
-// Saved once, so the story is the same on every open. Parallel first opens share one build.
+async function getExtrasForApp(year: number): Promise<WrappedStory['extras']> {
+  const { facts: _facts, ...extras }: WrappedExtras = await getWrappedExtras(MY_USER_ID, year);
+  return extras;
+}
+
+// The numbers and texts are saved once, so they are the same on every open. The extras are always read fresh, so an edit shows without a rebuild. Parallel first opens share one build.
 export async function getOrCreateWrappedStory(): Promise<WrappedStory> {
   const year = getWrappedYear();
-  const saved = await getWrappedStory(MY_USER_ID, year);
-  if (saved) return saved;
+  const [saved, extras] = await Promise.all([getWrappedStory(MY_USER_ID, year), getExtrasForApp(year)]);
+  if (saved) return { ...saved, extras };
   pendingStory ??= createStory(year).finally(() => {
     pendingStory = undefined;
   });
