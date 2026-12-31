@@ -11,6 +11,7 @@ Chilli is a small persona bot built on the shared chatbot agent stack. It uses a
 - 🐱 **Cat Persona** - Answers as Chilli with a Hebrew cat voice
 - 🧠 **Hardcoded Prompt** - Persona prompt lives in `chilli.config.ts` (`CHILLI_PROMPT`)
 - 🤖 **Mini Model** - Uses OpenAI's mini chat model through `createAgentService`
+- 🔒 **Private** - Only `MY_USER_ID` and `WIFE_USER_ID` get an answer; everyone else is ignored
 - 💰 **Usage Tracking** - Records token and cost usage under the `chilli` source
 
 ## Configuration
@@ -21,6 +22,9 @@ Chilli is a small persona bot built on the shared chatbot agent stack. It uses a
 # Required
 CHILLI_TELEGRAM_BOT_TOKEN=your-token
 OPENAI_API_KEY=sk-...
+
+# The second user allowed to talk to Chilli, besides the owner
+WIFE_USER_ID=...
 ```
 
 ## Getting Started

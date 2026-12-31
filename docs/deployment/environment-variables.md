@@ -20,6 +20,11 @@ MMPS_BASE_URL=https://...     # Public base URL used for mini-app links (default
 REDIS_URL=redis://...         # Optional; rate limiting and caching fall back to memory without it
 ```
 
+### Owner Email
+```bash
+MY_EMAIL=you@gmail.com        # Default Google Calendar id and "send to me" in the gmail tool; the server does not start without it
+```
+
 ### At Least One Bot Token
 ```bash
 CHATBOT_TELEGRAM_BOT_TOKEN=123456789:ABCDefg...
@@ -43,14 +48,13 @@ CHATBOT_USAGE_TRACKING=false         # disable per-turn token/cost metering (def
 CHATBOT_MODEL_CALL_LIMIT=            # max model requests per turn
 CHATBOT_TOOL_CALL_LIMIT=             # max tool calls per turn
 CHATBOT_TURN_TIMEOUT_MS=             # wall-clock deadline per turn
-CHATBOT_SUMMARY_LOCATION=Kfar Saba   # location for the nightly summary's weather section
 
 # Telegram Business (optional)
 OWNER_BUSINESS_CONNECTION_ID=...     # sent to the notifier bot when the owner connects the bot
-WIFE_USER_ID=...                     # chat for the check-in and for turning transcription on or off
+WIFE_USER_ID=...                     # chat for the check-in and for turning transcription on or off; also allowed to use Chilli
 ```
 
-Tool integrations (Google Calendar/Maps/Places, Spotify, IGDB, RapidAPI, X/Twitter, Supadata, Imgur) and the social-digest video/image settings are listed with comments in `.env.example`.
+Tool integrations (Gmail, Google Calendar/Maps/Places, Spotify, IGDB, RapidAPI, X/Twitter, Supadata, Imgur) and the social-digest video/image settings are listed with comments in `.env.example`.
 
 ### Coach
 ```bash
@@ -126,6 +130,7 @@ MONGO_DB_URL=mongodb://localhost:27017
 LOCAL_ACTIVE_BOT_ID=CHATBOT
 CHATBOT_TELEGRAM_BOT_TOKEN=...
 OPENAI_API_KEY=...
+MY_EMAIL=you@gmail.com
 ```
 
 ## Next Steps

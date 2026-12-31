@@ -37,6 +37,9 @@ OPENAI_API_KEY=sk-...
 # Database
 MONGO_DB_URL=mongodb://localhost:27017
 
+# Your Gmail address (the server does not start without it)
+MY_EMAIL=you@gmail.com
+
 # Bot Tokens
 CHATBOT_TELEGRAM_BOT_TOKEN=<your-chatbot-token>
 COACH_TELEGRAM_BOT_TOKEN=<your-coach-token>

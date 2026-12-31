@@ -104,17 +104,17 @@ describe('weatherTool', () => {
 
 ## Available Tools
 
-38 tools are registered in `src/features/chatbot/agent/agent.ts` (`whatsapp` only when `WHATSAPP_DIGEST_ENABLED=true`), grouped by domain:
+41 tools are registered in `src/features/chatbot/agent/agent.ts` (`whatsapp` only when `WHATSAPP_DIGEST_ENABLED=true`), grouped by domain:
 
 - **Personal / productivity**: calendar (can invite guests via `attendees`, by email or saved contact name), gmail, reminders, contacts, meetups, recipes, exercise, exercise-analytics, memory, whatsapp
 - **Media / social**: spotify, spotify-podcast, social (Twitter/X, TikTok, YouTube and public Telegram channels in one tool), video-summary (YouTube and TikTok, runs in the background)
 - **Information / web**: weather, earthquake, web-search, browse-url, places
-- **Travel**: hotel-watcher, israel-rail, light-rail
-- **Sports / games**: competitions-list, competition-matches, competition-table, competition-top-players, football-follows, match-summary, top-matches-for-prediction, match-prediction, makavdia, wolt, worldly, game-releases, game-price-watcher, game-scores
+- **Travel / dining**: hotel-watcher, israel-rail, light-rail, restaurant-booking (Tabit and Ontopo links)
+- **Sports / games**: competitions-list, competition-matches, competition-table, competition-top-players, football-follows, football-transfers, match-summary, top-matches-for-prediction, match-prediction, makavdia, nba, wolt, worldly, game-releases, game-price-watcher, game-scores
 - **Markets**: polymarket
 - **Dev tooling**: github
 
-Some tools are exported from `src/shared/ai/tools/` but not registered in the chatbot (rain-radar, rail-trip, and the google-maps-place / google-place-details tools in `maps/`). The [Rail bot](/bots/rail) registers its own set (`israel_rail`, `light_rail`, `rail_trip`, `web_search`), and the [MCP server](/bots/mcp) exposes the calendar, reminders, memory and exercise tools plus two of its own.
+Some tools are exported from `src/shared/ai/tools/` but not registered in the chatbot (rail-trip, and the google-maps-place / google-place-details tools in `maps/`). The [Rail bot](/bots/rail) registers its own set (`israel_rail`, `light_rail`, `rail_trip`, `web_search`), and the [MCP server](/bots/mcp) exposes the calendar, reminders, memory and exercise tools plus two of its own.
 
 ## GitHub Tool
 
@@ -179,34 +179,16 @@ src/services/github/
 ├── index.ts                  # Barrel exports
 └── utils/
     ├── octokit.ts            # Octokit client
+    ├── github-request.ts     # Shared request + error handling
     ├── mappers.ts            # Data transformers
-    ├── create-issue.ts
-    ├── get-issue.ts
-    ├── update-issue.ts
-    ├── create-issue-comment.ts
-    ├── create-pull-request-comment.ts
-    ├── add-labels.ts
-    ├── list-issues.ts
-    ├── list-pull-requests.ts
-    ├── get-pull-request.ts
-    ├── get-pr-checks.ts
-    ├── get-pr-reviews.ts
-    ├── list-pr-files.ts
-    ├── merge-pull-request.ts
-    ├── list-workflow-runs.ts
-    ├── get-workflow-run.ts
-    ├── get-job-log.ts
+    ├── issues.ts             # Issues, comments and labels
+    ├── pull-requests.ts      # PRs, files, checks, reviews and merge
+    ├── workflows.ts          # Workflow runs, job logs and dispatch (deploy)
     ├── extract-log-excerpt.ts
-    ├── trigger-workflow.ts   # workflow_dispatch (deploy)
     └── index.ts              # Barrel exports
 ```
 
-Each function has:
-- Single responsibility
-- Proper Octokit type definitions
-- Individual error handling
-- Logger instance
-- Consistent response format
+Every function calls Octokit through `githubRequest()`, which logs errors and returns the same `{ success, data | error }` shape.
 
 ### GitHub AI Workflows
 

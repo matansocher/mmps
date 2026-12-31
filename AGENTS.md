@@ -327,7 +327,7 @@ export async function createReminder(data: CreateReminderData): Promise<InsertOn
 
 ## Environment Variables
 
-The full list is in `.env.example` — every `env.X` the code reads must be there. Minimum for local dev: `MONGO_DB_URL`, `LOCAL_ACTIVE_BOT_ID`, `OPENAI_API_KEY`, and the active bot's `*_TELEGRAM_BOT_TOKEN`. `IS_PROD=true` boots everything; `PORT` defaults to 3000. Timezone default: `Asia/Jerusalem` (`DEFAULT_TIMEZONE` in `@core/config`).
+The full list is in `.env.example` — every `env.X` the code reads must be there. Minimum for local dev: `MONGO_DB_URL`, `MY_EMAIL`, `LOCAL_ACTIVE_BOT_ID`, `OPENAI_API_KEY`, and the active bot's `*_TELEGRAM_BOT_TOKEN`. `IS_PROD=true` boots everything; `PORT` defaults to 3000. Timezone default: `Asia/Jerusalem` (`DEFAULT_TIMEZONE` in `@core/config`).
 
 ---
 

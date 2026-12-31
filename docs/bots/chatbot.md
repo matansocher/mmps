@@ -14,13 +14,14 @@ For a full walkthrough of the AI internals — the LangGraph ReAct agent, MongoD
 
 ### Core Features
 - **Conversational AI** - Natural language understanding and generation
-- **Tool Integration** - 38 tools for extending capabilities
+- **Tool Integration** - 41 tools for extending capabilities
 - **Memory** - Durable conversation history persisted to MongoDB (LangGraph checkpointer), with automatic summarization to keep context bounded, plus long-term facts you can view and edit with `/memory`
 - **Guardrails** - Redacts secrets, treats third-party content as untrusted, asks for confirmation before acting on it, and won't open web addresses the model made up
 - **Observability** - Cross-bot token usage and cost are metered, logged, and persisted (90-day TTL), with a weekly summary
 - **Error Handling** - Graceful degradation and fallbacks
 
 ### Replies & Buttons
+- **Live replies** - The reply shows up as a draft while the model writes it, then the full message replaces it. The checklist is hidden once the draft appears
 - **Progress checklist** - While tools run, one message lists each step with its result (counts and weather only, never third-party text). It is removed before the reply
 - **Next steps** - Up to 3 suggested buttons under a reply. Tapping one sends its label as your next message
 - **Receipts** - Creating a reminder or a calendar event sends a receipt with **undo / 1 hour later / edit** buttons (all-day events have no "1 hour later")
@@ -40,6 +41,9 @@ Buttons, receipts and most scheduled messages are in Hebrew.
 - 🎮 **Game Scores** - Metacritic score, user score and details for a game, with fuzzy name matching and suggestions (IGDB fallback)
 - 🎬 **Video Summary** - Summarize a YouTube or TikTok video in the background; the summary arrives as its own message
 - ⚽ **Football Follows** - Choose which leagues and teams appear in the daily football updates, and hide results to avoid spoilers
+- 📰 **Transfer News** - Live football transfer rumours and deals by player, club or deal stage
+- 🏀 **NBA** - Results, live scores and fixtures, conference standings and the playoff bracket. Standings and the bracket are sent as an image
+- 🍽️ **Restaurant Booking** - A Tabit or Ontopo link with the date, time and party size filled in. For Tabit it also shows free times and whether a credit card is needed. It never books by itself, and it remembers which restaurant a name means
 - And 29 more tools (see [AI Tools](/development/ai-tools#available-tools))
 
 ## Configuration
@@ -52,6 +56,9 @@ CHATBOT_TELEGRAM_BOT_TOKEN=your-token
 
 # AI Model
 OPENAI_API_KEY=sk-...           # For ChatGPT
+
+# Your Gmail address: the default calendar, and "send to me" in the gmail tool
+MY_EMAIL=you@gmail.com          # The server does not start without it
 
 # Optional Tools
 GITHUB_APP_ID=123456                 # For GitHub App authentication
@@ -149,12 +156,12 @@ Tools (weather, reminders, etc.)
 
 - **Daily Summary** - At 23:00. Opens with "The Daily You", a short AI-written satirical front page about the day (dropped if it fails), then tomorrow's weather, calendar, birthdays and unfinished reminders
 - **Football Updates** - Sends a match-card image with a short caption at 12:59 and 23:59, for the leagues and teams picked with the `football_follows` tool (all by default). With results hidden, the image and caption are covered until tapped
-- **Flight Traffic Alerts** - Hourly at :05, counts airborne aircraft over Israel and Iran (ADS-B via adsb.lol with an adsb.fi fallback, filtered to the Worldly border polygon), and DMs the owner once when traffic drops to 25% or less of the same-hour median of the last 14 days. It sends a second message when traffic is back to at least 50%. Nothing fires during the first 7 days of history or in hours whose typical count is below 8 (`schedulers/flight-traffic-check.ts`, `shared/flight-traffic/`)
 - **Weekly Usage Summary** - Saturdays at 22:30, DMs the owner a chart of weekly spend over the last 12 weeks and the past week's AI cost per bot and feature, compared with the average of the 3 weeks before
 - **Email Cleanup** - 12:00 and 20:00. Classifies up to 50 unread inbox emails from the last 3 days that weren't checked before (oldest first, batches of 20, sender, subject and snippet only, `store: false`). Emails classified as `spam` or `advertisement` with confidence above 0.75 are listed in a message with **delete / keep** buttons, up to 20 per message. Nothing moves to Gmail Trash until the owner taps delete. If every classification batch fails, the owner gets a warning.
 - **Email Digest** - Right after each cleanup. Reads up to 30 emails from the last 3 days that weren't scanned before, read or unread, skipping the promotions and social categories, suspected spam, and login codes or password resets. Each item can suggest a calendar event, a reminder, or a reply that is still owed, with one-tap buttons (**add event / remind / reply later / open email**). Up to 6 items per message. Nothing is sent when no email has a suggestion.
 - **Birthday Reminder** - 18:00, from all-day Google Calendar events whose title contains "birthday"
-- **Reminders** - Sent at their due time through the [job queue](/architecture/patterns#background-jobs-queue), with a check every 15 minutes as a safety net
+- **Reminders** - Sent at their due time through the [job queue](/architecture/patterns#background-jobs-queue), with a check every 15 minutes as a safety net. Buttons snooze them for 15 minutes, 1 hour, 3 hours or until tomorrow at 09:00
+- **Transfer News** - 21:00, a table per deal stage of the notable football transfers, collected hourly at :15. A move counts when a top-5 league club is on either side, the player is well known or worth at least €20M, and a rumour has at least a 30% chance (10% above €30M). Each stage of a deal appears in 2 digests
 
 The full list is in `chatbot-scheduler.service.ts`; see also the [deep dive](/bots/chatbot-deep-dive#_15-proactive-schedulers-cron).
 
@@ -167,8 +174,9 @@ Off by default. With `WHATSAPP_DIGEST_ENABLED=true` the chatbot links to the own
   - **08:00** - for today's calendar events with other participants, suggests reminding them (the smallest matching WhatsApp group when there is one), with saved facts about them.
   - **20:00** - follow-ups that are due ("ask Dana how the interview went"), skipped when today's chat shows it was already discussed.
   - **Due reminders** - a reminder that is done by writing to someone gets an Open chat button.
-- **Voice-note transcription** - off until the owner turns it on for a chat. Voice notes up to 15 minutes long are answered with their transcript, as a reply to the note. The first transcript in a chat explains how to stop it: anyone there can send `עצור תמלול` to stop and `הפעל תמלול` to resume. Others can only resume where it was stopped from the chat; the owner can also turn it on this way in any chat. The owner is told when someone else changes it.
-- **`whatsapp` tool** - find contacts and recent chats, list the chats with suggestions or transcription on, search today's messages, list or delete saved facts, turn voice-note transcription or suggestions on or off for one chat, and prepare a message. A prepared message is never sent by the agent: it arrives as a separate message with the exact text and **Send / Cancel** buttons, and only the owner's tap sends it.
+- **Voice-note transcription** - off until the owner turns it on for a chat. Voice notes up to 15 minutes long are answered with their transcript, as a reply to the note. The first transcript in a chat explains how to stop it: anyone there can send `הפסק תמלול` to stop and `הפעל תמלול` to resume. Others can only resume where it was stopped from the chat; the owner can also turn it on this way in any chat. The owner is told when someone else changes it.
+- **Nicknames** - the owner can save what they call a person or group ("Moshe is saved as Mush", or "Ran and Idan" for a group), so later messages go to the right chat. They are stored on the contact in `WhatsAppContacts`.
+- **`whatsapp` tool** - find contacts, groups and recent chats, save, list or remove nicknames, list the chats with suggestions or transcription on, search today's messages, list or delete saved facts, turn voice-note transcription or suggestions on or off for one chat, and prepare a message. A prepared message is never sent by the agent: it arrives as a separate message with the exact text and **Send / Cancel** buttons, and only the owner's tap sends it.
 
 Message text is erased every night soon after midnight, so search only covers today. Collections (db `Chatbot`): `WhatsAppTranscript`, `WhatsAppDailyDigest`, `WhatsAppDigestViews`, `WhatsAppDislikedIdeas`, `WhatsAppContacts`, `WhatsAppDrafts`, `WhatsAppPersonFacts`, `WhatsAppNudges`, `WhatsAppFollowUps`.
 
@@ -182,7 +190,7 @@ WHATSAPP_SESSION_ENCRYPTION_KEY=...   # openssl rand -base64 32; changing it mak
 When the owner connects the bot to their Telegram account as a business bot, it also handles their private chats:
 
 - **Voice notes** are transcribed into the chat. In the `WIFE_USER_ID` chat, either side can stop or resume this with the same phrases as on WhatsApp.
-- **Daily digest** - at 23:30, a summary per chat with one-tap buttons for suggested calendar events and reminders. The stored messages are then deleted.
+- **Daily digest** - at 23:30, a summary per chat with one-tap buttons for suggested calendar events and reminders. An open request from the other person with no date gets a reminder for 09:00 the next day. The stored messages are then deleted.
 - **Check-in** - Monday to Wednesday at 11:13, offers to send a fixed message to the `WIFE_USER_ID` chat if there was no conversation that day. It is sent only on a tap, and needs `OWNER_BUSINESS_CONNECTION_ID`.
 
 Collections (db `Chatbot`): `Messages`, `Actions`, `ChatSettings`.
@@ -216,8 +224,8 @@ The `@services/openai` helpers (`getResponse`, web search, image generation, tra
 
 Each source names a bot and a feature, such as `chatbot-chat`, `chatbot-email-digest` or `learner-tutor`, so the weekly report can break cost down by feature. Sources without a bot prefix, like `web-search`, get their own line.
 
-- **Cost** is computed from a price map in `shared/ai/utils/model-pricing.ts` (USD per 1M tokens, with a separate cheaper `cachedInput` rate). Cached input tokens are a subset of the input count and are billed at the cache-hit rate. `resolveModelPrice` resolves dated snapshots (e.g. `gpt-4.1-mini-2025-04-14`) to their base model, but **not** sibling models — `gpt-5-mini` has its own entry rather than inheriting `gpt-5` pricing. Unknown models report cost `0` and log a warning.
-- **Pricing drift check** — a monthly scheduler (`schedulers/model-pricing-check.ts`, 1st of the month at 10:00) diffs `MODEL_PRICING` against OpenAI's published prices and DMs the owner **only when something drifted**, so silence means the table is still accurate.
+- **Cost** is computed from the prices in the `model-prices` collection, loaded into memory at boot. Models missing there are seeded from `DEFAULT_PRICES` in `shared/ai/utils/model-pricing.ts`, which is also the fallback when Mongo can't be read. Rates are USD per 1M tokens, with separate rates for cached input and cache writes; both are subsets of the input count. `resolveModelPrice` resolves dated snapshots (e.g. `gpt-4.1-mini-2025-04-14`) to their base model, but **not** sibling models — `gpt-5-mini` has its own entry rather than inheriting `gpt-5` pricing. Unknown models report cost `0` and log a warning.
+- **Monthly price update** — a scheduler (`schedulers/model-pricing-check.ts`, 1st of the month at 10:00) compares the stored prices of the chat, transcription and image models and web search with OpenAI's published ones. Normal changes are saved and used right away, and the owner is told. A change of more than 3x, or to zero, waits for **Approve / Ignore** buttons. The owner is also told when a price disappears from the page or the check fails; silence means nothing changed.
 - **Storage** — one record per call in db `Chatbot`, collection `usage` (`shared/ai/usage/`), with a **90-day TTL**. Fields: `source`, `chatId`, `model`, `tokensIn`, `tokensOut`, `tokensTotal`, `tokensCached`, `cost`, `durationMs`, `llmCalls`, `toolCalls`, `createdAt`. Writes are fire-and-forget so metering never blocks a reply.
 - **Aggregation** — `aggregateUsage({ source?, chatId?, from?, to? })` rolls usage up per source + user per day (`Asia/Jerusalem`).
 - **Weekly report** — a scheduler (`schedulers/usage-summary.ts`, Saturdays 22:30) DMs the owner a 12-week spend chart, then the last 7 days per bot and feature against the average of the 3 weeks before, with highlights (biggest increase, most expensive day, share of cached input).
@@ -235,6 +243,9 @@ CHATBOT_USAGE_TRACKING=false   # disable token/cost metering
 Collections:
 - LangGraph checkpoint collections (`checkpoints`, `checkpoint_writes`) - Durable conversation memory with 30-day TTL; pruned to the 2 newest checkpoints per thread (backfill: `npx tsx src/features/chatbot/scripts/prune-checkpoints.ts [--apply]`)
 - `usage` - Per-turn token/cost records with 90-day TTL
+- `model-prices` - OpenAI prices used to compute cost
+- `SavedRestaurant` - Which restaurant a name means, for booking links
+- `PendingRumour`, `SentRumour`, `Cursor` - State of the transfer news digest (3-day and 120-day TTL; `Cursor` has none)
 - `Memories` - Long-term facts about the user (no TTL)
 - `CalendarContacts` - Names and emails for calendar invites
 - `BotReplies` - Reply texts, so a reaction can refer to them (30-day TTL)
