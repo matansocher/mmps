@@ -1,0 +1,2 @@
+# Same type check as CI. Plain `tsc --noEmit` skips spec files and test/.
+npm run typecheck
