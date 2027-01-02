@@ -14,6 +14,10 @@ function restaurantsResponse(slug: string) {
   return { data: { sections: [{}, { items: [{ title: `${slug}-place`, image: { url: 'img' }, venue: { id: slug, online: true, slug } }] }] } };
 }
 
+function getFailedAreas(centerCounts: ReadonlyMap<string, number | null>): string[] {
+  return [...centerCounts].filter(([, count]) => count === null).map(([area]) => area);
+}
+
 describe('getRestaurantsList()', () => {
   const get = vi.mocked(axios.get);
   let inFlight = 0;
@@ -42,10 +46,10 @@ describe('getRestaurantsList()', () => {
   it('should fetch only supported cities, never more than 2 at a time', async () => {
     mockRestaurants(async (slug) => restaurantsResponse(slug));
 
-    const { restaurants, failedAreas } = await getRestaurantsList();
+    const { restaurants, centerCounts } = await getRestaurantsList({ includeExtraPoints: false });
 
     expect(restaurants.map((r) => r.area).sort()).toEqual(['hasharon', 'petah-tikva', 'tel-aviv']);
-    expect(failedAreas).toEqual([]);
+    expect(getFailedAreas(centerCounts)).toEqual([]);
     expect(maxInFlight).toBeLessThanOrEqual(2);
     expect(get).toHaveBeenCalledTimes(3); // no extra request for the cities themselves
   });
@@ -58,10 +62,10 @@ describe('getRestaurantsList()', () => {
       return restaurantsResponse(slug);
     });
 
-    const { restaurants, failedAreas } = await getRestaurantsList();
+    const { restaurants, centerCounts } = await getRestaurantsList({ includeExtraPoints: false });
 
     expect(restaurants.map((r) => r.area).sort()).toEqual(['petah-tikva', 'tel-aviv']);
-    expect(failedAreas).toEqual(['hasharon']);
+    expect(getFailedAreas(centerCounts)).toEqual(['hasharon']);
     expect(attempts).toEqual({ 'tel-aviv': 1, hasharon: 3, 'petah-tikva': 1 });
   });
 
@@ -75,10 +79,10 @@ describe('getRestaurantsList()', () => {
       return restaurantsResponse(slug);
     });
 
-    const { restaurants, failedAreas } = await getRestaurantsList();
+    const { restaurants, centerCounts } = await getRestaurantsList({ includeExtraPoints: false });
 
     expect(restaurants.map((r) => r.area).sort()).toEqual(['hasharon', 'petah-tikva', 'tel-aviv']);
-    expect(failedAreas).toEqual([]);
+    expect(getFailedAreas(centerCounts)).toEqual([]);
   });
 
   it('should parse the rating, delivery time range and price', async () => {
@@ -91,7 +95,7 @@ describe('getRestaurantsList()', () => {
       },
     }));
 
-    const { restaurants } = await getRestaurantsList();
+    const { restaurants } = await getRestaurantsList({ includeExtraPoints: false });
 
     expect(restaurants[0]).toEqual(expect.objectContaining({ rating: 8.4, estimateMinutes: 20, estimateRange: '15-25', priceRange: 2 }));
   });
@@ -100,10 +104,10 @@ describe('getRestaurantsList()', () => {
     const venue = (id: string) => ({ title: `${id}-place`, image: { url: 'img' }, venue: { id, online: true, slug: id } });
     mockRestaurants(async (slug) => ({ data: { sections: [{ items: [venue(slug)] }, { items: [{ title: 'banner', link: {} }] }, { items: [venue(slug), venue(`${slug}-2`)] }] } }));
 
-    const { restaurants, failedAreas } = await getRestaurantsList();
+    const { restaurants, centerCounts } = await getRestaurantsList({ includeExtraPoints: false });
 
     expect(restaurants.map((r) => r.id).sort()).toEqual(['hasharon', 'hasharon-2', 'petah-tikva', 'petah-tikva-2', 'tel-aviv', 'tel-aviv-2']);
-    expect(failedAreas).toEqual([]);
+    expect(getFailedAreas(centerCounts)).toEqual([]);
   });
 
   it('should skip malformed items instead of failing the city', async () => {
@@ -111,11 +115,11 @@ describe('getRestaurantsList()', () => {
       data: { sections: [{ items: [{ title: 'no venue' }, { venue: { id: 'no-title' } }, { title: `${slug}-place`, venue: { id: slug, online: false, slug } }] }] },
     }));
 
-    const { restaurants, failedAreas } = await getRestaurantsList();
+    const { restaurants, centerCounts } = await getRestaurantsList({ includeExtraPoints: false });
 
     expect(restaurants.map((r) => r.id).sort()).toEqual(['hasharon', 'petah-tikva', 'tel-aviv']);
     expect(restaurants[0].photo).toBeUndefined();
-    expect(failedAreas).toEqual([]);
+    expect(getFailedAreas(centerCounts)).toEqual([]);
   });
 
   test.each([
@@ -125,9 +129,24 @@ describe('getRestaurantsList()', () => {
   ])('should report the city as failed for $case, so its cached restaurants are kept', async ({ data }) => {
     mockRestaurants(async (slug) => (slug === 'hasharon' ? { data } : restaurantsResponse(slug)));
 
-    const { restaurants, failedAreas } = await getRestaurantsList();
+    const { restaurants, centerCounts } = await getRestaurantsList({ includeExtraPoints: false });
 
     expect(restaurants.map((r) => r.area).sort()).toEqual(['petah-tikva', 'tel-aviv']);
-    expect(failedAreas).toEqual(['hasharon']);
+    expect(getFailedAreas(centerCounts)).toEqual(['hasharon']);
+  });
+
+  it('should add the restaurants around the extra points, but count only the center', async () => {
+    const [{ extraPoints }] = SUPPORTED_CITIES;
+    get.mockImplementation(async (url: string) => {
+      const lat = new URL(url).searchParams.get('lat');
+      if (lat === `${extraPoints[0].lat}`) throw new Error('429');
+      return restaurantsResponse(`${lat}`);
+    });
+
+    const { restaurants, centerCounts } = await getRestaurantsList();
+
+    const pointsCount = SUPPORTED_CITIES.reduce((sum, city) => sum + 1 + city.extraPoints.length, 0);
+    expect(restaurants).toHaveLength(pointsCount - 1);
+    expect(Object.fromEntries(centerCounts)).toEqual({ 'tel-aviv': 1, hasharon: 1, 'petah-tikva': 1 });
   });
 });

@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   archiveSubscription: vi.fn(),
   getSubscriptionById: vi.fn(),
   getRestaurants: vi.fn(),
+  findOnWolt: vi.fn(),
 }));
 
 vi.mock('@shared/wolt', () => ({
@@ -23,11 +24,7 @@ vi.mock('@shared/wolt', () => ({
 }));
 
 vi.mock('@src/features/wolt/restaurants.service', () => ({
-  restaurantsService: { getRestaurants: mocks.getRestaurants },
-}));
-
-vi.mock('@src/features/wolt/utils/rank-restaurants-by-relevance', () => ({
-  rankRestaurantsByRelevance: vi.fn(async (restaurants: unknown[]) => restaurants),
+  restaurantsService: { getRestaurants: mocks.getRestaurants, findOnWolt: mocks.findOnWolt },
 }));
 
 describe('WoltController E2E', () => {
@@ -37,6 +34,7 @@ describe('WoltController E2E', () => {
     resetUpdateBuilderCounters();
     vi.clearAllMocks();
     mocks.addSubscription.mockResolvedValue({ acknowledged: true });
+    mocks.findOnWolt.mockResolvedValue([]);
     testBot = createTestBot(BOT_CONFIG);
     const controller = new WoltController(testBot.bot);
     controller.init();
@@ -194,6 +192,17 @@ describe('WoltController E2E', () => {
       await simulateUpdate(testBot, buildCallbackQueryUpdate({ data: button.callback_data }));
       expect(mocks.addSubscription).toHaveBeenCalledTimes(1);
       expect(testBot.transport.callsByMethod('sendMessage')[1].payload.text).toContain('לא רואה אותה בוולט');
+    });
+
+    it('asks Wolt when no known restaurant matches', async () => {
+      mocks.getRestaurants.mockResolvedValue([{ id: '1', name: 'Pizza Hut', isOnline: true, link: 'l' }]);
+      mocks.findOnWolt.mockResolvedValue([{ id: '2', name: 'Humongous', isOnline: false, link: 'l' }]);
+
+      await simulateUpdate(testBot, buildTextMessageUpdate({ text: 'Humongous' }));
+
+      expect(mocks.findOnWolt).toHaveBeenCalledWith('humongous');
+      const [button] = testBot.transport.callsByMethod('sendMessage')[0].payload.reply_markup.inline_keyboard.flat();
+      expect(button.callback_data).toEqual([BOT_ACTIONS.ADD, '2'].join(INLINE_KEYBOARD_SEPARATOR));
     });
 
     it('returns a keyboard of matched restaurants', async () => {

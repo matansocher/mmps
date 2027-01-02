@@ -1,5 +1,5 @@
 import { WoltRestaurant } from '@shared/wolt';
-import { getRestaurantsByName } from './get-restaurants-by-name';
+import { getRestaurantsByName, parseWoltLink } from './get-restaurants-by-name';
 
 const mockRestaurants = [
   { name: 'Burger Bar', area: 'tel-aviv', slug: 'burger-bar' },
@@ -117,5 +117,23 @@ describe('getRestaurantsByName()', () => {
     ] as WoltRestaurant[];
 
     expect(getRestaurantsByName(restaurants, 'burger').map((r) => r.name)).toEqual(['Burger B', 'Burger A']);
+  });
+
+  it('should put names closest to the whole search first', () => {
+    const names = ['Best Pizza Hut Style', 'Hut Of Pizza', 'Pizza Hut Express', 'Just Pizza', 'Pizza Hut | Netanya'];
+    const restaurants = names.map((name) => ({ name, area: 'tel-aviv' }) as WoltRestaurant);
+
+    expect(getRestaurantsByName(restaurants, 'pizza hut').map((r) => r.name)).toEqual(['Pizza Hut | Netanya', 'Pizza Hut Express', 'Best Pizza Hut Style', 'Hut Of Pizza', 'Just Pizza']);
+  });
+});
+
+describe('parseWoltLink()', () => {
+  test.each([
+    { text: 'https://wolt.com/he/isr/haifa/restaurant/joya-haifa?utm=1', expected: { area: 'haifa', slug: 'joya-haifa' } },
+    { text: 'בואו נזמין https://wolt.com/isr/tel-aviv/venue/joya', expected: { area: 'tel-aviv', slug: 'joya' } },
+    { text: 'https://wolt.com/en/fin/helsinki/restaurant/joya', expected: null },
+    { text: 'joya', expected: null },
+  ])('should parse $text', ({ text, expected }) => {
+    expect(parseWoltLink(text)).toEqual(expected);
   });
 });

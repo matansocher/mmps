@@ -69,6 +69,8 @@ export class WoltSchedulerService {
     const subscriptions = (await getActiveSubscriptions()) as Subscription[];
     if (subscriptions?.length) {
       await this.alertSubscriptions(subscriptions);
+    } else {
+      await restaurantsService.keepWarm();
     }
   }
 
@@ -111,7 +113,7 @@ export class WoltSchedulerService {
   }
 
   async alertSubscriptions(subscriptions: Subscription[]): Promise<void> {
-    const restaurants = await restaurantsService.getRestaurants();
+    const restaurants = await restaurantsService.getRestaurantsForAlerts(subscriptions.map((s) => s.restaurantId).filter((id) => id !== undefined));
     const restaurantsById = new Map(restaurants.map((r) => [r.id, r]));
 
     // one lookup per subscription, so a chain with several open branches still alerts only once

@@ -1,6 +1,6 @@
 import { type Bot, GrammyError } from 'grammy';
 import { notify } from '@services/notifier';
-import { archiveSubscription, getSubscriptionById, getUserDetails, type Subscription, type WoltRestaurant } from '@shared/wolt';
+import { archiveSubscription, getActiveSubscriptions, getExpiredSubscriptions, getSubscriptionById, getUserDetails, type Subscription, type WoltRestaurant } from '@shared/wolt';
 import { restaurantsService } from './restaurants.service';
 import { WoltSchedulerService } from './wolt-scheduler.service';
 
@@ -12,7 +12,7 @@ vi.mock('@shared/wolt', () => ({
   getUserDetails: vi.fn(),
 }));
 vi.mock('@services/notifier', () => ({ notify: vi.fn() }));
-vi.mock('./restaurants.service', () => ({ restaurantsService: { isMissing: vi.fn() } }));
+vi.mock('./restaurants.service', () => ({ restaurantsService: { isMissing: vi.fn(), keepWarm: vi.fn() } }));
 
 describe('WoltSchedulerService.cleanSubscription()', () => {
   const subscription = { _id: { toString: () => 'sub-1' }, chatId: 123, restaurant: 'Pizza Place' } as unknown as Subscription;
@@ -123,6 +123,24 @@ describe('WoltSchedulerService.scheduleInterval()', () => {
     await scheduler.scheduleInterval();
     expect(flow).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toEqual(0);
+  });
+});
+
+describe('WoltSchedulerService.handleIntervalFlow()', () => {
+  it.each([
+    { case: 'keep the list warm when there are no alerts', subscriptions: [], warmCalls: 1, alertCalls: 0 },
+    { case: 'check the alerts when there are some', subscriptions: [{ chatId: 1 } as Subscription], warmCalls: 0, alertCalls: 1 },
+  ])('should $case', async ({ subscriptions, warmCalls, alertCalls }) => {
+    vi.clearAllMocks();
+    vi.mocked(getExpiredSubscriptions).mockResolvedValue([]);
+    vi.mocked(getActiveSubscriptions).mockResolvedValue(subscriptions);
+    const scheduler = new WoltSchedulerService({} as Bot);
+    const alert = vi.spyOn(scheduler, 'alertSubscriptions').mockResolvedValue();
+
+    await scheduler.handleIntervalFlow();
+
+    expect(restaurantsService.keepWarm).toHaveBeenCalledTimes(warmCalls);
+    expect(alert).toHaveBeenCalledTimes(alertCalls);
   });
 });
 

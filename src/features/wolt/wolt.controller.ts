@@ -10,7 +10,7 @@ import { buildInlineKeyboard, getCallbackQueryData, getMessageData, MessageLoade
 import { addSubscription, archiveSubscription, getActiveSubscriptions, getSubscriptionById, saveUserDetails, Subscription, WoltRestaurant } from '@shared/wolt';
 import { restaurantsService } from './restaurants.service';
 import { getSearchResults, saveSearchResults } from './search-results.store';
-import { getRestaurantsByName, hasWoltLink, rankRestaurantsByRelevance } from './utils';
+import { getRestaurantsByName, hasWoltLink } from './utils';
 import {
   ANALYTIC_EVENT_NAMES,
   BOT_ACTIONS,
@@ -142,6 +142,9 @@ export class WoltController {
     const restaurants = await restaurantsService.getRestaurants({ allowStale: true });
     let matchedRestaurants = getRestaurantsByName(restaurants, restaurant);
     if (!matchedRestaurants.length) {
+      matchedRestaurants = await restaurantsService.findOnWolt(restaurant);
+    }
+    if (!matchedRestaurants.length) {
       const replyText = [
         'לא מצאתי אף מסעדה שמתאימה לחיפוש:',
         restaurant,
@@ -154,10 +157,6 @@ export class WoltController {
       return;
     }
 
-    if (matchedRestaurants.length > MAX_NUM_OF_RESTAURANTS_TO_SHOW) {
-      await ctx.replyWithChatAction('typing');
-      matchedRestaurants = await rankRestaurantsByRelevance(matchedRestaurants, restaurant);
-    }
     matchedRestaurants = uniqueById(matchedRestaurants);
 
     const searchId = saveSearchResults(matchedRestaurants.map((r) => r.id));
