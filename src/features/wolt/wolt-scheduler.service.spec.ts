@@ -1,6 +1,7 @@
 import { type Bot, GrammyError } from 'grammy';
 import { notify } from '@services/notifier';
 import { archiveSubscription, getSubscriptionById, getUserDetails, type Subscription, type WoltRestaurant } from '@shared/wolt';
+import { restaurantsService } from './restaurants.service';
 import { WoltSchedulerService } from './wolt-scheduler.service';
 
 vi.mock('@shared/wolt', () => ({
@@ -11,7 +12,7 @@ vi.mock('@shared/wolt', () => ({
   getUserDetails: vi.fn(),
 }));
 vi.mock('@services/notifier', () => ({ notify: vi.fn() }));
-vi.mock('./restaurants.service', () => ({ restaurantsService: {} }));
+vi.mock('./restaurants.service', () => ({ restaurantsService: { isMissing: vi.fn() } }));
 
 describe('WoltSchedulerService.cleanSubscription()', () => {
   const subscription = { _id: { toString: () => 'sub-1' }, chatId: 123, restaurant: 'Pizza Place' } as unknown as Subscription;
@@ -50,6 +51,18 @@ describe('WoltSchedulerService.cleanSubscription()', () => {
     await scheduler.cleanSubscription(subscription);
 
     expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    { case: 'Wolt does not list it', isMissing: true, expected: 'לא רואה את המסעדה הזאת כרגע' },
+    { case: 'it stayed closed', isMissing: false, expected: 'עדיין לא נפתחה' },
+  ])('should say why the alert ended when $case', async ({ isMissing, expected }) => {
+    vi.mocked(restaurantsService.isMissing).mockReturnValue(isMissing);
+
+    await scheduler.cleanSubscription({ ...subscription, restaurantId: 'venue-1' });
+
+    expect(restaurantsService.isMissing).toHaveBeenCalledWith('venue-1');
+    expect(sendMessage.mock.calls[0][1]).toContain(expected);
   });
 
   it('should offer buttons to extend the subscription', async () => {

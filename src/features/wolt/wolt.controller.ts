@@ -105,7 +105,8 @@ export class WoltController {
 
     try {
       // links shared from the Hebrew app come with Hebrew text around them
-      if (hasHebrew(restaurant) && !hasWoltLink(restaurant)) {
+      // a Hebrew keyboard types ׳ and ״ for apostrophes and quotes inside English names
+      if (hasHebrew(restaurant.replace(/[׳״]/g, '')) && !hasWoltLink(restaurant)) {
         await ctx.reply('אני מדבר עברית שוטף, אבל אני יכול לחפש מסעדות רק באנגלית 🇺🇸');
         return;
       }
@@ -141,9 +142,13 @@ export class WoltController {
     const restaurants = await restaurantsService.getRestaurants({ allowStale: true });
     let matchedRestaurants = getRestaurantsByName(restaurants, restaurant);
     if (!matchedRestaurants.length) {
-      const replyText = ['לא מצאתי אף מסעדה שמתאימה לחיפוש:', restaurant, '', 'כדאי לבדוק את האיות, או לנסות חלק משם המסעדה.', 'אפשר גם להדביק כאן לינק למסעדה מאפליקציית וולט ואני אמצא אותה.'].join(
-        '\n',
-      );
+      const replyText = [
+        'לא מצאתי אף מסעדה שמתאימה לחיפוש:',
+        restaurant,
+        '',
+        'וולט לא תמיד מציגה לי את כל המסעדות, אז יכול להיות שהיא קיימת ואני פשוט לא רואה אותה כרגע.',
+        'כדאי לבדוק את האיות, לנסות חלק משם המסעדה, או להדביק כאן לינק אליה מאפליקציית וולט.',
+      ].join('\n');
       await ctx.reply(replyText);
       notify(BOT_CONFIG, { action: ANALYTIC_EVENT_NAMES.SEARCH, search: rawRestaurant, restaurants: 'No matched restaurants' }, userDetails);
       return;
@@ -218,7 +223,7 @@ export class WoltController {
     const restaurants = await restaurantsService.getRestaurants({ allowStale: true });
     const restaurantDetails = restaurants.find((r) => r.id === restaurantKey) ?? restaurants.find((r) => r.name === restaurantKey);
     if (!restaurantDetails) {
-      await ctx.reply('אני מצטער אבל לא הצלחתי למצוא את המסעדה הזאת');
+      await ctx.reply('אני מצטער, אני לא רואה את המסעדה הזאת כרגע בוולט. אפשר לנסות שוב מאוחר יותר');
       return false;
     }
     const restaurant = restaurantDetails.name;
@@ -246,7 +251,7 @@ export class WoltController {
     const expiresAt = addHours(new Date(), extensionHours ?? SUBSCRIPTION_EXPIRATION_HOURS);
     const replyText = extensionHours
       ? [`סגור, הארכתי את ההתראה עד ${formatInTimeZone(expiresAt, DEFAULT_TIMEZONE, 'HH:mm')} ⏳`, restaurant].join('\n')
-      : ['סגור, אני אתריע ברגע שאני אראה שהמסעדה נפתחת 🚨', restaurant].join('\n');
+      : ['סגור, אני אתריע ברגע שאני אראה שהמסעדה נפתחת 🚨', restaurant, restaurantDetails.isMissing ? 'כרגע אני לא רואה אותה בוולט, אז אני אמשיך לבדוק אם היא חוזרת' : ''].filter(Boolean).join('\n');
     const insertResult = await addSubscription(chatId, restaurant, restaurantDetails.photo, restaurantDetails.id, expiresAt);
     if (!insertResult) {
       // a concurrent tap created it first
@@ -321,6 +326,11 @@ function uniqueById(restaurants: WoltRestaurant[]): WoltRestaurant[] {
   return restaurants.filter((r) => !seen.has(r.id) && seen.add(r.id));
 }
 
+function getStatusText({ isOnline, isMissing }: WoltRestaurant): string {
+  if (isMissing) return '👀 לא מופיע כרגע 👀';
+  return isOnline ? '🟢 זמין 🟢' : '🛑 לא זמין 🛑';
+}
+
 function buildResultsPageKeyboard(restaurants: WoltRestaurant[], searchId: string, page: number): InlineKeyboard {
   const from = MAX_NUM_OF_RESTAURANTS_TO_SHOW * (page - 1);
   const to = from + MAX_NUM_OF_RESTAURANTS_TO_SHOW;
@@ -328,7 +338,7 @@ function buildResultsPageKeyboard(restaurants: WoltRestaurant[], searchId: strin
   const keyboard = new InlineKeyboard();
   for (const r of restaurants.slice(from, to)) {
     // the id, not the name: names can contain the separator and long ones overflow Telegram's 64-byte callback data
-    keyboard.text(`${r.name} - ${r.isOnline ? '🟢 זמין 🟢' : '🛑 לא זמין 🛑'}`, [BOT_ACTIONS.ADD, r.id].join(INLINE_KEYBOARD_SEPARATOR));
+    keyboard.text(`${r.name} - ${getStatusText(r)}`, [BOT_ACTIONS.ADD, r.id].join(INLINE_KEYBOARD_SEPARATOR));
     if (r.isOnline) {
       keyboard.success();
     } else {

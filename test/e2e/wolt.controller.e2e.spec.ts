@@ -175,6 +175,27 @@ describe('WoltController E2E', () => {
       expect(sent[0].payload.reply_markup).toBeUndefined();
     });
 
+    it('accepts a Hebrew apostrophe inside an English name', async () => {
+      mocks.getRestaurants.mockResolvedValue([{ id: '1', name: "McDonald's", isOnline: false, link: 'l' }]);
+
+      await simulateUpdate(testBot, buildTextMessageUpdate({ text: 'mcdonald׳s' }));
+
+      expect(testBot.transport.callsByMethod('sendMessage')[0].payload.reply_markup.inline_keyboard.flat()).toHaveLength(1);
+    });
+
+    it('shows a restaurant Wolt does not list right now, and lets the user subscribe to it', async () => {
+      mocks.getActiveSubscriptions.mockResolvedValue([]);
+      mocks.getRestaurants.mockResolvedValue([{ id: '1', name: 'Joya', isOnline: false, isMissing: true, link: 'l' }]);
+
+      await simulateUpdate(testBot, buildTextMessageUpdate({ text: 'joya' }));
+      const [button] = testBot.transport.callsByMethod('sendMessage')[0].payload.reply_markup.inline_keyboard.flat();
+      expect(button.text).toContain('לא מופיע כרגע');
+
+      await simulateUpdate(testBot, buildCallbackQueryUpdate({ data: button.callback_data }));
+      expect(mocks.addSubscription).toHaveBeenCalledTimes(1);
+      expect(testBot.transport.callsByMethod('sendMessage')[1].payload.text).toContain('לא רואה אותה בוולט');
+    });
+
     it('returns a keyboard of matched restaurants', async () => {
       mocks.getRestaurants.mockResolvedValue([
         { id: '1', name: 'Pizza Hut', isOnline: true, link: 'https://wolt.com/pizza-hut' },

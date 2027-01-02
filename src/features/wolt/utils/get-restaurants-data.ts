@@ -1,10 +1,9 @@
 import axios from 'axios';
 import { env } from 'node:process';
-import { chunk, getErrorMessage, Logger, sleep } from '@core/utils';
+import { chunk, Logger, sleep } from '@core/utils';
 import type { WoltRestaurant } from '@shared/wolt';
 import {
   CITIES_BASE_URL,
-  CITIES_SLUGS_SUPPORTED,
   DELAY_BETWEEN_CITY_RETRIES_MS,
   DELAY_BETWEEN_RESTAURANTS_BATCHES_MS,
   MAX_CITY_FETCH_RETRIES,
@@ -12,6 +11,7 @@ import {
   RELAY_REQUEST_TIMEOUT_MS,
   RESTAURANT_LINK_BASE_URL,
   RESTAURANTS_BASE_URL,
+  SUPPORTED_CITIES,
 } from '../wolt.config';
 
 type WoltCity = {
@@ -150,50 +150,29 @@ export type RestaurantsListResult = {
 
 export async function getRestaurantsList(): Promise<RestaurantsListResult> {
   const logger = new Logger('wolt:get-restaurants-list');
-  try {
-    const cities = await getCitiesList();
-    const restaurants: WoltRestaurant[] = [];
+  const restaurants: WoltRestaurant[] = [];
 
-    // A city can fail on a transient 429/timeout while its neighbours succeed. Retry only the ones that
-    // failed, with a growing backoff, so a single flaky response doesn't drop a whole city from the cache.
-    let citiesToFetch = cities;
-    for (let attempt = 0; attempt <= MAX_CITY_FETCH_RETRIES && citiesToFetch.length; attempt++) {
-      if (attempt > 0) {
-        logger.warn(`Retrying ${citiesToFetch.length} failed area(s) (attempt ${attempt}/${MAX_CITY_FETCH_RETRIES}): ${citiesToFetch.map((c) => c.areaSlug).join(', ')}`);
-        await sleep(DELAY_BETWEEN_CITY_RETRIES_MS * attempt);
-      }
-      const { restaurants: fetched, failedCities } = await fetchCitiesInBatches(citiesToFetch);
-      restaurants.push(...fetched);
-      citiesToFetch = failedCities;
+  // A city can fail on a transient 429/timeout while its neighbours succeed. Retry only the ones that
+  // failed, with a growing backoff, so a single flaky response doesn't drop a whole city from the cache.
+  let citiesToFetch: WoltCity[] = SUPPORTED_CITIES;
+  for (let attempt = 0; attempt <= MAX_CITY_FETCH_RETRIES && citiesToFetch.length; attempt++) {
+    if (attempt > 0) {
+      logger.warn(`Retrying ${citiesToFetch.length} failed area(s) (attempt ${attempt}/${MAX_CITY_FETCH_RETRIES}): ${citiesToFetch.map((c) => c.areaSlug).join(', ')}`);
+      await sleep(DELAY_BETWEEN_CITY_RETRIES_MS * attempt);
     }
-
-    if (citiesToFetch.length) {
-      logger.warn(`Could not fetch restaurants for areas after ${MAX_CITY_FETCH_RETRIES} retries: ${citiesToFetch.map((c) => c.areaSlug).join(', ')}`);
-    }
-
-    return { restaurants, failedAreas: citiesToFetch.map((c) => c.areaSlug) };
-  } catch (err) {
-    logger.error(`Failed to fetch restaurants list: ${getErrorMessage(err)}`);
-    return { restaurants: [], failedAreas: [] };
+    const { restaurants: fetched, failedCities } = await fetchCitiesInBatches(citiesToFetch);
+    restaurants.push(...fetched);
+    citiesToFetch = failedCities;
   }
+
+  if (citiesToFetch.length) {
+    logger.warn(`Could not fetch restaurants for areas after ${MAX_CITY_FETCH_RETRIES} retries: ${citiesToFetch.map((c) => c.areaSlug).join(', ')}`);
+  }
+
+  return { restaurants, failedAreas: citiesToFetch.map((c) => c.areaSlug) };
 }
 
 export async function getAllCities(): Promise<WoltApiCity[]> {
   const result = await axios.get<{ readonly results?: WoltApiCity[] } | null>(CITIES_BASE_URL);
   return result?.data?.results || [];
-}
-
-async function getCitiesList(): Promise<WoltCity[]> {
-  const logger = new Logger('wolt:get-cities-list');
-  try {
-    const rawCities = await getAllCities();
-    return rawCities
-      .filter(({ slug }) => CITIES_SLUGS_SUPPORTED.includes(slug))
-      .map(({ slug, location }) => {
-        return { areaSlug: slug, lon: location.coordinates[0], lat: location.coordinates[1] };
-      });
-  } catch (err) {
-    logger.error(`Failed to fetch cities list: ${getErrorMessage(err)}`);
-    return [];
-  }
 }

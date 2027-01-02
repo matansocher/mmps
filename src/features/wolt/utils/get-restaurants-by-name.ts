@@ -2,6 +2,11 @@ import { WoltRestaurant } from '@shared/wolt';
 import { CITIES_SLUGS_SUPPORTED } from '../wolt.config';
 
 const MIN_SEARCH_WORD_LENGTH = 3;
+// shorter words are one letter away from too many others
+const MIN_TYPO_WORD_LENGTH = 5;
+const MIN_TWO_TYPOS_WORD_LENGTH = 8;
+// shorter words turn up by chance where two words of a name meet
+const MIN_JOINED_WORD_LENGTH = 5;
 const WOLT_LINK_REGEX = /wolt\.com\/\S*?\/(?:restaurant|venue)\/([^/?#\s]+)/i;
 
 export function hasWoltLink(text: string): boolean {
@@ -10,9 +15,12 @@ export function hasWoltLink(text: string): boolean {
 
 function normalize(str: string): string {
   return str
+    .replace(/[®™©]/g, '')
+    .normalize('NFKD') // split accents from their letters: é -> e + accent
+    .replace(/\p{M}/gu, '')
     .toLowerCase()
-    .replace(/['"`?!,.-]/g, '') // remove common special characters
-    .replace(/\s+/g, ' ') // normalize whitespace (optional)
+    .replace(/['"`´‘’‚‛ʼ′“”„″׳״?!,.–—-]/g, '') // phones type curly or Hebrew quotes instead of the straight ones
+    .replace(/\s+/g, ' ')
     .trim();
 }
 
@@ -27,7 +35,38 @@ function getSearchWords(searchInput: string): string[] {
   return longWords.length ? longWords : words;
 }
 
-// sorted by number of matched words, then by the order of areas in CITIES_SLUGS_SUPPORTED
+type Candidate = {
+  readonly restaurant: WoltRestaurant;
+  readonly name: string;
+  readonly joinedName: string;
+};
+
+// number of inserted, removed, replaced or swapped letters that separate two words
+function countTypos(a: string, b: string): number {
+  const rows = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
+  rows[0] = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      rows[i][j] = Math.min(rows[i - 1][j] + 1, rows[i][j - 1] + 1, rows[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        rows[i][j] = Math.min(rows[i][j], rows[i - 2][j - 2] + 1);
+      }
+    }
+  }
+  return rows[a.length][b.length];
+}
+
+function isTypoOf(searchWord: string, nameWord: string): boolean {
+  if (searchWord.length < MIN_TYPO_WORD_LENGTH || searchWord[0] !== nameWord[0]) return false;
+  const maxTypos = searchWord.length >= MIN_TWO_TYPOS_WORD_LENGTH ? 2 : 1;
+  return Math.abs(searchWord.length - nameWord.length) <= maxTypos && countTypos(searchWord, nameWord) <= maxTypos;
+}
+
+function hasWord({ name, joinedName }: Candidate, word: string): boolean {
+  return name.includes(word) || (word.length >= MIN_JOINED_WORD_LENGTH && joinedName.includes(word));
+}
+
+// sorted by number of matched words, then restaurants Wolt lists right now, then by the order of areas in SUPPORTED_CITIES
 export function getRestaurantsByName(restaurants: WoltRestaurant[], searchInput: string): WoltRestaurant[] {
   if (!searchInput || searchInput.trim() === '') {
     return [];
@@ -38,14 +77,19 @@ export function getRestaurantsByName(restaurants: WoltRestaurant[], searchInput:
     return restaurants.filter((restaurant) => restaurant.slug?.toLowerCase() === linkSlug).sort(compareAreas);
   }
 
-  const searchWords = getSearchWords(searchInput);
+  const candidates = restaurants.map((restaurant): Candidate => {
+    const name = normalize(restaurant.name);
+    return { restaurant, name, joinedName: name.replaceAll(' ', '') };
+  });
+  // a word that no restaurant has is probably misspelled, so only then similar words count
+  const matchers = getSearchWords(searchInput).map((word) => {
+    const isKnownWord = candidates.some((candidate) => hasWord(candidate, word));
+    return (candidate: Candidate) => (isKnownWord ? hasWord(candidate, word) : candidate.name.split(' ').some((nameWord) => isTypoOf(word, nameWord)));
+  });
 
-  return restaurants
-    .map((restaurant) => {
-      const normalizedName = normalize(restaurant.name);
-      return { restaurant, matches: searchWords.filter((word) => normalizedName.includes(word)).length };
-    })
+  return candidates
+    .map((candidate) => ({ restaurant: candidate.restaurant, matches: matchers.filter((isMatch) => isMatch(candidate)).length }))
     .filter(({ matches }) => matches > 0)
-    .sort((a, b) => b.matches - a.matches || compareAreas(a.restaurant, b.restaurant))
+    .sort((a, b) => b.matches - a.matches || Number(a.restaurant.isMissing ?? false) - Number(b.restaurant.isMissing ?? false) || compareAreas(a.restaurant, b.restaurant))
     .map(({ restaurant }) => restaurant);
 }

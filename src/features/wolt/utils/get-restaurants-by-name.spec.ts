@@ -78,4 +78,44 @@ describe('getRestaurantsByName()', () => {
     const result = getRestaurantsByName(mockRestaurants, 'https://wolt.com/he/isr/petah-tikva/restaurant/burger-king-pt?utm=1');
     expect(result.map((r) => r.name)).toEqual(['burger king']);
   });
+
+  describe('spelling differences', () => {
+    const named = (...names: string[]) => names.map((name) => ({ name, area: 'tel-aviv', slug: name }) as WoltRestaurant);
+    const restaurants = named("McDonald's® Sarona", 'Ha׳Bourekas', 'Café Noir', 'Burger Bar', 'Vivino | Tel Aviv', 'Joya', 'Shawarma Dabush');
+
+    test.each([
+      { case: 'a curly apostrophe', search: 'mcdonald’s', expected: "McDonald's® Sarona" },
+      { case: 'a Hebrew apostrophe', search: 'mcdonald׳s', expected: "McDonald's® Sarona" },
+      { case: 'a straight apostrophe for a Hebrew one', search: "ha'bourekas", expected: 'Ha׳Bourekas' },
+      { case: 'a missing accent', search: 'cafe', expected: 'Café Noir' },
+      { case: 'an extra accent', search: 'cafè', expected: 'Café Noir' },
+      { case: 'a missing space', search: 'burgerbar', expected: 'Burger Bar' },
+      { case: 'a missing letter', search: 'vivno', expected: 'Vivino | Tel Aviv' },
+      { case: 'swapped letters', search: 'vivion', expected: 'Vivino | Tel Aviv' },
+      { case: 'two typos in a long word', search: 'shwarmma', expected: 'Shawarma Dabush' },
+    ])('should find a name despite $case', ({ search, expected }) => {
+      expect(getRestaurantsByName(restaurants, search).map((r) => r.name)).toEqual([expected]);
+    });
+
+    test.each([
+      { case: 'short words', search: 'soya' },
+      { case: 'a different first letter', search: 'nivino' },
+      { case: 'words that are too different', search: 'vivaldi' },
+    ])('should not guess for $case', ({ search }) => {
+      expect(getRestaurantsByName(restaurants, search)).toEqual([]);
+    });
+
+    it('should not add similar names when the word itself exists', () => {
+      expect(getRestaurantsByName(named('Pizza Roma', 'Pizzo'), 'pizza').map((r) => r.name)).toEqual(['Pizza Roma']);
+    });
+  });
+
+  it('should show restaurants missing from the latest list after the listed ones', () => {
+    const restaurants = [
+      { name: 'Burger A', area: 'tel-aviv', isMissing: true },
+      { name: 'Burger B', area: 'petah-tikva' },
+    ] as WoltRestaurant[];
+
+    expect(getRestaurantsByName(restaurants, 'burger').map((r) => r.name)).toEqual(['Burger B', 'Burger A']);
+  });
 });

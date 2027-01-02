@@ -128,14 +128,18 @@ export class WoltSchedulerService {
 
   async cleanSubscription(subscription: Subscription): Promise<void> {
     try {
-      const { _id, chatId, restaurant } = subscription;
+      const { _id, chatId, restaurant, restaurantId } = subscription;
       // removed or alerted since it was read - the user must not get an expiry message for it
       const isArchived = await archiveSubscription(_id, false);
       if (!isArchived) return;
       const currentHour = toZonedTime(new Date(), DEFAULT_TIMEZONE).getHours();
       // between MAX_HOUR_TO_ALERT_USER and MIN_HOUR_TO_ALERT_USER the message is sent silently, so the user still learns the subscription was closed
       const isQuietHours = currentHour >= MAX_HOUR_TO_ALERT_USER && currentHour < MIN_HOUR_TO_ALERT_USER;
-      const messageText = [`אני רואה שהמסעדה הזאת לא עומדת להיפתח בקרוב אז אני סוגר את ההתראה כרגע`, `אני כמובן מדבר על:`, restaurant, `אפשר להאריך את ההתראה:`].join('\n');
+      const reasonText =
+        restaurantId && restaurantsService.isMissing(restaurantId)
+          ? `אני לא רואה את המסעדה הזאת כרגע בוולט, אז אני לא יודע אם היא פתוחה ואני סוגר את ההתראה`
+          : `המסעדה הזאת עדיין לא נפתחה אז אני סוגר את ההתראה כרגע`;
+      const messageText = [reasonText, `אני כמובן מדבר על:`, restaurant, `אפשר להאריך את ההתראה:`].join('\n');
       const keyboard = new InlineKeyboard();
       for (const hours of SUBSCRIPTION_EXTENSION_HOURS) {
         keyboard.text(hours === 1 ? '⏳ עוד שעה' : `⏳ עוד ${hours} שעות`, [BOT_ACTIONS.EXTEND, subscription._id.toString(), hours].join(INLINE_KEYBOARD_SEPARATOR));
