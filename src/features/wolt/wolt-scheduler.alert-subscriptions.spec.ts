@@ -30,7 +30,7 @@ describe('WoltSchedulerService.alertSubscriptions()', () => {
   });
 
   function givenRestaurants(restaurants: WoltRestaurant[]) {
-    (restaurantsService as { getRestaurants?: unknown }).getRestaurants = vi.fn().mockResolvedValue(restaurants);
+    (restaurantsService as { getRestaurantsForAlerts?: unknown }).getRestaurantsForAlerts = vi.fn().mockResolvedValue(restaurants);
   }
 
   it('should alert only when the subscribed branch is open', async () => {
@@ -57,5 +57,13 @@ describe('WoltSchedulerService.alertSubscriptions()', () => {
     await scheduler.alertSubscriptions([subscription(1, 'gone')]);
 
     expect(alert).not.toHaveBeenCalled();
+  });
+
+  it('should ask for the status of the subscribed branches', async () => {
+    givenRestaurants([]);
+
+    await scheduler.alertSubscriptions([subscription(1, 'haifa'), subscription(2), subscription(3, 'tel-aviv')]);
+
+    expect(restaurantsService.getRestaurantsForAlerts).toHaveBeenCalledWith(['haifa', 'tel-aviv']);
   });
 });

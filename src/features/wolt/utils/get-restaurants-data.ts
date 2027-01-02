@@ -1,6 +1,5 @@
 import axios from 'axios';
-import { env } from 'node:process';
-import { chunk, Logger, sleep } from '@core/utils';
+import { chunk, getErrorMessage, Logger, sleep } from '@core/utils';
 import type { WoltRestaurant } from '@shared/wolt';
 import {
   CITIES_BASE_URL,
@@ -8,16 +7,16 @@ import {
   DELAY_BETWEEN_RESTAURANTS_BATCHES_MS,
   MAX_CITY_FETCH_RETRIES,
   MAX_CONCURRENT_RESTAURANTS_REQUESTS,
-  RELAY_REQUEST_TIMEOUT_MS,
   RESTAURANT_LINK_BASE_URL,
-  RESTAURANTS_BASE_URL,
   SUPPORTED_CITIES,
 } from '../wolt.config';
+import { fetchRestaurantItems, fetchVenueStatuses, searchItems, type WoltApiItem, type WoltPoint } from './wolt-client';
 
-type WoltCity = {
-  readonly lat: number;
-  readonly lon: number;
+const logger = new Logger('wolt:get-restaurants-list');
+
+type WoltCity = WoltPoint & {
   readonly areaSlug: string;
+  readonly extraPoints: readonly WoltPoint[]; // places the restaurants near the city center don't cover
 };
 
 type WoltApiCity = {
@@ -26,112 +25,79 @@ type WoltApiCity = {
   readonly location: { readonly coordinates: readonly [number, number] }; // Format: [lon, lat]
 };
 
-type WoltApiItem = {
-  readonly title?: string;
-  readonly image?: { readonly url?: string };
-  readonly venue?: {
-    readonly id?: string;
-    readonly online: boolean;
-    readonly slug: string;
-    readonly tags?: unknown;
-    readonly price_range?: unknown;
-    readonly rating?: { readonly score?: unknown };
-    readonly estimate?: unknown;
-    readonly estimate_range?: unknown;
-    readonly short_description?: unknown;
-  };
-};
-
-type WoltApiRestaurantsPage = {
-  readonly sections?: readonly ({ readonly items?: readonly (WoltApiItem | null)[] } | null)[];
-};
-
-type WoltVenueItem = {
-  readonly id: string;
-  readonly name: string;
-  readonly photo?: string;
-  readonly venue: NonNullable<WoltApiItem['venue']>;
-};
-
-// Heroku dyno IPs are shared and rate-limited by Wolt's edge, causing immediate 429s on the heavy
-// restaurants-list endpoint. When WOLT_RELAY_URL is set, route that fetch through a relay (e.g. a free
-// Google Apps Script web app) running on a cleaner egress IP. Falls back to a direct request when unset.
-function buildRestaurantsUrl(lat: number, lon: number): string {
-  const relayUrl = env.WOLT_RELAY_URL;
-  if (relayUrl) {
-    const separator = relayUrl.includes('?') ? '&' : '?';
-    return `${relayUrl}${separator}lat=${lat}&lon=${lon}`;
-  }
-  return `${RESTAURANTS_BASE_URL}?lat=${lat}&lon=${lon}`;
+export function buildRestaurantLink(area: string, slug: string): string {
+  return RESTAURANT_LINK_BASE_URL.replace('{area}', area).replace('{slug}', slug);
 }
 
-// venues are looked up across all sections rather than at a fixed index, and malformed items are skipped instead of failing the whole city
-function getVenueItems(data: WoltApiRestaurantsPage | null): WoltVenueItem[] {
-  const sections = Array.isArray(data?.sections) ? data.sections : [];
-  // the same venue can appear in more than one section
-  const itemsById = new Map<string, WoltVenueItem>();
-  for (const section of sections) {
-    for (const item of Array.isArray(section?.items) ? section.items : []) {
-      const id = item?.venue?.id;
-      if (id && item.title && !itemsById.has(id)) {
-        itemsById.set(id, { id, name: item.title, photo: item.image?.url, venue: item.venue });
-      }
-    }
-  }
-  return [...itemsById.values()];
-}
-
-async function fetchCityRestaurants(city: WoltCity): Promise<WoltRestaurant[]> {
-  const url = buildRestaurantsUrl(city.lat, city.lon);
-  // Apps Script follows a 302 to a googleusercontent download URL, so the relay needs more than the
-  // global 30s axios default to finish a multi-megabyte response.
-  const timeout = env.WOLT_RELAY_URL ? RELAY_REQUEST_TIMEOUT_MS : undefined;
-  const { data } = await axios.get<WoltApiRestaurantsPage | null>(url, { timeout });
-  const items = getVenueItems(data);
-  // an error page or a changed layout - failing keeps the city's previous restaurants instead of wiping them
-  if (!items.length) {
-    throw new Error(`No restaurants found in the response for ${city.areaSlug}`);
-  }
-
-  return items.map(({ id, name, photo, venue }) => {
-    const { online: isOnline, slug, tags, price_range: priceRange, rating, estimate, estimate_range: estimateRange, short_description: shortDescription } = venue;
-    const link = RESTAURANT_LINK_BASE_URL.replace('{area}', city.areaSlug).replace('{slug}', slug);
-    return {
+// malformed items are skipped instead of failing the whole city, and the same venue can appear more than once
+function toRestaurants(items: readonly WoltApiItem[], area: string): WoltRestaurant[] {
+  const restaurants = new Map<string, WoltRestaurant>();
+  for (const { title, image, venue } of items) {
+    if (!venue?.id || !title || restaurants.has(venue.id)) continue;
+    const { id, online: isOnline, slug, tags, price_range: priceRange, rating, estimate, estimate_range: estimateRange, short_description: shortDescription } = venue;
+    restaurants.set(id, {
       id,
-      name,
+      name: title,
       isOnline,
       slug,
-      area: city.areaSlug,
-      photo,
-      link,
+      area,
+      photo: image?.url,
+      link: buildRestaurantLink(area, slug),
       tags: Array.isArray(tags) ? tags : undefined,
       priceRange: typeof priceRange === 'number' ? priceRange : undefined,
       rating: rating && typeof rating.score === 'number' ? rating.score : undefined,
       estimateMinutes: typeof estimate === 'number' ? estimate : undefined,
       estimateRange: typeof estimateRange === 'string' && estimateRange ? estimateRange : undefined,
       shortDescription: typeof shortDescription === 'string' ? shortDescription : undefined,
-    };
-  });
+    });
+  }
+  return [...restaurants.values()];
 }
 
-type CityFetchResult = {
+type CityRestaurants = {
   readonly restaurants: WoltRestaurant[];
+  readonly centerCount: number;
+};
+
+async function fetchCityRestaurants({ areaSlug, lat, lon, extraPoints }: WoltCity, includeExtraPoints: boolean): Promise<CityRestaurants> {
+  const [centerItems, ...extraItems] = await fetchRestaurantItems([{ lat, lon }, ...(includeExtraPoints ? extraPoints : [])]);
+  const centerCount = toRestaurants(centerItems ?? [], areaSlug).length;
+  // an error page or a changed layout
+  if (!centerCount) {
+    throw new Error(`No restaurants found in the response for ${areaSlug}`);
+  }
+  const failedPoints = extraItems.filter((items) => !items).length;
+  if (failedPoints) {
+    logger.warn(`Could not fetch ${failedPoints}/${extraItems.length} extra points for ${areaSlug}`);
+  }
+  return {
+    restaurants: toRestaurants(
+      [centerItems, ...extraItems].flatMap((items) => items ?? []),
+      areaSlug,
+    ),
+    centerCount,
+  };
+}
+
+type CitiesFetchResult = {
+  readonly fetched: ReadonlyMap<string, CityRestaurants>;
   readonly failedCities: WoltCity[];
 };
 
 // Both the relay (Apps Script serializes invocations) and Wolt's edge (429s on bursts) choke when all
 // cities are requested at once, so walk through them in small batches.
-async function fetchCitiesInBatches(cities: WoltCity[]): Promise<CityFetchResult> {
-  const restaurants: WoltRestaurant[] = [];
+async function fetchCitiesInBatches(cities: WoltCity[], includeExtraPoints: boolean): Promise<CitiesFetchResult> {
+  const fetched = new Map<string, CityRestaurants>();
   const failedCities: WoltCity[] = [];
 
   const batches = chunk(cities, MAX_CONCURRENT_RESTAURANTS_REQUESTS);
   for (const [batchIndex, batch] of batches.entries()) {
-    const results = await Promise.allSettled(batch.map((city) => fetchCityRestaurants(city)));
+    const results = await Promise.allSettled(batch.map((city) => fetchCityRestaurants(city, includeExtraPoints)));
     results.forEach((result, index) => {
       if (result.status === 'fulfilled') {
-        restaurants.push(...result.value);
+        fetched.set(batch[index].areaSlug, result.value);
       } else {
+        logger.warn(`Failed to fetch ${batch[index].areaSlug}: ${getErrorMessage(result.reason)}`);
         failedCities.push(batch[index]);
       }
     });
@@ -140,17 +106,17 @@ async function fetchCitiesInBatches(cities: WoltCity[]): Promise<CityFetchResult
     }
   }
 
-  return { restaurants, failedCities };
+  return { fetched, failedCities };
 }
 
 export type RestaurantsListResult = {
   readonly restaurants: WoltRestaurant[];
-  readonly failedAreas: string[]; // areas that could not be fetched even after retries
+  readonly centerCounts: ReadonlyMap<string, number | null>; // restaurants listed for each city center, null when it failed even after retries
 };
 
-export async function getRestaurantsList(): Promise<RestaurantsListResult> {
-  const logger = new Logger('wolt:get-restaurants-list');
+export async function getRestaurantsList({ includeExtraPoints = true } = {}): Promise<RestaurantsListResult> {
   const restaurants: WoltRestaurant[] = [];
+  const centerCounts = new Map<string, number | null>(SUPPORTED_CITIES.map(({ areaSlug }) => [areaSlug, null]));
 
   // A city can fail on a transient 429/timeout while its neighbours succeed. Retry only the ones that
   // failed, with a growing backoff, so a single flaky response doesn't drop a whole city from the cache.
@@ -160,8 +126,11 @@ export async function getRestaurantsList(): Promise<RestaurantsListResult> {
       logger.warn(`Retrying ${citiesToFetch.length} failed area(s) (attempt ${attempt}/${MAX_CITY_FETCH_RETRIES}): ${citiesToFetch.map((c) => c.areaSlug).join(', ')}`);
       await sleep(DELAY_BETWEEN_CITY_RETRIES_MS * attempt);
     }
-    const { restaurants: fetched, failedCities } = await fetchCitiesInBatches(citiesToFetch);
-    restaurants.push(...fetched);
+    const { fetched, failedCities } = await fetchCitiesInBatches(citiesToFetch, includeExtraPoints);
+    for (const [areaSlug, city] of fetched) {
+      restaurants.push(...city.restaurants);
+      centerCounts.set(areaSlug, city.centerCount);
+    }
     citiesToFetch = failedCities;
   }
 
@@ -169,7 +138,19 @@ export async function getRestaurantsList(): Promise<RestaurantsListResult> {
     logger.warn(`Could not fetch restaurants for areas after ${MAX_CITY_FETCH_RETRIES} retries: ${citiesToFetch.map((c) => c.areaSlug).join(', ')}`);
   }
 
-  return { restaurants, failedAreas: citiesToFetch.map((c) => c.areaSlug) };
+  return { restaurants, centerCounts };
+}
+
+// Wolt's own search, for restaurants that none of the lists include
+export async function searchRestaurantsOnWolt(query: string): Promise<WoltRestaurant[]> {
+  const results = await searchItems(query, SUPPORTED_CITIES);
+  const restaurants = results.flatMap((items, index) => toRestaurants(items ?? [], SUPPORTED_CITIES[index].areaSlug));
+  return [...new Map(restaurants.map((restaurant) => [restaurant.id, restaurant])).values()];
+}
+
+export async function getRestaurantFromLink({ area, slug }: { readonly area: string; readonly slug: string }): Promise<WoltRestaurant | null> {
+  const [status] = await fetchVenueStatuses([slug]);
+  return status && { id: status.id, name: status.name, isOnline: status.online, slug, area, link: buildRestaurantLink(area, slug) };
 }
 
 export async function getAllCities(): Promise<WoltApiCity[]> {

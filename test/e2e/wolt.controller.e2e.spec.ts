@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   archiveSubscription: vi.fn(),
   getSubscriptionById: vi.fn(),
   getRestaurants: vi.fn(),
+  getRestaurantsWithStatuses: vi.fn(),
+  findOnWolt: vi.fn(),
 }));
 
 vi.mock('@shared/wolt', () => ({
@@ -23,11 +25,7 @@ vi.mock('@shared/wolt', () => ({
 }));
 
 vi.mock('@src/features/wolt/restaurants.service', () => ({
-  restaurantsService: { getRestaurants: mocks.getRestaurants },
-}));
-
-vi.mock('@src/features/wolt/utils/rank-restaurants-by-relevance', () => ({
-  rankRestaurantsByRelevance: vi.fn(async (restaurants: unknown[]) => restaurants),
+  restaurantsService: { getRestaurants: mocks.getRestaurants, getRestaurantsWithStatuses: mocks.getRestaurantsWithStatuses, findOnWolt: mocks.findOnWolt },
 }));
 
 describe('WoltController E2E', () => {
@@ -37,6 +35,9 @@ describe('WoltController E2E', () => {
     resetUpdateBuilderCounters();
     vi.clearAllMocks();
     mocks.addSubscription.mockResolvedValue({ acknowledged: true });
+    mocks.findOnWolt.mockResolvedValue([]);
+    // by default the live check changes nothing
+    mocks.getRestaurantsWithStatuses.mockImplementation(async () => mocks.getRestaurants());
     testBot = createTestBot(BOT_CONFIG);
     const controller = new WoltController(testBot.bot);
     controller.init();
@@ -196,6 +197,17 @@ describe('WoltController E2E', () => {
       expect(testBot.transport.callsByMethod('sendMessage')[1].payload.text).toContain('לא רואה אותה בוולט');
     });
 
+    it('asks Wolt when no known restaurant matches', async () => {
+      mocks.getRestaurants.mockResolvedValue([{ id: '1', name: 'Pizza Hut', isOnline: true, link: 'l' }]);
+      mocks.findOnWolt.mockResolvedValue([{ id: '2', name: 'Humongous', isOnline: false, link: 'l' }]);
+
+      await simulateUpdate(testBot, buildTextMessageUpdate({ text: 'Humongous' }));
+
+      expect(mocks.findOnWolt).toHaveBeenCalledWith('humongous');
+      const [button] = testBot.transport.callsByMethod('sendMessage')[0].payload.reply_markup.inline_keyboard.flat();
+      expect(button.callback_data).toEqual([BOT_ACTIONS.ADD, '2'].join(INLINE_KEYBOARD_SEPARATOR));
+    });
+
     it('returns a keyboard of matched restaurants', async () => {
       mocks.getRestaurants.mockResolvedValue([
         { id: '1', name: 'Pizza Hut', isOnline: true, link: 'https://wolt.com/pizza-hut' },
@@ -240,6 +252,60 @@ describe('WoltController E2E', () => {
       expect(answers).toHaveLength(1);
       expect(answers[0].payload.text).toContain('לחפש שוב');
       expect(mocks.getRestaurants).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('live statuses', () => {
+    const venues = (isOnline: boolean) => Array.from({ length: 10 }, (_, i) => ({ id: `${i}`, name: `Pizza ${i}`, isOnline, link: `https://wolt.com/pizza-${i}` }));
+    const getEdits = () => testBot.transport.callsByMethod('editMessageReplyMarkup').map((c) => c.payload.reply_markup.inline_keyboard.flat().map((b: { text: string }) => b.text));
+
+    it('corrects the shown results in the same message', async () => {
+      mocks.getRestaurants.mockResolvedValue(venues(true));
+      mocks.getRestaurantsWithStatuses.mockResolvedValue(venues(false));
+
+      await simulateUpdate(testBot, buildTextMessageUpdate({ text: 'pizza' }));
+      await vi.waitFor(() => expect(getEdits()).toHaveLength(1));
+
+      expect(testBot.transport.callsByMethod('sendMessage')[0].payload.reply_markup.inline_keyboard[0][0].text).toContain('🟢');
+      expect(getEdits()[0][0]).toEqual('Pizza 0 - 🛑 לא זמין 🛑');
+      expect(mocks.getRestaurantsWithStatuses).toHaveBeenCalledWith(['0', '1', '2', '3', '4', '5', '6']);
+    });
+
+    it('leaves the message alone when nothing changed or the check failed', async () => {
+      mocks.getRestaurants.mockResolvedValue(venues(true));
+      await simulateUpdate(testBot, buildTextMessageUpdate({ text: 'pizza' }));
+      mocks.getRestaurantsWithStatuses.mockRejectedValue(new Error('timeout'));
+      await simulateUpdate(testBot, buildTextMessageUpdate({ text: 'pizza' }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(getEdits()).toEqual([]);
+    });
+
+    it('does not bring back a page the user already left', async () => {
+      mocks.getRestaurants.mockResolvedValue(venues(true));
+      const pending: { resolve?: (value: unknown) => void } = {};
+      mocks.getRestaurantsWithStatuses.mockReturnValueOnce(new Promise((resolve) => (pending.resolve = resolve)));
+      await simulateUpdate(testBot, buildTextMessageUpdate({ text: 'pizza' }));
+      const buttons = testBot.transport.callsByMethod('sendMessage')[0].payload.reply_markup.inline_keyboard.flat();
+      const nextPage = buttons.find((b: { callback_data: string }) => b.callback_data.startsWith(BOT_ACTIONS.CHANGE_PAGE));
+
+      await simulateUpdate(testBot, buildCallbackQueryUpdate({ data: nextPage.callback_data }));
+      pending.resolve?.(venues(false));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(getEdits()).toHaveLength(1);
+      expect(getEdits()[0][0]).toContain('Pizza 7');
+    });
+
+    it('creates an alert when a restaurant shown as open turns out to be closed', async () => {
+      mocks.getActiveSubscriptions.mockResolvedValue([]);
+      mocks.getRestaurants.mockResolvedValue(venues(true));
+      mocks.getRestaurantsWithStatuses.mockResolvedValue(venues(false));
+
+      await simulateUpdate(testBot, buildCallbackQueryUpdate({ data: [BOT_ACTIONS.ADD, '3'].join(INLINE_KEYBOARD_SEPARATOR) }));
+
+      expect(mocks.addSubscription).toHaveBeenCalledTimes(1);
+      expect(testBot.transport.callsByMethod('sendMessage')[0].payload.text).toContain('אני אתריע');
     });
   });
 
@@ -292,7 +358,7 @@ describe('WoltController E2E', () => {
         expect(mocks.addSubscription).toHaveBeenCalledWith(expect.any(Number), 'Shila - Sharon Cohen', 'shila.jpg', VENUE_ID, expect.any(Date));
         expect(testBot.transport.callsByMethod('sendMessage')[0].payload.text).toContain('אני אתריע');
         // the tap must not wait for a full refresh of the restaurants list
-        expect(mocks.getRestaurants).toHaveBeenCalledWith({ allowStale: true });
+        expect(mocks.getRestaurantsWithStatuses).toHaveBeenCalledWith([VENUE_ID], expect.any(Number));
       });
 
       it('still handles old add buttons that carry the name', async () => {

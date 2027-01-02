@@ -8,9 +8,16 @@ const MIN_TWO_TYPOS_WORD_LENGTH = 8;
 // shorter words turn up by chance where two words of a name meet
 const MIN_JOINED_WORD_LENGTH = 5;
 const WOLT_LINK_REGEX = /wolt\.com\/\S*?\/(?:restaurant|venue)\/([^/?#\s]+)/i;
+const ISRAEL_LINK_REGEX = /wolt\.com\/(?:\S*?\/)?isr\/([^/\s]+)\/(?:restaurant|venue)\/([^/?#\s]+)/i;
 
 export function hasWoltLink(text: string): boolean {
   return WOLT_LINK_REGEX.test(text);
+}
+
+// null for a link outside Israel
+export function parseWoltLink(text: string): { readonly area: string; readonly slug: string } | null {
+  const match = text.match(ISRAEL_LINK_REGEX);
+  return match && { area: match[1], slug: match[2] };
 }
 
 function normalize(str: string): string {
@@ -66,7 +73,15 @@ function hasWord({ name, joinedName }: Candidate, word: string): boolean {
   return name.includes(word) || (word.length >= MIN_JOINED_WORD_LENGTH && joinedName.includes(word));
 }
 
-// sorted by number of matched words, then restaurants Wolt lists right now, then by the order of areas in SUPPORTED_CITIES
+// how close a name is to the whole search, lower is better. The branch in "Giraffe | Tel Aviv" doesn't count against it
+function getPhraseRank({ name, joinedName }: Candidate, joinedSearch: string): number {
+  const joinedBrand = name.split('|')[0].replaceAll(' ', '');
+  if (joinedBrand === joinedSearch || joinedName === joinedSearch) return 0;
+  if (joinedName.startsWith(joinedSearch)) return 1;
+  return joinedName.includes(joinedSearch) ? 2 : 3;
+}
+
+// sorted by number of matched words, closeness to the whole search, whether Wolt reports it right now, and the order of areas in SUPPORTED_CITIES
 export function getRestaurantsByName(restaurants: WoltRestaurant[], searchInput: string): WoltRestaurant[] {
   if (!searchInput || searchInput.trim() === '') {
     return [];
@@ -87,9 +102,16 @@ export function getRestaurantsByName(restaurants: WoltRestaurant[], searchInput:
     return (candidate: Candidate) => (isKnownWord ? hasWord(candidate, word) : candidate.name.split(' ').some((nameWord) => isTypoOf(word, nameWord)));
   });
 
+  const joinedSearch = normalize(searchInput).replaceAll(' ', '');
   return candidates
-    .map((candidate) => ({ restaurant: candidate.restaurant, matches: matchers.filter((isMatch) => isMatch(candidate)).length }))
+    .map((candidate) => ({
+      restaurant: candidate.restaurant,
+      matches: matchers.filter((isMatch) => isMatch(candidate)).length,
+      phraseRank: getPhraseRank(candidate, joinedSearch),
+    }))
     .filter(({ matches }) => matches > 0)
-    .sort((a, b) => b.matches - a.matches || Number(a.restaurant.isMissing ?? false) - Number(b.restaurant.isMissing ?? false) || compareAreas(a.restaurant, b.restaurant))
+    .sort(
+      (a, b) => b.matches - a.matches || a.phraseRank - b.phraseRank || Number(a.restaurant.isMissing ?? false) - Number(b.restaurant.isMissing ?? false) || compareAreas(a.restaurant, b.restaurant),
+    )
     .map(({ restaurant }) => restaurant);
 }

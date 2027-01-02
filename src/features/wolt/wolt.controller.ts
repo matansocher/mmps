@@ -9,8 +9,8 @@ import { notify } from '@services/notifier';
 import { buildInlineKeyboard, getCallbackQueryData, getMessageData, MessageLoader, UserDetails } from '@services/telegram';
 import { addSubscription, archiveSubscription, getActiveSubscriptions, getSubscriptionById, saveUserDetails, Subscription, WoltRestaurant } from '@shared/wolt';
 import { restaurantsService } from './restaurants.service';
-import { getSearchResults, saveSearchResults } from './search-results.store';
-import { getRestaurantsByName, hasWoltLink, rankRestaurantsByRelevance } from './utils';
+import { getSearchResults, isPageShown, saveSearchResults, setShownPage } from './search-results.store';
+import { getRestaurantsByName, hasWoltLink } from './utils';
 import {
   ANALYTIC_EVENT_NAMES,
   BOT_ACTIONS,
@@ -20,6 +20,7 @@ import {
   MAX_NUM_OF_SUBSCRIPTIONS_PER_USER,
   SUBSCRIPTION_EXPIRATION_HOURS,
   SUBSCRIPTION_EXTENSION_HOURS,
+  TAP_STATUS_TIMEOUT_MS,
 } from './wolt.config';
 
 export class WoltController {
@@ -142,6 +143,9 @@ export class WoltController {
     const restaurants = await restaurantsService.getRestaurants({ allowStale: true });
     let matchedRestaurants = getRestaurantsByName(restaurants, restaurant);
     if (!matchedRestaurants.length) {
+      matchedRestaurants = await restaurantsService.findOnWolt(restaurant);
+    }
+    if (!matchedRestaurants.length) {
       const replyText = [
         'לא מצאתי אף מסעדה שמתאימה לחיפוש:',
         restaurant,
@@ -154,16 +158,13 @@ export class WoltController {
       return;
     }
 
-    if (matchedRestaurants.length > MAX_NUM_OF_RESTAURANTS_TO_SHOW) {
-      await ctx.replyWithChatAction('typing');
-      matchedRestaurants = await rankRestaurantsByRelevance(matchedRestaurants, restaurant);
-    }
     matchedRestaurants = uniqueById(matchedRestaurants);
 
     const searchId = saveSearchResults(matchedRestaurants.map((r) => r.id));
     const keyboard = buildResultsPageKeyboard(matchedRestaurants, searchId, 1);
     const replyText = `אפשר לבחור את אחת מהמסעדות האלה, ואני אתריע כשהיא נפתחת`;
-    await ctx.reply(replyText, { reply_markup: keyboard });
+    const { message_id: messageId } = await ctx.reply(replyText, { reply_markup: keyboard });
+    this.updateShownStatuses(ctx, messageId, searchId, 1, keyboard);
     const shownNames = matchedRestaurants.slice(0, MAX_NUM_OF_RESTAURANTS_TO_SHOW).map((r) => r.name);
     notify(BOT_CONFIG, { action: ANALYTIC_EVENT_NAMES.SEARCH, search: rawRestaurant, matches: matchedRestaurants.length, restaurants: shownNames.join(' | ') }, userDetails);
   }
@@ -219,8 +220,10 @@ export class WoltController {
   // restaurantKey is the venue id, or the restaurant name on buttons sent before ids were used
   // returns whether a subscription was created
   async addSubscription(ctx: Context, chatId: number, userDetails: UserDetails, restaurantKey: string, activeSubscriptions: Subscription[], extensionHours?: number): Promise<boolean> {
-    // waiting for a fresh list can take a minute - a slightly old one has the venue details, and the scheduler re-checks availability
-    const restaurants = await restaurantsService.getRestaurants({ allowStale: true });
+    // only this restaurant is checked, as waiting for a fresh list can take a minute. Without the check a restaurant that
+    // closed since the last refresh would be reported as open, and the user would be left without an alert
+    await ctx.replyWithChatAction('typing').catch(() => {});
+    const restaurants = await restaurantsService.getRestaurantsWithStatuses([restaurantKey], TAP_STATUS_TIMEOUT_MS);
     const restaurantDetails = restaurants.find((r) => r.id === restaurantKey) ?? restaurants.find((r) => r.name === restaurantKey);
     if (!restaurantDetails) {
       await ctx.reply('אני מצטער, אני לא רואה את המסעדה הזאת כרגע בוולט. אפשר לנסות שוב מאוחר יותר');
@@ -306,15 +309,31 @@ export class WoltController {
     }
     await ctx.answerCallbackQuery().catch(() => {});
 
-    const restaurants = await restaurantsService.getRestaurants({ allowStale: true });
-    const restaurantsById = new Map(restaurants.map((r) => [r.id, r]));
-    const matchedRestaurants = restaurantIds.map((id) => restaurantsById.get(id)).filter((restaurant) => restaurant !== undefined);
+    setShownPage(searchId, page);
+    const matchedRestaurants = pickByIds(await restaurantsService.getRestaurants({ allowStale: true }), restaurantIds);
     const keyboard = buildResultsPageKeyboard(matchedRestaurants, searchId, page);
 
     // the results message may have been deleted by the user while the bot was busy
     await ctx.editMessageReplyMarkup({ reply_markup: keyboard }).catch((err) => this.logger.warn(`Failed to change page: ${getErrorMessage(err)}`));
+    const messageId = ctx.callbackQuery?.message?.message_id;
+    if (messageId) this.updateShownStatuses(ctx, messageId, searchId, page, keyboard);
 
     notify(BOT_CONFIG, { action: ANALYTIC_EVENT_NAMES.CHANGE_PAGE, page }, userDetails);
+  }
+
+  // results are shown from the last known list, so the ones on screen are checked in the background and corrected in the same message
+  private updateShownStatuses(ctx: Context, messageId: number, searchId: string, page: number, shownKeyboard: InlineKeyboard): void {
+    const update = async () => {
+      const restaurantIds = getSearchResults(searchId) ?? [];
+      const from = MAX_NUM_OF_RESTAURANTS_TO_SHOW * (page - 1);
+      const restaurants = await restaurantsService.getRestaurantsWithStatuses(restaurantIds.slice(from, from + MAX_NUM_OF_RESTAURANTS_TO_SHOW));
+      const keyboard = buildResultsPageKeyboard(pickByIds(restaurants, restaurantIds), searchId, page);
+      const isChanged = JSON.stringify(keyboard.inline_keyboard) !== JSON.stringify(shownKeyboard.inline_keyboard);
+      // the user may have moved to another page in the meantime
+      if (!ctx.chat || !isChanged || !isPageShown(searchId, page)) return;
+      await ctx.api.editMessageReplyMarkup(ctx.chat.id, messageId, { reply_markup: keyboard });
+    };
+    update().catch((err) => this.logger.warn(`Failed to update the shown statuses: ${getErrorMessage(err)}`));
   }
 }
 
@@ -324,6 +343,11 @@ const RETRY_LATER_MESSAGE = 'משהו השתבש אצלי, אפשר לנסות �
 function uniqueById(restaurants: WoltRestaurant[]): WoltRestaurant[] {
   const seen = new Set<string>();
   return restaurants.filter((r) => !seen.has(r.id) && seen.add(r.id));
+}
+
+function pickByIds(restaurants: WoltRestaurant[], ids: string[]): WoltRestaurant[] {
+  const restaurantsById = new Map(restaurants.map((r) => [r.id, r]));
+  return ids.map((id) => restaurantsById.get(id)).filter((restaurant) => restaurant !== undefined);
 }
 
 function getStatusText({ isOnline, isMissing }: WoltRestaurant): string {
