@@ -113,22 +113,20 @@ export async function searchItems(query: string, points: readonly WoltPoint[]): 
 }
 
 // the current status of each restaurant, in the order of the slugs. One that failed or doesn't exist is null
-export async function fetchVenueStatuses(slugs: readonly string[]): Promise<(WoltVenueStatus | null)[]> {
+export async function fetchVenueStatuses(slugs: readonly string[], timeout = LIVE_LOOKUP_TIMEOUT_MS): Promise<(WoltVenueStatus | null)[]> {
   const relayUrl = env.WOLT_RELAY_URL;
   if (relayUrl) {
-    const results = await getRelayResults<RelayVenueResult>(relayUrl, { venues: slugs.join(',') });
+    const results = await getRelayResults<RelayVenueResult>(relayUrl, { venues: slugs.join(',') }, timeout);
     return slugs.map((_, index) => toVenueStatus(results[index]?.venue));
   }
   const responses = await Promise.allSettled(
-    slugs.map((slug) =>
-      axios.get<{ readonly venue?: WoltVenueStatus } | null>(`${VENUE_BASE_URL}/${encodeURIComponent(slug)}/dynamic/`, { headers: LANGUAGE_HEADERS, timeout: LIVE_LOOKUP_TIMEOUT_MS }),
-    ),
+    slugs.map((slug) => axios.get<{ readonly venue?: WoltVenueStatus } | null>(`${VENUE_BASE_URL}/${encodeURIComponent(slug)}/dynamic/`, { headers: LANGUAGE_HEADERS, timeout })),
   );
   return responses.map((response) => (response.status === 'fulfilled' ? toVenueStatus(response.value.data?.venue) : null));
 }
 
-async function getRelayResults<T>(relayUrl: string, params: Record<string, string>): Promise<readonly T[]> {
-  const { data } = await axios.get<RelayResponse<T> | null>(buildRelayUrl(relayUrl, params), { timeout: LIVE_LOOKUP_TIMEOUT_MS });
+async function getRelayResults<T>(relayUrl: string, params: Record<string, string>, timeout = LIVE_LOOKUP_TIMEOUT_MS): Promise<readonly T[]> {
+  const { data } = await axios.get<RelayResponse<T> | null>(buildRelayUrl(relayUrl, params), { timeout });
   if (!Array.isArray(data?.results)) throw new Error('The relay does not support this request, it needs the latest scripts/wolt-relay.gs');
   return data.results;
 }

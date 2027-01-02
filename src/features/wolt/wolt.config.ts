@@ -66,6 +66,8 @@ export const LIST_DROP_NOTIFY_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 // a user is waiting for the answer, or the next alerts are
 export const LIVE_LOOKUP_TIMEOUT_MS = 15_000;
+// after a tap on a restaurant - past this the answer relies on the last known status
+export const TAP_STATUS_TIMEOUT_MS = 6_000;
 
 export const CITIES_BASE_URL = 'https://restaurant-api.wolt.com/v1/cities';
 export const RESTAURANTS_BASE_URL = 'https://restaurant-api.wolt.com/v1/pages/restaurants';

@@ -54,6 +54,13 @@ export class RestaurantsService {
     return this.listRestaurants();
   }
 
+  // the list as searches see it, but with an up to date status for the given restaurants. They keep the last known one if Wolt fails
+  async getRestaurantsWithStatuses(ids: readonly string[], timeout?: number): Promise<WoltRestaurant[]> {
+    await this.getRestaurants({ allowStale: true });
+    await this.refreshStatuses(ids, timeout);
+    return this.listRestaurants();
+  }
+
   // refreshes now and then even when nobody waits for an alert, so a search doesn't have to wait for a full refresh
   async keepWarm(): Promise<void> {
     if (Date.now() - this.lastUpdated > WARM_LIST_MAX_AGE_MS) {
@@ -122,7 +129,7 @@ export class RestaurantsService {
     return restaurant ? [restaurant] : [];
   }
 
-  private async refreshStatuses(ids: readonly string[]): Promise<void> {
+  private async refreshStatuses(ids: readonly string[], timeout?: number): Promise<void> {
     const now = Date.now();
     const outdated = [...new Set(ids)]
       .map((id) => this.knownRestaurants.get(id))
@@ -133,7 +140,10 @@ export class RestaurantsService {
     if (!outdated.length) return;
 
     try {
-      const statuses = await fetchVenueStatuses(outdated.map(({ restaurant }) => restaurant.slug));
+      const statuses = await fetchVenueStatuses(
+        outdated.map(({ restaurant }) => restaurant.slug),
+        timeout,
+      );
       outdated.forEach(({ restaurant }, index) => {
         const status = statuses[index];
         // a slug can move to another venue
@@ -141,7 +151,7 @@ export class RestaurantsService {
         this.knownRestaurants.set(restaurant.id, { restaurant: { ...restaurant, isOnline: status.online, isMissing: false }, lastSeenAt: Date.now() });
       });
     } catch (err) {
-      this.logger.warn(`Failed to check ${outdated.length} subscribed restaurants: ${getErrorMessage(err)}`);
+      this.logger.warn(`Failed to check the status of ${outdated.length} restaurants: ${getErrorMessage(err)}`);
     }
   }
 

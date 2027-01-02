@@ -182,7 +182,7 @@ describe('RestaurantsService', () => {
 
       const restaurants = await service.getRestaurantsForAlerts(['A', 'B', 'B', 'never-seen']);
 
-      expect(checkStatuses.mock.calls).toEqual([[['b']]]);
+      expect(checkStatuses.mock.calls.map(([slugs]) => slugs)).toEqual([['b']]);
       expect(restaurants.map((r) => [r.id, getStatus(r)])).toEqual([
         ['A', 'open'],
         ['B', 'open'],
@@ -200,6 +200,37 @@ describe('RestaurantsService', () => {
       const restaurants = await service.getRestaurantsForAlerts(['B']);
 
       expect(restaurants.filter((r) => r.id === 'B').map(getStatus)).toEqual(['missing']);
+    });
+  });
+
+  describe('getRestaurantsWithStatuses()', () => {
+    const checkStatuses = vi.mocked(fetchVenueStatuses);
+
+    beforeEach(() => {
+      checkStatuses.mockReset().mockResolvedValue([{ id: 'A', name: 'A', online: false }]);
+      getList.mockReturnValue(new Promise(() => {})); // a refresh that is still running
+    });
+
+    it('should check the given restaurants without waiting for the full refresh', async () => {
+      vi.advanceTimersByTime(TOO_OLD_LIST_THRESHOLD_MS + 1);
+
+      const restaurants = await service.getRestaurantsWithStatuses(['A'], 6000);
+
+      expect(checkStatuses).toHaveBeenCalledWith(['a'], 6000);
+      expect(Object.fromEntries(restaurants.map((r) => [r.id, getStatus(r)]))).toEqual({ A: 'closed', B: 'open' });
+    });
+
+    it('should trust a status that was just refreshed', async () => {
+      await service.getRestaurantsWithStatuses(['A']);
+
+      expect(checkStatuses).not.toHaveBeenCalled();
+    });
+
+    it('should keep the last known status when the check fails', async () => {
+      vi.advanceTimersByTime(TOO_OLD_LIST_THRESHOLD_MS + 1);
+      checkStatuses.mockRejectedValue(new Error('timeout'));
+
+      expect((await service.getRestaurantsWithStatuses(['A'])).map(getStatus)).toEqual(['open', 'open']);
     });
   });
 
