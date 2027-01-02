@@ -93,9 +93,9 @@ export class RestaurantsService {
     try {
       const startedAt = Date.now();
       const includeExtraPoints = startedAt - this.extraPointsUpdated > EXTRA_POINTS_REFRESH_INTERVAL_MS;
-      const { restaurants, centerCounts } = await getRestaurantsList({ includeExtraPoints });
+      const { restaurants, failedAreas } = await getRestaurantsList({ includeExtraPoints });
       const now = Date.now();
-      this.monitor.check(centerCounts);
+      this.monitor.check(failedAreas);
       // runs even when every area failed, so old statuses still expire
       this.mergeRestaurants(restaurants, now);
       if (restaurants.length) {

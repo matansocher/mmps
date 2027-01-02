@@ -26,7 +26,7 @@ function restaurant(name: string, area: string): WoltRestaurant {
 }
 
 function list(restaurants: WoltRestaurant[]): RestaurantsListResult {
-  return { restaurants, centerCounts: new Map() };
+  return { restaurants, failedAreas: [] };
 }
 
 function getStatus({ isOnline, isMissing }: WoltRestaurant): string {
