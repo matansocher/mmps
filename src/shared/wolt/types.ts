@@ -4,6 +4,7 @@ export type WoltRestaurant = {
   readonly id: string;
   readonly name: string;
   readonly isOnline: boolean;
+  readonly isMissing?: boolean; // seen lately, but absent from Wolt's latest list - always reported as not online
   readonly slug: string;
   readonly area: string;
   readonly photo?: string;
@@ -16,9 +17,9 @@ export type WoltRestaurant = {
   readonly shortDescription?: string;
 };
 
-export type RestaurantsList = {
-  readonly restaurants: WoltRestaurant[];
-  readonly lastUpdated: number;
+export type KnownRestaurant = {
+  readonly restaurant: WoltRestaurant;
+  readonly lastSeenAt: number; // when Wolt last listed it
 };
 
 export type Subscription = {

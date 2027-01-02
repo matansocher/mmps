@@ -32,6 +32,11 @@ export const SECONDS_BETWEEN_RESTAURANTS_REFRESH_OPTIONS: Record<string, number>
 export const TOO_OLD_LIST_THRESHOLD_MS = 60000;
 // searches can be answered from an older list while a fresh one loads in the background
 export const STALE_LIST_MAX_AGE_MS = 15 * 60 * 1000;
+// when an area can't be fetched, its last known open/closed statuses are trusted for this long
+export const FAILED_AREA_STATUS_MAX_AGE_MS = 5 * 60 * 1000;
+// how long a restaurant that Wolt stopped listing can still be found
+export const KNOWN_RESTAURANT_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
+export const KNOWN_RESTAURANT_SAVE_INTERVAL_MS = 12 * 60 * 60 * 1000;
 
 export const MIN_HOUR_TO_ALERT_USER = 8;
 export const MAX_HOUR_TO_ALERT_USER = 1;
@@ -54,7 +59,13 @@ export const RESTAURANTS_BASE_URL = 'https://restaurant-api.wolt.com/v1/pages/re
 export const RESTAURANT_LINK_BASE_URL = 'https://wolt.com/he/isr/{area}/restaurant/{slug}';
 
 // the order of this array is important, this will determine the order of multiple results in restaurants search
-export const CITIES_SLUGS_SUPPORTED = ['tel-aviv', 'hasharon', 'petah-tikva'];
+// the coordinates are Wolt's own city centers, kept here so a city can't disappear when Wolt's cities list fails to load or changes
+export const SUPPORTED_CITIES = [
+  { areaSlug: 'tel-aviv', lat: 32.087236876497585, lon: 34.78698525756491 },
+  { areaSlug: 'hasharon', lat: 32.25023375397211, lon: 34.930956888338926 },
+  { areaSlug: 'petah-tikva', lat: 32.08889061990374, lon: 34.886085765343694 },
+];
+export const CITIES_SLUGS_SUPPORTED = SUPPORTED_CITIES.map(({ areaSlug }) => areaSlug);
 // acre-nahariya-area - Acre - Nahariya Area
 // afula-emek-yizrael-area - Afula & Emek Yizrael area
 // ashdod-and-lachish-area - Ashdod and Lachish Area

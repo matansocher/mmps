@@ -1,25 +1,17 @@
 import axios from 'axios';
-import { CITIES_BASE_URL } from '../wolt.config';
+import { SUPPORTED_CITIES } from '../wolt.config';
 import { getRestaurantsList } from './get-restaurants-data';
 
 vi.mock('axios', () => ({ default: { get: vi.fn() } }));
 vi.mock('@core/utils', async (importOriginal) => ({ ...(await importOriginal<typeof import('@core/utils')>()), sleep: vi.fn() }));
 
-const CITIES = [
-  { slug: 'tel-aviv', location: { coordinates: [34.78, 32.08] } },
-  { slug: 'hasharon', location: { coordinates: [34.85, 32.17] } },
-  { slug: 'petah-tikva', location: { coordinates: [34.88, 32.09] } },
-  { slug: 'eilat', location: { coordinates: [34.95, 29.55] } },
-];
-
-const LAT_TO_SLUG: Record<string, string> = { '32.08': 'tel-aviv', '32.17': 'hasharon', '32.09': 'petah-tikva' };
+function slugFromUrl(url: string): string {
+  const lat = Number(new URL(url).searchParams.get('lat'));
+  return SUPPORTED_CITIES.find((city) => city.lat === lat)?.areaSlug ?? '';
+}
 
 function restaurantsResponse(slug: string) {
   return { data: { sections: [{}, { items: [{ title: `${slug}-place`, image: { url: 'img' }, venue: { id: slug, online: true, slug } }] }] } };
-}
-
-function slugFromUrl(url: string): string {
-  return LAT_TO_SLUG[`${new URL(url).searchParams.get('lat')}`];
 }
 
 describe('getRestaurantsList()', () => {
@@ -29,7 +21,6 @@ describe('getRestaurantsList()', () => {
 
   function mockRestaurants(handler: (slug: string) => Promise<unknown>) {
     get.mockImplementation(async (url: string) => {
-      if (url === CITIES_BASE_URL) return { data: { results: CITIES } };
       inFlight++;
       maxInFlight = Math.max(maxInFlight, inFlight);
       try {
@@ -56,6 +47,7 @@ describe('getRestaurantsList()', () => {
     expect(restaurants.map((r) => r.area).sort()).toEqual(['hasharon', 'petah-tikva', 'tel-aviv']);
     expect(failedAreas).toEqual([]);
     expect(maxInFlight).toBeLessThanOrEqual(2);
+    expect(get).toHaveBeenCalledTimes(3); // no extra request for the cities themselves
   });
 
   it('should keep the other cities when one city keeps failing', async () => {
